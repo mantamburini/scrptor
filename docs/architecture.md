@@ -12,9 +12,11 @@
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
+| `src/files.rs` | mark and ends of line of a file, to write it back as it was |
 | `src/tables.rs` | rows and columns of simple tables |
 | `src/references.rs` | places to refer to, labels, bibliography |
-| `src/templates.rs`, `templates/` | templates for new documents, one folder for each language; Typst Universe |
+| `src/templates.rs`, `templates/` | templates for new documents, one folder for each language |
+| `src/universe.rs` | list of Typst Universe, search, instructions of the packages |
 | `src/spelling.rs` | wrong words, suggestions, words of the user; the `spellbook` library reads Hunspell dictionaries |
 | `src/quick.rs` | preview of the paragraph being written, for long documents |
 | `data/` | icon, menu entry, file type, installation for the user |

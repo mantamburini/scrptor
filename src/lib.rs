@@ -1,6 +1,7 @@
 //! Core of the editor, independent of the graphical interface.
 
 pub mod engine;
+pub mod files;
 pub mod images;
 pub mod map;
 pub mod model;
@@ -13,4 +14,5 @@ pub mod spelling;
 pub mod syntax;
 pub mod tables;
 pub mod templates;
+pub mod universe;
 pub mod world;

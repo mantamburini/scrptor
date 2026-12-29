@@ -413,10 +413,9 @@ def find(session: Session) -> None:
         session.type("two")
         time.sleep(0.5)
         session.picture(program, "14-find.png")
-        # Next match, then to the replacement: past two arrows and two options.
+        # Next match, then to the replacement.
         session.key("Return")
-        for _ in range(5):
-            session.key("Tab")
+        session.key("Tab")
         session.type("2")
         session.key("Return")
         session.key("Escape")
@@ -789,6 +788,66 @@ def tables(session: Session) -> None:
         program.wait(5)
 
 
+def packages(session: Session) -> None:
+    """A package and an example of its use from the list, without the internet."""
+    cache = Path(session.env["XDG_CACHE_HOME"])
+    (cache / "scrptor").mkdir(parents=True, exist_ok=True)
+    (cache / "scrptor/universe.json").write_text(
+        '[{"name": "other", "version": "1.0.0", "description": "Something else"},'
+        '{"name": "stars", "version": "1.0.0", "description": "Draws stars"},'
+        '{"name": "sheet", "version": "1.0.0", "description": "A sheet",'
+        ' "template": {"path": "template", "entrypoint": "main.typ"}}]'
+    )
+    for name, example in [("stars", '#import "@preview/stars:0.9.0": star\n#star(3)'), ("sheet", "A")]:
+        folder = cache / f"typst/packages/preview/{name}/1.0.0"
+        (folder / "template").mkdir(parents=True, exist_ok=True)
+        (folder / "typst.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "1.0.0"\nentrypoint = "lib.typ"\n'
+            '[template]\npath = "template"\nentrypoint = "main.typ"\n'
+        )
+        (folder / "lib.typ").write_text('#let star(n) = "*" * n')
+        (folder / "template/main.typ").write_text("From the template")
+        (folder / "README.md").write_text(f"# {name}\n\nHow to use it:\n\n```typ\n{example}\n```\n")
+    document = OUT / "packages.typ"
+    document.write_text("Text")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "End")
+        session.click(168, 23)
+        time.sleep(0.5)
+        session.key("Up")
+        session.key("Return")
+        time.sleep(1.5)
+        session.type("stars")
+        time.sleep(1.5)
+        session.picture(program, "60-packages.png")
+        session.key("Return")
+        time.sleep(1.5)
+        text = saved()
+        assert text == '#import "@preview/stars:1.0.0": star\n\nText', repr(text)
+        # Enter right after the letters takes what they find.
+        shutil.rmtree(OUT / "sheet", ignore_errors=True)
+        session.key("Control_L", "Shift_L", "t")
+        time.sleep(1)
+        session.type("univ")
+        session.key("Return")
+        time.sleep(1.5)
+        session.type("sheet")
+        session.key("Return")
+        time.sleep(2)
+        made = OUT / "sheet/main.typ"
+        assert made.exists() and made.read_text() == "From the template"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def references(session: Session) -> None:
     """Cross-reference, citation from a new bibliography and formula."""
     folder = OUT / "references-test"
@@ -1138,7 +1197,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, templates, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -72,7 +72,7 @@ Leads to version 0.2: complete reports and articles.
 - [x] **2.7 Cross-references.** Chosen from a list of headings, figures and tables.
 - [x] **2.8 Bibliography.** Citations chosen from a BibLaTeX or Hayagriva file.
 - [x] **2.9 Formulas.** Insertion and editing with preview; a complete visual editor is out of 1.0.
-- [ ] **2.10 Packages from Typst Universe.** A window to search the packages of [Typst Universe](https://typst.app/universe), read what they do and add one to the document: the `#import` line and an example to start from. *Done when:* a package can be found, added and used without leaving the editor.
+- [x] **2.10 Packages from Typst Universe.** A window to search the packages of [Typst Universe](https://typst.app/universe), read what they do and add one to the document: the `#import` line and an example to start from. *Done when:* a package can be found, added and used without leaving the editor.
 
 ## Phase 3: look of the document
 
@@ -162,3 +162,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 1.1, 5.2 | More commands tried at random: cut and paste keep the paragraphs and the page breaks; Select All takes whole headings and tables; what replaces a selection keeps its format; Enter on a selection is undone in one step; an address that loses its first letters, or is written next to code, no longer hides text; the signs of Typst are words also in lists and in bold. |
 | 2026-12-29 | 2.4, 5.2 | SVG images made of nested clips and masks (coats of arms, for example) are drawn whole: Typst 0.15 loses their foreground on the screen, not in the PDF. Corrected copy of the drawing library in `vendor/resvg`. |
 | 2026-12-29 | 1.9 | Look of the window: menus in the title bar, folder under the file name, zoom at the bottom right, names of the styles in the list with their look, softer edges of the page. |
+| 2026-12-29 | 2.10, 3.5 | Typst Universe in a window: search, categories, picture and instructions of each template and package; a template is created with one button, a package is added with its import line or with one of its examples. |
+| 2026-12-29 | 1.1, 5.2 | Backspace takes a page break away at once; Enter goes on in the link window and ends a formula; Tab goes from Find to Replace; Enter pressed right after typing chooses what was typed; tables are copied to other programs as cells; whole paragraphs stay apart when pasted next to an aligned one. |
+| 2026-12-29 | 1.1, 5.2 | The random tests also start from a real document (`EDITING_FILE`). Found and fixed: the arrows needed an extra key where a line is broken, and Home and End could end up on another line; files with Windows ends of line are read and written back as they were; the semicolon after a command is part of it, not a word; cutting and pasting up to the end of a line of the file no longer divides the paragraph, and whole paragraphs pasted next to a link are not part of it. |

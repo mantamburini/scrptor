@@ -186,6 +186,7 @@ pub fn bar() -> gio::Menu {
         ("menu-remove-link", "win.remove-link"),
     ]);
     insert.append_section(None, &links);
+    insert.append_section(None, &section(&[("menu-package", "win.package")]));
 
     let view = section(&[
         ("menu-zoom-in", "win.zoom-in"),

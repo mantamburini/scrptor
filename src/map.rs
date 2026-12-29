@@ -114,30 +114,50 @@ impl PageMap {
     /// The same text can be on several pages (a title and its table of contents):
     /// the one closest to `near` wins.
     pub fn locate(&self, text: &str, offset: usize, near: Option<Spot>) -> Option<Spot> {
-        let mut best: Option<((u8, f32), Spot)> = None;
+        let middle = |spot: &Spot| (spot.top + spot.bottom) / 2.0;
+        let far = |spot: &Spot| {
+            near.map_or(0.0, |n| {
+                (spot.page as f32 - n.page as f32).abs() * 10_000.0
+                    + (middle(spot) - middle(&n)).abs()
+            })
+        };
+        // What ends or goes on at the offset, and what starts there.
+        let mut left: Option<(f32, Spot, bool)> = None;
+        let mut right: Option<(f32, Spot, bool)> = None;
         for (page, cells) in self.pages.iter().enumerate() {
             for cell in cells.iter().filter(|c| c.editable) {
                 let Range { start, end } = cell.range;
                 if offset < start || offset > end {
                     continue;
                 }
-                // The glyph on the left decides, as in word processors.
-                let rank = if offset > start || start == end { 0 } else { 1 };
                 let spot = Spot {
                     page,
                     x: cell.x0 + (cell.x1 - cell.x0) * fraction(text, cell, offset),
                     top: cell.top,
                     bottom: cell.bottom,
                 };
-                let far = near.map_or(0.0, |n| {
-                    (page as f32 - n.page as f32).abs() * 10_000.0 + (spot.top - n.top).abs()
-                });
-                if best.as_ref().is_none_or(|(key, _)| (rank, far) < *key) {
-                    best = Some(((rank, far), spot));
+                let best = match offset > start || start == end {
+                    true => &mut left,
+                    false => &mut right,
+                };
+                let distance = far(&spot);
+                if best.is_none_or(|(known, ..)| distance < known) {
+                    let blank = offset == end && is_blank(text, cell);
+                    *best = Some((distance, spot, blank));
                 }
             }
         }
-        best.map(|(_, spot)| spot)
+        match (left, right) {
+            // Where a line is broken the caret goes after the space, to the next one. If
+            // there is none, as in a divided word, it stays on the line it was on.
+            (Some((a, before, blank)), Some((b, after, _)))
+                if !same_line(&before, &after) && (blank || b < a) =>
+            {
+                Some(after)
+            }
+            // Elsewhere the glyph on the left decides, as in word processors.
+            (left, right) => left.or(right).map(|(_, spot, _)| spot),
+        }
     }
 
     /// The place closest to an offset that is not on the page, such as the end of a
@@ -222,12 +242,27 @@ impl PageMap {
                 .chain([slice.len()])
                 .collect()
         };
+        // The space where a line is broken is not seen: its end is on the next line.
+        if is_blank(text, cell)
+            && cells.iter().any(|next| {
+                next.editable
+                    && next.range.start == cell.range.end
+                    && (next.top - cell.top).abs() > 3.0
+            })
+        {
+            return Some(Hit::Text(cell.range.start));
+        }
         let index = (ratio * (stops.len() - 1) as f32).round() as usize;
         Some(Hit::Text(cell.range.start + stops[index]))
     }
 
     /// The offset one line above or below, keeping the column `x`.
     pub fn vertical(&self, text: &str, from: Spot, x: f32, down: bool) -> Option<usize> {
+        self.step(text, from, x, down).map(|(offset, _)| offset)
+    }
+
+    /// The same, with its place on the page: where a word is divided there are two.
+    pub fn step(&self, text: &str, from: Spot, x: f32, down: bool) -> Option<(usize, Spot)> {
         let middle = (from.top + from.bottom) / 2.0;
         let mut page = from.page;
         let mut limit = Some(middle);
@@ -244,10 +279,19 @@ impl PageMap {
                 })
                 .reduce(|a, b| if down { a.min(b) } else { a.max(b) });
             if let Some(line) = line {
-                return match self.own_hit(text, page, x, line)? {
-                    Hit::Text(offset) => Some(offset),
-                    _ => self.nearest_on_line(page, x, line),
+                let offset = match self.own_hit(text, page, x, line)? {
+                    Hit::Text(offset) => offset,
+                    _ => self.nearest_on_line(page, x, line)?,
                 };
+                let near = Spot {
+                    page,
+                    x,
+                    top: line,
+                    bottom: line,
+                };
+                return self
+                    .locate(text, offset, Some(near))
+                    .map(|spot| (offset, spot));
             }
             limit = None;
             page = if down { page + 1 } else { page.checked_sub(1)? };
@@ -306,6 +350,15 @@ impl PageMap {
         }
         merged
     }
+}
+
+fn is_blank(text: &str, cell: &Cell) -> bool {
+    text.get(cell.range.clone())
+        .is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace))
+}
+
+fn same_line(a: &Spot, b: &Spot) -> bool {
+    a.page == b.page && (a.top - b.top).abs() < 3.0
 }
 
 fn fraction(text: &str, cell: &Cell, offset: usize) -> f32 {

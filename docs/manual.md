@@ -18,6 +18,7 @@
 - [Notes, page breaks, contents](#notes-page-breaks-contents)
 - [References, citations, formulas](#references-citations-formulas)
 - [Links](#links)
+- [Packages](#packages)
 - [Typst code](#typst-code)
 - [Spelling](#spelling)
 - [Outline, page and words](#outline-page-and-words)
@@ -37,7 +38,7 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 **File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report or an article, in the language of the system (Italian and English for now). The text in it is only an example to write over.
 
-**Typst Universe** in the same list uses one of the [templates made by others](https://typst.app/universe/search?kind=templates). It asks for the name, for example `charged-ieee`, and for a folder: the template is downloaded from the internet and copied there in a folder of its own. Without a version, the latest one is taken; for another write `name:1.0.0`.
+**Typst Universe** in the same list opens the [templates made by others](https://typst.app/universe): theses, articles, curricula, presentations. Search by name or by subject, or choose a category; the arrows and the mouse go from one to the other, and on the right there are the picture of the first page, the author, the licence and the instructions, in the language of who wrote them. **Create Document** makes a new folder with the template in the folder written next to it, the one of the open document or Documents; **Change Folder…** chooses another. The new document opens in its own window.
 
 ## Writing
 
@@ -171,13 +172,13 @@ All in the **Insert** menu.
 
 **Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
 
-To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted.
+To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted. A page break goes away at once.
 
 ## References, citations, formulas
 
 - **Insert > Cross-Reference** (Ctrl+Alt+R) lists headings, figures and tables: type part of the text and press Enter. Figures and tables are referred to by number, always up to date. Headings too, if they are numbered; otherwise by a link with their text, which does not follow later changes of the heading.
 - **Insert > Citation** (Ctrl+Alt+C) lists the entries of the bibliography by title, author, year and key. The first time it asks for the file, BibLaTeX (`.bib`) or Hayagriva (`.yml`), and adds the bibliography at the end of the document.
-- **Insert > Formula** (Ctrl+Alt+M), or **Formula on Its Own Line**, adds a formula and opens it in the code panel: the page shows it while it is written. The buttons above the code add fractions, roots, sums, Greek letters and more. Formulas follow the [syntax of Typst](https://typst.app/docs/reference/math/). **Esc** goes back to the text; a double click on a formula opens it again.
+- **Insert > Formula** (Ctrl+Alt+M), or **Formula on Its Own Line**, adds a formula and opens it in the code panel: the page shows it while it is written. The buttons above the code add fractions, roots, sums, Greek letters and more. Formulas follow the [syntax of Typst](https://typst.app/docs/reference/math/). **Enter** or **Esc** goes back to the text, right after the formula, and **Shift+Enter** starts a new line in the code; a double click on a formula opens it again.
 
 ## Links
 
@@ -188,6 +189,15 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 **Ctrl+click**, or **Insert > Open Link**, opens the link. Typst does not colour links: they look like the text around them.
 
 What is typed right after inserting a link is not part of it.
+
+## Packages
+
+**Insert > Package from Typst Universe** searches the [packages](https://typst.app/universe) that add something to Typst: diagrams, coloured boxes, icons, glossaries. The window is the same as the one of the [templates](#templates).
+
+- **Add to Document**, or Enter, writes at the start of the document the line that imports the package, as its author does it. What it offers is then written as [code](#typst-code).
+- **Insert This Example**, under an example in the instructions, adds it at the caret too: it is the quickest way to start. A double click on it opens its code. One Undo takes away everything.
+
+The list is downloaded the first time and then once a day; the instructions come from GitHub, where the packages are published. A package is downloaded when it is added, and then it works without the internet.
 
 ## Typst code
 

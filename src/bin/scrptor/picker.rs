@@ -1,5 +1,8 @@
 //! A window to choose something from a list by typing part of it.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 
 use crate::i18n::tr;
@@ -68,14 +71,20 @@ pub async fn pick(
         list.unselect_all();
     };
     first(&list);
-    let filtered = list.clone();
-    search.connect_search_changed(move |_| {
-        filtered.invalidate_filter();
-        first(&filtered);
+    let (filtered, seen) = (list.clone(), RefCell::new(gtk::glib::GString::new()));
+    let update = Rc::new(move |search: &gtk::SearchEntry| {
+        if seen.replace(search.text()) != search.text() {
+            filtered.invalidate_filter();
+            first(&filtered);
+        }
     });
+    let changed = update.clone();
+    search.connect_search_changed(move |search| changed(search));
     let (sender, chosen) = async_channel::bounded(1);
     let by_enter = (sender.clone(), dialog.clone());
-    search.connect_activate(move |_| {
+    search.connect_activate(move |search| {
+        // The last letters may have been typed right now.
+        update(search);
         let _ = by_enter.0.try_send(());
         by_enter.1.close();
     });

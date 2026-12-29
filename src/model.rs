@@ -13,8 +13,8 @@ use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
 use crate::spelling::{self, Speller};
 use crate::syntax::{
-    Style, Wrapper, after, before, body, call_name, closed_at, code_around, ending_at, in_code,
-    is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
+    Style, Wrapper, after, before, body, call_name, closed_at, code_around, code_end, ending_at,
+    in_code, is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
 use crate::tables::{self, TableChange, new_table};
@@ -278,6 +278,11 @@ impl Document {
     fn canonical(&self, mut pos: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
         pos = whole(&root, pos);
+        // The semicolon that ends an expression belongs to it.
+        if after(&root, pos).is_some_and(|l| l.kind() == SyntaxKind::Semicolon && l.offset() == pos)
+        {
+            pos += 1;
+        }
         while let Some(w) = ending_at(&root, pos) {
             pos = w.inner.end;
         }
@@ -1383,7 +1388,19 @@ impl Document {
         let source = Source::detached(typst.as_str());
         let mut plain = String::new();
         plain_text(&LinkedNode::new(source.root()), &mut plain);
-        // The end of a paragraph, if selected, goes along with it.
+        // The end of a paragraph, if selected, goes along with it. In the file a line
+        // can end where the paragraph goes on: there it is a space.
+        let ends = |at: usize| {
+            after(&root, at).is_some_and(|l| {
+                let next_to = |l: Option<LinkedNode>| {
+                    l.is_some_and(|l| ancestor(&l, is_marked_block).is_some())
+                };
+                l.kind() == SyntaxKind::Parbreak
+                    || l.kind() == SyntaxKind::Space
+                        && (next_to(before(&root, l.offset()))
+                            || next_to(after(&root, l.range().end)))
+            })
+        };
         for w in wrappers_at(&root, range.end) {
             if w.inner.start == range.end && range.start < w.outer.start {
                 range.end = w.outer.start;
@@ -1394,12 +1411,22 @@ impl Document {
                 range.start = w.outer.end;
             }
         }
-        let selected = &self.text()[range];
+        let selected = &self.text()[range.clone()];
         if !typst.is_empty() && selected.starts_with('\n') {
-            typst.insert_str(0, "\n\n");
+            if ends(range.start) {
+                typst.insert_str(0, "\n\n");
+            } else {
+                typst.insert(0, ' ');
+                plain.insert(0, ' ');
+            }
         }
         if !typst.is_empty() && selected.ends_with('\n') {
-            typst.push_str("\n\n");
+            if ends(range.end - 1) {
+                typst.push_str("\n\n");
+            } else {
+                typst.push(' ');
+                plain.push(' ');
+            }
         }
         (!typst.is_empty()).then_some(Copied { plain, typst })
     }
@@ -1475,7 +1502,7 @@ impl Document {
         let alone = copied.typst.trim();
         let alone_calls = ["#pagebreak(", "#outline("];
         if alone_calls.iter().any(|call| alone.starts_with(call))
-            && code_end(alone) == Some(alone.len())
+            && end_of_code(alone) == Some(alone.len())
         {
             return self.as_one_step(|d| {
                 if d.selection().is_some() {
@@ -1517,6 +1544,16 @@ impl Document {
             if in_code(&root, pos) {
                 return Err(Refusal::Code);
             }
+            if copied.typst.contains('\n') {
+                // Paragraphs go outside of the formatting, if we are at its edge.
+                for w in wrappers_at(&root, pos) {
+                    if pos == w.inner.end {
+                        pos = w.outer.end;
+                    } else if pos == w.inner.start {
+                        pos = w.outer.start;
+                    }
+                }
+            }
             let mut text = copied.typst.clone();
             if starts_line(&root, pos) {
                 text = text.trim_start_matches('\n').to_owned();
@@ -1535,17 +1572,9 @@ impl Document {
             }
             let source = Source::detached(text.as_str());
             let fragment = LinkedNode::new(source.root());
-            if text.contains('\n') {
-                // Paragraphs go outside of the formatting, if we are at its edge.
-                for w in wrappers_at(&root, pos) {
-                    if pos == w.inner.end {
-                        pos = w.outer.end;
-                    } else if pos == w.inner.start {
-                        pos = w.outer.start;
-                    } else {
-                        return Err(Refusal::Invalid);
-                    }
-                }
+            let within = |w: &Wrapper| w.inner.start < pos && pos < w.inner.end;
+            if text.contains('\n') && wrappers_at(&root, pos).iter().any(within) {
+                return Err(Refusal::Invalid);
             }
             let head = &d.text()[..pos];
             let line_start =
@@ -2624,6 +2653,34 @@ impl Document {
     /// Cites an entry of the bibliography.
     pub fn insert_citation(&mut self, key: &str) -> Outcome {
         self.insert_inline(&format!("#cite({})", references::label_code(key)))
+    }
+
+    /// Adds a line that imports a package, after the ones that are already there.
+    pub fn add_import(&mut self, line: &str) -> Outcome {
+        if self.text().lines().any(|known| known.trim() == line) {
+            return Ok(());
+        }
+        let root = LinkedNode::new(self.source.root());
+        let mut last = None;
+        for node in root.children() {
+            match node.kind() {
+                SyntaxKind::ModuleImport => last = Some(node.range().end),
+                SyntaxKind::Hash | SyntaxKind::Semicolon => {}
+                kind if kind.is_trivia() => {}
+                _ => break,
+            }
+        }
+        // The rest of the line stays with the import before.
+        let at = last.map(|end| {
+            let rest = &self.text()[end..];
+            end + rest.find('\n').unwrap_or(rest.len())
+        });
+        let edit = match at {
+            Some(at) => Edit::new(at..at, format!("\n{line}")),
+            None if self.text().starts_with("#") => Edit::new(0..0, format!("{line}\n")),
+            None => Edit::new(0..0, format!("{line}\n\n")),
+        };
+        self.commit(vec![edit], None, false)
     }
 
     /// Adds a formula, in the line or on its own, and returns where it is.
@@ -4427,8 +4484,11 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
             && let Some(expr) = children.get(i)
         {
             i += 1;
-            r.end = expr.range().end;
+            r.end = code_end(expr);
             target = expr;
+            if r.end > expr.range().end {
+                i += 1;
+            }
         }
         if r.end <= range.start || r.start >= range.end || r.is_empty() {
             continue;
@@ -4767,7 +4827,7 @@ fn line_before_address(head: &str) -> bool {
 }
 
 /// Where the code a text starts with ends.
-fn code_end(text: &str) -> Option<usize> {
+fn end_of_code(text: &str) -> Option<usize> {
     let source = Source::detached(text);
     let root = LinkedNode::new(source.root());
     code_around(&after(&root, 0)?).map(|code| code.end)
@@ -4945,6 +5005,10 @@ fn wrap_runs(
             continue;
         }
         let from_hash = std::mem::take(&mut hash);
+        // It belongs to the expression before.
+        if child.kind() == SyntaxKind::Semicolon {
+            continue;
+        }
         if r.end <= range.start || r.start >= range.end || r.is_empty() {
             continue;
         }

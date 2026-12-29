@@ -1974,3 +1974,32 @@ fn enter_before_signs_that_are_words() {
     check("a|= b", enter, "a\n\n|\\= b");
     check("a|- b", enter, "a\n\n|\\- b");
 }
+
+#[test]
+fn the_semicolon_after_a_command_belongs_to_it() {
+    check("[[a #emph[b]; c d]]", bold, "*a #emph[b]; c d|*");
+    check("a #emph[bc]|; d", backspace, "a #emph[b|]; d");
+}
+
+#[test]
+fn whole_paragraphs_go_back_next_to_a_link() {
+    let around = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    check(
+        "= #link(\"x.org\")[a][[b\n\n]]c",
+        around,
+        "= #link(\"x.org\")[a]b\n\n|c",
+    );
+}
+
+#[test]
+fn a_line_of_the_file_is_not_a_paragraph() {
+    let around = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    check("a [[b\n]]c", around, "a b |c");
+    check("a[[\nb]] c", around, "a b| c");
+}

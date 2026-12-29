@@ -8,6 +8,7 @@ mod outline;
 mod page_view;
 mod picker;
 mod setup;
+mod universe;
 mod window;
 mod worker;
 

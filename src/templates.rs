@@ -4,9 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use typst::syntax::package::{PackageSpec, VersionlessPackageSpec};
-use typst_kit::downloader::SystemDownloader;
-use typst_kit::packages::{SystemPackages, UniversePackages};
+use crate::universe::{Package, obtain};
 
 /// The templates of the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,23 +35,10 @@ impl Template {
     }
 }
 
-/// Starts a project from a template of Typst Universe, given as `name`, `name:1.0.0`
-/// or `@preview/name`, in a new folder inside `folder`. Returns the file to open.
-///
-/// Downloads the package if it is not there yet.
-pub fn from_universe(name: &str, folder: &Path) -> Result<PathBuf, String> {
-    let name = name.trim().trim_start_matches("@preview/");
-    let full = format!("@{}/{name}", UniversePackages::NAMESPACE);
-    let packages = SystemPackages::new(SystemDownloader::new("scrptor"));
-    let spec: PackageSpec = if name.contains(':') {
-        full.parse().map_err(|e| format!("{e}"))?
-    } else {
-        let spec: VersionlessPackageSpec = full.parse().map_err(|e| format!("{e}"))?;
-        let version = packages.latest_version(&spec).map_err(|e| e.to_string())?;
-        spec.at(version)
-    };
-    let root = packages.obtain(&spec).map_err(|e| e.to_string())?;
-    start(root.path(), folder, &spec.name)
+/// Starts a project from a template of Typst Universe, in a new folder inside `folder`.
+/// Returns the file to open. Downloads the package if it is not there yet.
+pub fn from_universe(package: &Package, folder: &Path) -> Result<PathBuf, String> {
+    start(&obtain(package)?, folder, &package.name)
 }
 
 /// Copies the template in the package at `package` to a new folder of `folder`.

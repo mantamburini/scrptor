@@ -359,15 +359,17 @@ fn projects_from_packages() {
 fn project_from_universe() {
     let base = std::env::temp_dir().join(format!("scrptor-universe-{}", std::process::id()));
     std::fs::create_dir_all(&base).unwrap();
-    let made = scrptor::templates::from_universe("charged-ieee", &base);
-    let missing = scrptor::templates::from_universe("no-such-template-at-all", &base);
+    let packages = scrptor::universe::download(&base.join("list.json")).unwrap();
+    let place = scrptor::universe::search(&packages, true, None, "charged-ieee")[0];
+    let made = scrptor::templates::from_universe(&packages[place], &base);
+    let picture = scrptor::universe::picture(&packages[place]);
     let result = made.map(|path| {
         let doc = Document::new(&std::fs::read_to_string(&path).unwrap());
         Engine::new(Some(&path)).layout(&doc).map(|_| ())
     });
     std::fs::remove_dir_all(&base).unwrap();
     assert_eq!(result, Ok(Ok(())));
-    assert!(missing.is_err());
+    assert!(picture.is_ok_and(|data| data[8..].starts_with(b"WEBP")));
 }
 
 #[test]
@@ -469,4 +471,35 @@ fn nested_clips_and_masks_are_drawn() {
     };
     assert_eq!(color(50, 50), [255, 0, 0], "the animal");
     assert_eq!(color(10, 50), [0, 0, 255], "the shield");
+}
+
+#[test]
+fn the_caret_where_lines_are_broken() {
+    let mut engine = Engine::new(None);
+    let rules = "#set page(width: 100pt, margin: 10pt)\n#set text(hyphenate: true, lang: \"en\")\n";
+    let text = format!("{rules}The extraordinary representation of incomprehensible things");
+    let layout = engine.layout(&Document::new(&text)).unwrap();
+    let map = &layout.map;
+    let start = rules.len();
+    let tops: Vec<f32> = map.cells(0).iter().map(|c| c.top).collect();
+    assert!(tops.iter().any(|top| *top > tops[0]), "more lines");
+    // From the start to the end with the right arrow, never up and never still.
+    let mut spot = map.locate(&text, start, None).unwrap();
+    for offset in start + 1..=text.len() {
+        let next = map.locate(&text, offset, Some(spot)).unwrap();
+        assert!(next != spot, "still at {:?}", &text[start..offset]);
+        assert!(next.top >= spot.top, "up at {:?}", &text[start..offset]);
+        spot = next;
+    }
+    // Home and End stay on their line, Down goes to the next one.
+    let mut line = map.locate(&text, start, None).unwrap();
+    while let Some((_, below)) = map.step(&text, line, line.x, true) {
+        assert!(below.top > line.top);
+        for end in [false, true] {
+            let offset = map.line_edge(&text, below, end).unwrap();
+            let edge = map.locate(&text, offset, Some(below)).unwrap();
+            assert_eq!(edge.top, below.top, "{:?}", &text[start..offset]);
+        }
+        line = below;
+    }
 }

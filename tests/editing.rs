@@ -3,7 +3,8 @@
 //! back to the same page, a style changes only what is selected, the caret is always
 //! seen. A failure is reduced to the shortest sequence that shows it.
 //!
-//! `EDITING_SECONDS=60 cargo test --test editing -- --nocapture` looks for longer.
+//! `EDITING_SECONDS=60 cargo test --test editing -- --nocapture` looks for longer, with
+//! `EDITING_FILE=document.typ` starting from any place of a document (never written).
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -25,6 +26,9 @@ const STARTS: [&str; 7] = [
     "One *bold* and _slanted words_ here#footnote[Small note.] go on.\n\n#align(center)[Middle]\n\nEnd",
     "#set page(numbering: \"1\")\n#set heading(numbering: \"1.\")\n\n#outline()\n\n= First\n\ntext\n\n= Second\n\n#quote(block: true)[Said so.]\n\nlast",
 ];
+
+/// The text and the place of the caret.
+struct Start(String, Option<usize>);
 
 type Command = (&'static str, fn(&mut Document, &Layout));
 
@@ -477,10 +481,13 @@ fn judge(
 /// Runs a sequence; the failure and how many commands it took.
 fn attempt(
     engine: &mut Engine,
-    start: usize,
+    start: &Start,
     sequence: &[usize],
 ) -> Option<(usize, String, String)> {
-    let mut doc = Document::new(STARTS[start]);
+    let mut doc = Document::new(&start.0);
+    if let Some(caret) = start.1 {
+        doc.set_caret(caret, false);
+    }
     let mut layout = look(engine, &doc).expect("the start compiles");
     for (i, &command) in sequence.iter().enumerate() {
         let before = doc.text().to_owned();
@@ -493,14 +500,18 @@ fn attempt(
         match judge(engine, &mut doc, &layout, &COMMANDS[command]) {
             Ok(after) => layout = after,
             Err(problem) => {
+                let show = |text: &str, caret: usize, other: usize| {
+                    // Of a long document only what is around the changes.
+                    let from = caret.min(other).saturating_sub(200);
+                    let to = (caret.max(other) + 200).min(text.len());
+                    let from = text.floor_char_boundary(from);
+                    let to = text.ceil_char_boundary(to);
+                    format!("{}|{}", &text[from..caret], &text[caret..to])
+                };
                 let seen = format!(
                     "{:?}\n      to {:?}",
-                    format!("{}|{}", &before[..caret], &before[caret..]),
-                    format!(
-                        "{}|{}",
-                        &doc.text()[..doc.caret()],
-                        &doc.text()[doc.caret()..]
-                    ),
+                    show(&before, caret, doc.caret()),
+                    show(doc.text(), doc.caret(), caret),
                 );
                 return Some((i + 1, problem, seen));
             }
@@ -512,7 +523,7 @@ fn attempt(
 /// Takes away the commands that are not needed to see the same problem.
 fn reduce(
     engine: &mut Engine,
-    start: usize,
+    start: &Start,
     mut sequence: Vec<usize>,
     problem: &str,
 ) -> Vec<usize> {
@@ -545,7 +556,23 @@ fn commands_do_what_is_expected() {
         .unwrap_or(1);
     type Found = BTreeMap<String, (usize, Vec<String>)>;
     let search = |thread: u64| -> (usize, Found) {
-        let mut engine = Engine::new(None);
+        let file = std::env::var_os("EDITING_FILE").map(std::path::PathBuf::from);
+        let mut engine = Engine::new(file.as_deref());
+        let text = file.map(|f| {
+            let content = std::fs::read_to_string(f).expect("a document");
+            scrptor::files::Shape::read(&content).1
+        });
+        // Any place where a click puts the caret.
+        let places: Vec<usize> = text
+            .iter()
+            .flat_map(|text| {
+                let layout = look(&mut engine, &Document::new(text)).expect("the file compiles");
+                let pages = 0..layout.document.pages().len();
+                let cells = pages.flat_map(|page| layout.map.cells(page).to_vec());
+                let cells = cells.filter(|c| c.editable);
+                cells.map(|c| c.range.start).collect::<Vec<_>>()
+            })
+            .collect();
         let mut found = Found::new();
         let mut seed = (thread + 1) * 0x9E37_79B9 * salt;
         let mut next = |n: usize| {
@@ -557,16 +584,19 @@ fn commands_do_what_is_expected() {
         let mut done = 0;
         while done < sequences && Instant::now() < end {
             done += 1;
-            let start = next(STARTS.len());
+            let start = match &text {
+                Some(text) => Start(text.clone(), Some(places[next(places.len())])),
+                None => Start(STARTS[next(STARTS.len())].to_owned(), None),
+            };
             let sequence: Vec<usize> = (0..12).map(|_| next(COMMANDS.len())).collect();
-            if let Some((len, problem, _)) = attempt(&mut engine, start, &sequence) {
+            if let Some((len, problem, _)) = attempt(&mut engine, &start, &sequence) {
                 let known = found.entry(problem.clone()).or_default();
                 known.0 += 1;
                 if known.1.len() >= 3 {
                     continue;
                 }
-                let short = reduce(&mut engine, start, sequence[..len].to_vec(), &problem);
-                let (_, _, seen) = attempt(&mut engine, start, &short).expect("still fails");
+                let short = reduce(&mut engine, &start, sequence[..len].to_vec(), &problem);
+                let (_, _, seen) = attempt(&mut engine, &start, &short).expect("still fails");
                 let names: Vec<_> = short.iter().map(|&c| COMMANDS[c].0).collect();
                 let line = format!("{names:?}\n    from {seen}");
                 if !known.1.contains(&line) {

@@ -185,13 +185,22 @@ pub fn wrapper(node: &LinkedNode) -> Option<Wrapper> {
                 return None;
             }
             Some(Wrapper {
-                outer: hash..node.range().end,
+                outer: hash..code_end(node),
                 inner: body.range().start + 1..body.range().end - 1,
                 style: Style::of(node),
             })
         }
         _ => None,
     }
+}
+
+/// Where an expression in the text ends, with the semicolon that may follow it: left
+/// alone it would be one of the words.
+pub fn code_end(node: &LinkedNode) -> usize {
+    let end = node.range().end;
+    let next = node.next_sibling();
+    let semicolon = next.is_some_and(|n| n.kind() == SyntaxKind::Semicolon && n.offset() == end);
+    end + usize::from(semicolon)
 }
 
 trait HashBefore {
@@ -286,6 +295,11 @@ pub fn starting_at(root: &LinkedNode, pos: usize) -> Option<Wrapper> {
 /// The wrapper that ends exactly at `pos` (outside of it).
 pub fn ending_at(root: &LinkedNode, pos: usize) -> Option<Wrapper> {
     let mut node = before(root, pos);
+    if let Some(leaf) = &node
+        && leaf.kind() == SyntaxKind::Semicolon
+    {
+        node = before(root, leaf.offset());
+    }
     while let Some(n) = node {
         if let Some(w) = wrapper(&n)
             && w.outer.end == pos
@@ -306,7 +320,7 @@ pub fn code_around(leaf: &LinkedNode) -> Option<Range<usize>> {
             .parent()?
             .children()
             .find(|c| c.offset() == leaf.range().end)?;
-        return Some(leaf.offset()..expr.range().end);
+        return Some(leaf.offset()..code_end(&expr));
     }
     let mut node = leaf.clone();
     loop {
@@ -317,7 +331,7 @@ pub fn code_around(leaf: &LinkedNode) -> Option<Range<usize>> {
         node = parent;
     }
     if let Some(hash) = node.prev_sibling_kind_hash() {
-        return Some(hash..node.range().end);
+        return Some(hash..code_end(&node));
     }
     matches!(
         node.kind(),

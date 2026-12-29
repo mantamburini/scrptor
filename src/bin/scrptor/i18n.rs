@@ -117,6 +117,7 @@ mod tests {
             include_str!("code_panel.rs"),
             include_str!("picker.rs"),
             include_str!("outline.rs"),
+            include_str!("universe.rs"),
         ]
         .concat();
         let words: BTreeSet<&str> = code.split('"').skip(1).step_by(1).collect();

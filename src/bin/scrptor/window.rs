@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use scrptor::files::Shape;
 use scrptor::images;
 use scrptor::map::Hit;
 use scrptor::model::{Alignment, Copied, Document, ListKind, Refusal, new_document};
@@ -17,6 +18,7 @@ use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use scrptor::templates::{Template, from_universe};
+use scrptor::universe::obtain;
 
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
@@ -26,6 +28,7 @@ use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::setup;
+use crate::universe;
 use crate::worker::{self, Answer, Job, Jobs};
 
 /// What needs an up to date layout; it waits if there is none yet.
@@ -99,7 +102,7 @@ struct Editor {
     file: RefCell<Option<gio::File>>,
     /// Identifies the version on disk, to notice changes made by other programs.
     etag: RefCell<Option<glib::GString>>,
-    bom: Cell<bool>,
+    shape: Cell<Shape>,
     /// Safety copy of what is not saved; none if it cannot be written.
     slot: RefCell<Option<Slot>>,
     jobs: Jobs,
@@ -192,6 +195,9 @@ fn recover(app: &adw::Application, orphan: Orphan) {
             .as_ref()
             .and_then(|path| path.metadata().ok()?.modified().ok())
             .is_some_and(|time| time > orphan.time);
+        if let Ok(content) = std::fs::read_to_string(file.path().unwrap_or_default()) {
+            editor.shape.set(Shape::read(&content).0);
+        }
         // With an impossible tag, saving asks before overwriting newer changes.
         let etag = info.ok().and_then(|info| info.etag());
         editor.etag.replace(if changed {
@@ -481,7 +487,7 @@ impl Editor {
             document: RefCell::new(Document::new("")),
             file: RefCell::default(),
             etag: RefCell::default(),
-            bom: Cell::new(false),
+            shape: Cell::default(),
             slot: RefCell::new(Slot::new(&recovery_folder()).ok()),
             jobs,
             previewed: Cell::default(),
@@ -1032,10 +1038,7 @@ impl Editor {
                 column = Some(x);
                 let mut target = None;
                 for _ in 0..lines {
-                    let Some(next) = layout.map.vertical(doc.text(), spot, x, down) else {
-                        break;
-                    };
-                    let Some(at) = layout.map.locate(doc.text(), next, Some(spot)) else {
+                    let Some((next, at)) = layout.map.step(doc.text(), spot, x, down) else {
                         break;
                     };
                     spot = at;
@@ -1045,6 +1048,7 @@ impl Editor {
                     target = doc.after_last_block();
                 }
                 if let Some(target) = target {
+                    self.view.set_caret(Some(spot), None);
                     doc.set_caret(target, extend);
                 }
             }
@@ -1404,6 +1408,10 @@ impl Editor {
         add("reference", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_place().await });
+        });
+        add("package", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.add_package().await });
         });
         add("citation", |e| {
             let editor = e.clone();
@@ -2452,10 +2460,10 @@ impl Editor {
         });
         match result {
             Ok((text, etag)) => {
-                let bare = text.strip_prefix('\u{feff}');
-                self.bom.set(bare.is_some());
+                let (shape, text) = Shape::read(&text);
+                self.shape.set(shape);
                 self.etag.replace(etag);
-                self.replace_document(bare.unwrap_or(&text), Some(file.clone()));
+                self.replace_document(&text, Some(file.clone()));
             }
             Err(error) => {
                 if self.version.get() == 0 {
@@ -2501,47 +2509,21 @@ impl Editor {
         }
     }
 
-    /// Asks for a package and a folder, and makes a project there.
-    async fn template_from_universe(&self) -> Option<std::path::PathBuf> {
-        let name = adw::EntryRow::builder()
-            .title(tr("universe-name"))
-            .activates_default(true)
-            .build();
-        let rows = adw::PreferencesGroup::new();
-        rows.add(&name);
-        let link = gtk::LinkButton::with_label(
-            "https://typst.app/universe/search?kind=templates",
-            &tr("universe-browse"),
-        );
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        content.append(&rows);
-        content.append(&link);
-        let dialog =
-            adw::AlertDialog::new(Some(&tr("template-universe")), Some(&tr("universe-body")));
-        dialog.set_extra_child(Some(&content));
-        dialog.add_responses(&[
-            ("cancel", &tr("answer-cancel")),
-            ("apply", &tr("universe-folder")),
-        ]);
-        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("apply"));
-        dialog.set_close_response("cancel");
-        dialog.set_focus(Some(&name));
-        let answer = dialog.choose_future(Some(&self.window)).await;
-        let name = name.text().trim().to_owned();
-        if answer != "apply" || name.is_empty() {
+    /// Asks for a template of Typst Universe and makes a project with it.
+    async fn template_from_universe(&self) -> Option<PathBuf> {
+        // Next to this document, or where documents usually are.
+        let folder = self.file.borrow().as_ref().and_then(|f| f.path());
+        let folder = folder
+            .and_then(|path| path.parent().map(Path::to_owned))
+            .or_else(|| glib::user_special_dir(glib::UserDirectory::Documents))
+            .unwrap_or_else(glib::home_dir);
+        let choice = universe::choose(&self.window, true, folder).await;
+        let Some(universe::Choice::Template(package, folder)) = choice else {
+            self.view.grab_focus();
             return None;
-        }
-        let dialog = gtk::FileDialog::builder()
-            .title(tr("universe-folder-title"))
-            .build();
-        let folder = dialog
-            .select_folder_future(Some(&self.window))
-            .await
-            .ok()?
-            .path()?;
+        };
         self.status.set_text(&tr("universe-working"));
-        let made = gio::spawn_blocking(move || from_universe(&name, &folder)).await;
+        let made = gio::spawn_blocking(move || from_universe(&package, &folder)).await;
         self.status.set_text("");
         match made.unwrap_or_else(|_| Err(String::new())) {
             Ok(path) => Some(path),
@@ -2549,6 +2531,34 @@ impl Editor {
                 self.alert(&tr("universe-failed"), &error);
                 None
             }
+        }
+    }
+
+    /// Asks for a package of Typst Universe and adds it to the document.
+    async fn add_package(&self) {
+        let choice = universe::choose(&self.window, false, PathBuf::new()).await;
+        self.view.grab_focus();
+        let Some(universe::Choice::Package(package, imports, example)) = choice else {
+            return;
+        };
+        self.status.set_text(&tr("universe-working"));
+        let got = gio::spawn_blocking(move || obtain(&package)).await;
+        self.status.set_text("");
+        if let Err(error) = got.unwrap_or_else(|_| Err(String::new())) {
+            self.alert(&tr("package-failed"), &error);
+            return;
+        }
+        let group = self.document.borrow_mut().start_group();
+        if !example.is_empty() {
+            self.edit(|d| d.insert_block(&example));
+        }
+        for line in &imports {
+            self.edit(|d| d.add_import(line));
+        }
+        self.document.borrow_mut().end_group(group);
+        if example.is_empty() {
+            self.status
+                .set_text(&tr_with("package-added", "line", &imports.join(" ")));
         }
     }
 
@@ -2578,8 +2588,8 @@ impl Editor {
                 }
             }
         };
-        let bom = if self.bom.get() { "\u{feff}" } else { "" };
-        let content = format!("{bom}{}", self.document.borrow().text());
+        let text = self.document.borrow().text().to_owned();
+        let content = self.shape.get().write(&text);
         let etag = if is_new {
             None
         } else {
@@ -2615,7 +2625,7 @@ impl Editor {
             Ok(etag) => {
                 self.etag.replace(etag);
                 // Something may have been typed while a dialog was open.
-                if self.document.borrow().text() == content.trim_start_matches('\u{feff}') {
+                if self.document.borrow().text() == text {
                     self.document.borrow_mut().mark_saved();
                 }
                 if is_new {
