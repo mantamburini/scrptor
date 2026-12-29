@@ -30,6 +30,8 @@ fn main() -> glib::ExitCode {
             ("win.cut", "<Ctrl>x"),
             ("win.copy", "<Ctrl>c"),
             ("win.paste", "<Ctrl>v"),
+            ("win.export", "<Ctrl><Shift>e"),
+            ("win.print", "<Ctrl>p"),
             ("win.setup", "<Ctrl><Shift>p"),
             ("win.underline", "<Ctrl>u"),
             ("win.superscript", "<Ctrl>period"),

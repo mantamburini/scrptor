@@ -3,8 +3,10 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use typst::diag::SourceDiagnostic;
 use typst_kit::fonts::FontStore;
 use typst_layout::{Page, PagedDocument};
+use typst_pdf::PdfOptions;
 use typst_render::RenderOptions;
 
 use crate::map::PageMap;
@@ -74,12 +76,28 @@ impl Engine {
                 let map = PageMap::new(&document, self.world.main_source(), placeholder);
                 Ok(Layout { document, map })
             }
-            Err(errors) => {
-                let messages: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
-                Err(messages.join("; "))
-            }
+            Err(errors) => Err(messages(&errors)),
         }
     }
+
+    /// The PDF of a text: always the real one, without the caret stand-in.
+    pub fn pdf(&mut self, text: &str) -> Result<Vec<u8>, String> {
+        self.world.set_text(text);
+        let document = typst::compile::<PagedDocument>(&self.world)
+            .output
+            .map_err(|errors| messages(&errors))?;
+        pdf(&document)
+    }
+}
+
+/// Turns every page into a PDF.
+fn pdf(document: &PagedDocument) -> Result<Vec<u8>, String> {
+    typst_pdf::pdf(document, &PdfOptions::default()).map_err(|errors| messages(&errors))
+}
+
+fn messages(errors: &[SourceDiagnostic]) -> String {
+    let messages: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
+    messages.join("; ")
 }
 
 /// Renders a page at the given number of pixels per point.

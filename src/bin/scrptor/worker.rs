@@ -19,6 +19,11 @@ pub enum Job {
         text: String,
         placeholder: Option<usize>,
     },
+    /// Make the PDF of this text.
+    Pdf {
+        text: String,
+        reply: async_channel::Sender<Result<Vec<u8>, String>>,
+    },
     /// These pages are on screen, at this many pixels per point.
     View { pages: Range<usize>, scale: f64 },
 }
@@ -73,6 +78,9 @@ fn run(inbox: &Receiver<Job>, outbox: &async_channel::Sender<Answer>) {
                     placeholder,
                 } => {
                     request = Some((version, text, placeholder));
+                }
+                Job::Pdf { text, reply } => {
+                    let _ = reply.send_blocking(engine.pdf(&text));
                 }
                 Job::View { pages, scale } => view = (pages, scale),
             }

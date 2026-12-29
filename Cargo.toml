@@ -13,10 +13,11 @@ adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
 async-channel = "2"
 comemo = "0.5"
 fluent-bundle = "0.16"
-gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 typst = "0.15.1"
 typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts", "system-files", "system-packages", "universe-packages", "system-downloader", "datetime"] }
 typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
 typst-render = "0.15.1"
 unicode-segmentation = "1"
 

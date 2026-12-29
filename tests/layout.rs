@@ -126,3 +126,24 @@ fn errors_are_reported() {
     let error = engine.layout(&Document::new("a #unknown b")).err().unwrap();
     assert!(error.contains("unknown variable"), "{error}");
 }
+
+#[test]
+fn pdf_has_the_pages_of_the_editor() {
+    let text = "= One\n\n#lorem(900)\n\n#pagebreak()\n\nLast";
+    let mut engine = Engine::new(None);
+    let pages = engine
+        .layout(&Document::new(text))
+        .unwrap()
+        .document
+        .pages()
+        .len();
+    let pdf = engine.pdf(text).unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
+    // The page tree says how many they are.
+    let count = format!("/Count {pages}");
+    assert!(
+        pdf.windows(count.len()).any(|w| w == count.as_bytes()),
+        "{pages} pages"
+    );
+    assert!(engine.pdf("#nothing").is_err());
+}

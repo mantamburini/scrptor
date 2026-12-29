@@ -8,6 +8,8 @@ menu-new = _Nuovo
 menu-open = _Apri…
 menu-save = _Salva
 menu-save-as = Salva _con nome…
+menu-export = _Esporta in PDF…
+menu-print = S_tampa…
 menu-setup = _Impostazioni del documento…
 menu-close = C_hiudi
 menu-edit = _Modifica
@@ -65,12 +67,15 @@ status-is-code = Qui c’è codice Typst: non si modifica dalla pagina.
 status-code = Codice Typst, non modificabile dalla pagina: { $code }
 status-invalid = Modifica annullata: avrebbe reso non valido il documento.
 status-nested-list = Una voce di un elenco a più livelli non può diventare un titolo.
+status-exported = Esportato in { $name }.
 status-saved = Salvato.
 
 ## Dialogs
 
 dialog-open = Apri
 dialog-save = Salva
+dialog-export = Esporta in PDF
+dialog-print = Stampa
 file-type = Documenti Typst
 answer-cancel = Annulla
 answer-discard = Non salvare
@@ -82,6 +87,8 @@ unsaved-body = Le modifiche non salvate andranno perse.
 changed-title = Il file è cambiato sul disco
 changed-body = Un altro programma lo ha modificato dopo l’apertura. Sovrascrivendolo si perdono quelle modifiche.
 open-failed = Impossibile aprire il file
+pdf-failed = Impossibile creare il PDF
+print-failed = Impossibile stampare
 save-failed = Impossibile salvare
 not-utf8 = non è testo UTF-8
 

@@ -33,6 +33,10 @@ Text can be inside functions the editor does not know: `#columns(2)[...]`, cells
 
 The settings are the `#set page`, `#set text` and `#set par` rules before the first text of the document. A change replaces only the value in the rule that already has it; otherwise it adds an argument to the last rule of that kind, or a new rule after the other statements at the top. Conditional rules and values that are not plain (variables, functions) are not read.
 
+## PDF
+
+The PDF is made by the same thread and the same Typst that lay out the page, from the text without the placeholder. Printing sends that PDF to the print window of the system.
+
 ## Clipboard
 
 Other programs get plain text. The editor also remembers the Typst version of the last copy, and uses it if the clipboard still holds the same text.

@@ -57,6 +57,7 @@ pub fn bar() -> gio::Menu {
     for items in [
         &[("menu-new", "win.new"), ("menu-open", "win.open")][..],
         &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
+        &[("menu-export", "win.export"), ("menu-print", "win.print")],
         &[("menu-setup", "win.setup")],
         &[("menu-close", "window.close")],
     ] {

@@ -5,6 +5,7 @@
 - [Selecting](#selecting)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
 - [Document settings](#document-settings)
+- [PDF and printing](#pdf-and-printing)
 - [Lists](#lists)
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
@@ -55,6 +56,10 @@ The language is the one of the document, not of the program: Typst uses it for h
 
 *Set by the code of the document* means that the value is written in a way the window cannot show. It stays as it is until another one is chosen.
 
+## PDF and printing
+
+**File > Export as PDF** proposes the name and the folder of the document. **File > Print** opens the print window of the system. Both use the document as it is on the page, even if it is not saved.
+
 ## Lists
 
 The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
@@ -102,6 +107,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+., Ctrl+, | superscript, subscript |
 | Ctrl+\\ | clear formatting |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
+| Ctrl+Shift+E, Ctrl+P | export as PDF, print |
 | Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |
 | Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |

@@ -12,6 +12,8 @@ menu-new = _New
 menu-open = _Open…
 menu-save = _Save
 menu-save-as = Save _As…
+menu-export = _Export as PDF…
+menu-print = _Print…
 menu-setup = _Document Settings…
 menu-close = _Close
 menu-edit = _Edit
@@ -69,12 +71,15 @@ status-is-code = This is Typst code: it cannot be edited on the page.
 status-code = Typst code, not editable on the page: { $code }
 status-invalid = Change undone: it would have made the document invalid.
 status-nested-list = An item of a nested list cannot become a heading.
+status-exported = Exported to { $name }.
 status-saved = Saved.
 
 ## Dialogs
 
 dialog-open = Open
 dialog-save = Save
+dialog-export = Export as PDF
+dialog-print = Print
 file-type = Typst documents
 answer-cancel = Cancel
 answer-discard = Don’t Save
@@ -86,6 +91,8 @@ unsaved-body = Changes that are not saved will be lost.
 changed-title = The file has changed on disk
 changed-body = Another program modified it after it was opened. Overwriting it loses those changes.
 open-failed = Cannot open the file
+pdf-failed = Cannot make the PDF
+print-failed = Cannot print
 save-failed = Cannot save
 not-utf8 = it is not UTF-8 text
 

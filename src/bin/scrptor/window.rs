@@ -715,6 +715,14 @@ impl Editor {
             glib::spawn_future_local(async move { editor.save(true).await });
         });
         add("setup", |e| e.open_setup());
+        add("export", |e| {
+            let e = e.clone();
+            glib::spawn_future_local(async move { e.export().await });
+        });
+        add("print", |e| {
+            let e = e.clone();
+            glib::spawn_future_local(async move { e.print().await });
+        });
         add("undo", |e| {
             e.edit(|d| {
                 if d.undo() {
@@ -1022,6 +1030,78 @@ impl Editor {
                 self.alert(&tr("save-failed"), error.message());
                 false
             }
+        }
+    }
+
+    /// The PDF of the document as it is now, even if it is not saved.
+    async fn pdf(&self) -> Option<Vec<u8>> {
+        let (reply, answer) = async_channel::bounded(1);
+        let text = self.document.borrow().text().to_owned();
+        let _ = self.jobs.send(Job::Pdf { text, reply });
+        match answer.recv().await {
+            Ok(Ok(pdf)) => Some(pdf),
+            Ok(Err(message)) => {
+                self.alert(&tr("pdf-failed"), &message);
+                None
+            }
+            Err(_) => None,
+        }
+    }
+
+    async fn export(&self) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("PDF"));
+        filter.add_mime_type("application/pdf");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let file = self.file.borrow().clone();
+        let name = file.as_ref().and_then(gio::File::basename);
+        let name = name.unwrap_or_else(|| tr("default-file-name").into());
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("dialog-export"))
+            .filters(&filters)
+            .initial_name(name.with_extension("pdf").to_string_lossy())
+            .build();
+        dialog.set_initial_folder(file.and_then(|f| f.parent()).as_ref());
+        let Ok(target) = dialog.save_future(Some(&self.window)).await else {
+            return;
+        };
+        let Some(pdf) = self.pdf().await else { return };
+        let flags = gio::FileCreateFlags::NONE;
+        match target
+            .replace_contents_future(pdf, None, false, flags)
+            .await
+        {
+            Ok(_) => {
+                let name = target.basename().unwrap_or_default();
+                let name = name.to_string_lossy();
+                self.status
+                    .set_text(&tr_with("status-exported", "name", &name));
+            }
+            Err((_, error)) => self.alert(&tr("save-failed"), error.message()),
+        }
+    }
+
+    async fn print(&self) {
+        let Some(pdf) = self.pdf().await else { return };
+        let dialog = gtk::PrintDialog::builder()
+            .title(tr("dialog-print"))
+            .build();
+        let failed = |error: &glib::Error| {
+            if !error.matches(gtk::DialogError::Dismissed) {
+                self.alert(&tr("print-failed"), error.message());
+            }
+        };
+        let stream = match dialog.print_future(Some(&self.window), None).await {
+            Ok(stream) => stream,
+            Err(error) => return failed(&error),
+        };
+        match stream.write_all_future(pdf, glib::Priority::DEFAULT).await {
+            Ok((_, _, Some(error))) | Err((_, error)) => return failed(&error),
+            Ok(_) => {}
+        }
+        if let Err(error) = stream.close_future(glib::Priority::DEFAULT).await {
+            failed(&error);
         }
     }
 

@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 1.6
+- **Next item:** 1.7
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -53,7 +53,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
 - [x] **1.5 More character formats.** Underline, strikethrough, superscript, subscript, clear formatting. *Done when:* they can be combined with each other and with bold and italic.
-- [ ] **1.6 PDF export and printing.** *Done when:* the PDF has the same pages seen in the editor.
+- [x] **1.6 PDF export and printing.** *Done when:* the PDF has the same pages seen in the editor.
 - [ ] **1.7 Find and replace.** *Done when:* it searches the visible text and a replacement is undone in one step.
 - [ ] **1.8 Safety copy.** Automatic copy that can be recovered after a crash. *Done when:* the work is recovered after killing the program.
 - [x] **1.9 Menus and right button.** Menu bar, separate toolbar and right button menu. *Done when:* every existing command is in a menu.
@@ -128,3 +128,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 1.4 | Bulleted and numbered lists from toolbar, menu and keyboard; Tab and Shift+Tab change the level. |
 | 2026-12-29 | 1.5 | Underline, strikethrough, superscript, subscript, clear formatting. Fixed bold and italic nested in each other, which broke when one was removed. |
 | 2026-12-29 | 3.1 | Moved ahead of the rest: document settings window with paper, orientation, margins, page numbers, font, size, language, justified text and line spacing. |
+| 2026-12-29 | 1.6 | PDF export and print window. The print window opens; sending a document to a real printer is still to be tried. |

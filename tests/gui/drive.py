@@ -5,6 +5,7 @@ Needs mutter and PyGObject. The debug build must exist.
 """
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -299,6 +300,40 @@ def settings(session: Session) -> None:
         program.wait(5)
 
 
+def export(session: Session) -> None:
+    """The PDF is written next to the document."""
+    document = OUT / "export.typ"
+    document.write_text("One\n\n#pagebreak()\n\nTwo")
+    pdf = document.with_suffix(".pdf")
+    pdf.unlink(missing_ok=True)
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Shift_L", "e")
+        time.sleep(1.5)
+        session.key("Return")
+        for _ in range(50):
+            time.sleep(0.1)
+            if pdf.exists() and pdf.stat().st_size:
+                break
+        info = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True, check=True)
+        assert re.search(r"Pages: +2\b", info.stdout), info.stdout
+        session.picture(program, "15-exported.png")
+        session.key("Control_L", "p")
+        time.sleep(1.5)
+        # The print window is open if it gets the keys in place of the page.
+        session.type("zz")
+        session.key("Escape")
+        time.sleep(0.5)
+        session.type("K")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "KOne\n\n#pagebreak()\n\nTwo", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -332,7 +367,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, export, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
