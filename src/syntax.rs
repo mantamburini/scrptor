@@ -20,6 +20,7 @@ const INLINE_CALLS: &[&str] = &[
     "block",
     "box",
     "heading",
+    "link",
 ];
 
 /// Character formatting that can be toggled.

@@ -11,6 +11,7 @@
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
+- [Links](#links)
 - [Typst code](#typst-code)
 - [Language](#language)
 - [Shortcuts](#shortcuts)
@@ -96,9 +97,17 @@ Formatting is kept between documents open in the same program. From other progra
 
 It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
+## Links
+
+**Insert > Link** (Ctrl+K) makes a link of the selected text; without a selection it asks for the text too. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing.
+
+**Ctrl+click**, or **Insert > Open Link**, opens the link. Typst does not colour links: they look like the text around them.
+
+What is typed right after inserting a link is not part of it.
+
 ## Typst code
 
-Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
+The text *inside* a function, for example in a column or in a table cell, is edited on the page as usual. Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
 
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
@@ -125,6 +134,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Ctrl+K | link |
 | Ctrl+E | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |
 | Ctrl+Shift+P | document settings |

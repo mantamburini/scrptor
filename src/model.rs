@@ -954,6 +954,124 @@ impl Document {
         Ok(())
     }
 
+    // ---------------------------------------------------------------- links
+
+    /// The link at the caret.
+    pub fn link(&self) -> Option<Link> {
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.caret;
+        for leaf in [before(&root, pos), after(&root, pos)]
+            .into_iter()
+            .flatten()
+        {
+            if leaf.kind() == SyntaxKind::Link && !leaf.range().is_empty() {
+                let address = leaf.leaf_text().to_string();
+                return Some(Link {
+                    address: Some(address),
+                    range: leaf.range(),
+                    target: leaf.range(),
+                    content: None,
+                });
+            }
+            let mut node = Some(leaf);
+            while let Some(call) = node {
+                node = call.parent().cloned();
+                if call.kind() == SyntaxKind::FuncCall
+                    && call_name(&call).as_deref() == Some("link")
+                    && let Some(w) = wrapper(&call)
+                    && w.outer.start < pos
+                    && let Some(args) = call.children().last()
+                    && let Some(target) = args
+                        .children()
+                        .find(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::LeftParen)
+                {
+                    return Some(Link {
+                        address: target.cast::<ast::Str>().map(|s| s.get().to_string()),
+                        range: w.outer,
+                        target: target.range(),
+                        content: Some(w.inner),
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Makes a link of the selection, changes the address of the link at the caret,
+    /// or adds a new link that shows `text`.
+    pub fn set_link(&mut self, address: &str, text: &str) -> Outcome {
+        let address = complete_address(address);
+        if address.is_empty() {
+            return Err(Refusal::Nothing);
+        }
+        let target = format!("\"{}\"", address.replace('\\', "\\\\").replace('"', "\\\""));
+        if let Some(link) = self.link() {
+            let edit = if link.content.is_some() {
+                Edit::new(link.target, target)
+            } else if address.starts_with("http") && !address.contains([' ', '[', ']', '(', ')']) {
+                Edit::new(link.target, address)
+            } else {
+                let shown = escape_all(&self.text()[link.range.clone()]);
+                Edit::new(link.range, format!("#link({target})[{shown}]"))
+            };
+            return self.commit_blocks(vec![edit]);
+        }
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) || in_code(&root, self.anchor) {
+            return Err(Refusal::Code);
+        }
+        if let Some(range) = self.selection() {
+            let slice = &self.text()[range.clone()];
+            let start = range.start + slice.len() - slice.trim_start().len();
+            let end = range.end - (slice.len() - slice.trim_end().len());
+            if start >= end || text_leaves(&root, &range).is_empty() {
+                return Err(Refusal::Nothing);
+            }
+            if self.text()[start..end].contains("\n\n") {
+                return Err(Refusal::Code);
+            }
+            let edits = vec![
+                Edit::new(start..start, format!("#link({target})[")),
+                Edit::new(end..end, close_call(self.text(), end)),
+            ];
+            return self.commit(edits, None, false);
+        }
+        let shown = escape_all(if text.trim().is_empty() {
+            &address
+        } else {
+            text
+        });
+        let pos = self.caret;
+        let end = close_call(self.text(), pos);
+        let new = format!("#link({target})[{shown}{end}");
+        let after = pos + new.len();
+        self.commit(vec![Edit::new(pos..pos, new)], Some(after), false)?;
+        // Outside of the link: what is typed next is not part of it.
+        self.caret = after;
+        self.anchor = after;
+        if let Some(last) = self.undo.last_mut() {
+            last.after = (after, after);
+        }
+        Ok(())
+    }
+
+    /// Leaves the text of the link at the caret, without the link.
+    pub fn remove_link(&mut self) -> Outcome {
+        let link = self.link().ok_or(Refusal::Nothing)?;
+        let edits = match link.content {
+            Some(content) => vec![
+                Edit::new(link.range.start..content.start, ""),
+                Edit::new(content.end..link.range.end, ""),
+            ],
+            None => {
+                let colon = self.text()[link.range.clone()].find("://");
+                let colon = link.range.start + colon.ok_or(Refusal::Nothing)?;
+                vec![Edit::new(colon..colon + 3, "\\:\\/\\/")]
+            }
+        };
+        self.commit_blocks(edits)
+    }
+
     // ----------------------------------------------------------------- code
 
     /// The smallest piece of code around `pos`, with the `#` before it.
@@ -1781,6 +1899,49 @@ struct Block {
     end: usize,
     level: usize,
     marked: bool,
+}
+
+/// A link in the document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// Where it leads, unless it is computed or a place of the document.
+    pub address: Option<String>,
+    /// All of it.
+    pub range: Range<usize>,
+    target: Range<usize>,
+    /// The text shown; none for an address written as it is.
+    content: Option<Range<usize>>,
+}
+
+/// Adds what people leave out when they write an address.
+fn complete_address(address: &str) -> String {
+    let address = address.trim();
+    let scheme = address
+        .split([':', '/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if address.is_empty() || address[scheme.len()..].starts_with(':') || address.starts_with('#') {
+        address.to_owned()
+    } else if address.contains('@') && !address.contains('/') {
+        format!("mailto:{address}")
+    } else {
+        format!("https://{address}")
+    }
+}
+
+/// Text written so that Typst shows it as it is, inside square brackets.
+fn escape_all(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars().filter(|c| !c.is_control()) {
+        let new = escape(ch, &out, false, false);
+        // Typst makes a link of a plain address: here there is one already.
+        out.push_str(if ch == '/' && out.ends_with(['/', ':']) {
+            "\\/"
+        } else {
+            &new
+        });
+    }
+    out
 }
 
 /// The lists that can be made from the interface.

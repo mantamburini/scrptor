@@ -39,6 +39,7 @@ fn main() -> glib::ExitCode {
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
             ("win.code", "<Ctrl>e"),
+            ("win.link", "<Ctrl>k"),
             ("win.setup", "<Ctrl><Shift>p"),
             ("win.underline", "<Ctrl>u"),
             ("win.superscript", "<Ctrl>period"),

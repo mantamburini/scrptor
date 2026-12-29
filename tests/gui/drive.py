@@ -585,6 +585,46 @@ def fields(session: Session) -> None:
         program.wait(5)
 
 
+def links(session: Session) -> None:
+    """A new link with its text, then a change of address."""
+    document = OUT / "links.typ"
+    document.write_text("See")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "End")
+        session.type(" ")
+        session.key("Control_L", "k")
+        time.sleep(1)
+        session.type("here")
+        session.key("Tab")
+        session.type("example.org")
+        session.picture(program, "24-link.png")
+        session.key("Return")
+        time.sleep(0.8)
+        session.type("!")
+        text = saved()
+        assert text == 'See #link("https://example.org")[here]!', repr(text)
+        session.key("Left")
+        session.key("Left")
+        session.key("Control_L", "k")
+        time.sleep(1)
+        session.key("Control_L", "a")
+        session.type("me@example.org")
+        session.key("Return")
+        time.sleep(0.8)
+        text = saved()
+        assert text == 'See #link("mailto:me@example.org")[here]!', repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -618,7 +658,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

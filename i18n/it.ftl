@@ -23,6 +23,10 @@ menu-find = _Trova…
 menu-replace = _Sostituisci…
 menu-find-next = Trova s_uccessivo
 menu-find-previous = Trova _precedente
+menu-insert = _Inserisci
+menu-link = Co_llegamento…
+menu-open-link = _Apri collegamento
+menu-remove-link = _Rimuovi collegamento
 menu-format = F_ormato
 menu-bold = _Grassetto
 menu-italic = C_orsivo
@@ -143,3 +147,14 @@ status-replaced = Sostituiti: { $count }.
 code-title = Codice Typst
 code-wider = Mostra il codice che lo contiene
 code-close = Chiudi (Esc)
+
+## Links
+
+link-new = Nuovo collegamento
+link-change = Modifica collegamento
+link-text = Testo
+link-address = Indirizzo
+link-apply = Applica
+link-remove = Rimuovi
+link-none = Qui non c’è alcun collegamento.
+link-failed = Impossibile aprire il collegamento

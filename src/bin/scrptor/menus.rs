@@ -89,6 +89,12 @@ pub fn bar() -> gio::Menu {
     format.append_section(None, &more);
     format.append_section(None, &lists());
 
+    let insert = section(&[
+        ("menu-link", "win.link"),
+        ("menu-open-link", "win.open-link"),
+        ("menu-remove-link", "win.remove-link"),
+    ]);
+
     let view = section(&[
         ("menu-zoom-in", "win.zoom-in"),
         ("menu-zoom-out", "win.zoom-out"),
@@ -103,6 +109,7 @@ pub fn bar() -> gio::Menu {
     let bar = gio::Menu::new();
     bar.append_submenu(Some(&tr("menu-file")), &file);
     bar.append_submenu(Some(&tr("menu-edit")), &edit);
+    bar.append_submenu(Some(&tr("menu-insert")), &insert);
     bar.append_submenu(Some(&tr("menu-format")), &format);
     bar.append_submenu(Some(&tr("menu-view")), &view);
     bar
@@ -113,6 +120,13 @@ pub fn context() -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &clipboard());
     menu.append_section(None, &formats());
+    menu.append_section(
+        None,
+        &section(&[
+            ("menu-link", "win.link"),
+            ("menu-open-link", "win.open-link"),
+        ]),
+    );
     let last = section(&[
         ("menu-select-all", "win.select-all"),
         ("menu-code", "win.code"),

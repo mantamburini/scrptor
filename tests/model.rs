@@ -628,6 +628,69 @@ fn replacing_code() {
     assert_eq!(doc.text(), "a $x$ b");
 }
 
+fn link(address: &'static str, text: &'static str) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.set_link(address, text)
+}
+
+#[test]
+fn making_links() {
+    check(
+        "a [[b]] c",
+        link("https://x.y", ""),
+        "a #link(\"https://x.y\")[b|] c",
+    );
+    check(
+        "a [[*b* c]](d)",
+        link("x.y", ""),
+        "a #link(\"https://x.y\")[*b* c|]\\(d)",
+    );
+    check(
+        "a |",
+        |d| {
+            link("me@x.y", "me")(d);
+            typed(", b")(d)
+        },
+        "a #link(\"mailto:me@x.y\")[me], b|",
+    );
+    check(
+        "a |",
+        link("https://x.y", ""),
+        "a #link(\"https://x.y\")[https:\\/\\/x.y]|",
+    );
+    check("[[a\n\nb]]", link("x.y", ""), "a\n\nb|");
+}
+
+#[test]
+fn changing_links() {
+    check(
+        "#link(\"a\")[b|c]",
+        link("tel:1", ""),
+        "#link(\"tel:1\")[b|c]",
+    );
+    check(
+        "#link(\"a\")[b *c|*]",
+        link("tel:1", ""),
+        "#link(\"tel:1\")[b *c|*]",
+    );
+    check("#link(<a>)[b|]", link("tel:1", ""), "#link(\"tel:1\")[b|]");
+    check(
+        "a https://x.y| b",
+        link("http://z.y", ""),
+        "a http://z.y| b",
+    );
+    check("#link(\"a\")[b|c] d", |d| _ = d.remove_link(), "b|c d");
+    assert_eq!(open("a|").remove_link(), Err(Refusal::Nothing));
+    let doc = open("a https://x.y|");
+    assert_eq!(
+        doc.link().and_then(|l| l.address).as_deref(),
+        Some("https://x.y")
+    );
+    let mut doc = open("https://x.y|");
+    doc.remove_link().unwrap();
+    assert_eq!(doc.text(), "https\\:\\/\\/x.y");
+    assert_eq!(doc.link(), None);
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)
@@ -753,7 +816,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(21);
+            let action = next(23);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -771,6 +834,8 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                21 => drop(doc.set_link("x.y", "a/b")),
+                22 => drop(doc.remove_link()),
                 20 => drop(doc.replace_all(
                     &query(["a", "b", " "][next(3) as usize]),
                     ["", "x", "1. "][next(3) as usize],

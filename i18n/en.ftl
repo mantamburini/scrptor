@@ -27,6 +27,10 @@ menu-find = _Find…
 menu-replace = R_eplace…
 menu-find-next = Find _Next
 menu-find-previous = Find Pre_vious
+menu-insert = _Insert
+menu-link = _Link…
+menu-open-link = _Open Link
+menu-remove-link = _Remove Link
 menu-format = F_ormat
 menu-bold = _Bold
 menu-italic = _Italic
@@ -147,3 +151,14 @@ status-replaced = Replaced: { $count }.
 code-title = Typst code
 code-wider = Show the code around it
 code-close = Close (Esc)
+
+## Links
+
+link-new = New Link
+link-change = Change Link
+link-text = Text
+link-address = Address
+link-apply = Apply
+link-remove = Remove
+link-none = There is no link here.
+link-failed = Cannot open the link

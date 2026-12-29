@@ -732,6 +732,12 @@ impl Editor {
                     extend,
                     clicks,
                 });
+                let control = gesture
+                    .current_event_state()
+                    .contains(gdk::ModifierType::CONTROL_MASK);
+                if control && clicks == 1 && editor.document.borrow().link().is_some() {
+                    glib::spawn_future_local(async move { editor.open_link().await });
+                }
             }
         });
         let menu = gtk::GestureClick::builder()
@@ -850,6 +856,15 @@ impl Editor {
             glib::spawn_future_local(async move { editor.save(true).await });
         });
         add("setup", |e| e.open_setup());
+        add("link", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.edit_link().await });
+        });
+        add("remove-link", |e| e.edit(Document::remove_link));
+        add("open-link", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.open_link().await });
+        });
         add("code", |e| e.open_code());
         add("code-close", |e| e.close_code());
         add("find", |e| e.open_find(false));
@@ -983,6 +998,59 @@ impl Editor {
             button.connect_clicked(move |b| {
                 let _ = b.activate_action(action, None);
             });
+        }
+    }
+
+    // ---------------------------------------------------------------- links
+
+    async fn edit_link(&self) {
+        let (link, selected) = {
+            let doc = self.document.borrow();
+            (doc.link(), doc.selection().is_some())
+        };
+        let is_new = link.is_none();
+        let address = link.and_then(|l| l.address).unwrap_or_default();
+        let rows = adw::PreferencesGroup::new();
+        let text = adw::EntryRow::builder().title(tr("link-text")).build();
+        if is_new && !selected {
+            rows.add(&text);
+        }
+        let target = adw::EntryRow::builder()
+            .title(tr("link-address"))
+            .text(address)
+            .activates_default(true)
+            .build();
+        rows.add(&target);
+        let title = if is_new { "link-new" } else { "link-change" };
+        let dialog = adw::AlertDialog::new(Some(&tr(title)), None);
+        dialog.set_extra_child(Some(&rows));
+        dialog.add_response("cancel", &tr("answer-cancel"));
+        if !is_new {
+            dialog.add_response("remove", &tr("link-remove"));
+        }
+        dialog.add_response("apply", &tr("link-apply"));
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        let first = if is_new && !selected { &text } else { &target };
+        dialog.set_focus(Some(first));
+        match dialog.choose_future(Some(&self.window)).await.as_str() {
+            "apply" => self.edit(|d| d.set_link(&target.text(), &text.text())),
+            "remove" => self.edit(Document::remove_link),
+            _ => {}
+        }
+        self.view.grab_focus();
+    }
+
+    async fn open_link(&self) {
+        let link = self.document.borrow().link();
+        let Some(address) = link.and_then(|l| l.address) else {
+            self.status.set_text(&tr("link-none"));
+            return;
+        };
+        let launcher = gtk::UriLauncher::new(&address);
+        if let Err(error) = launcher.launch_future(Some(&self.window)).await {
+            self.alert(&tr("link-failed"), error.message());
         }
     }
 
