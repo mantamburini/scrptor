@@ -14,6 +14,7 @@ use scrptor::syntax::Style;
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
 use crate::page_view::PageView;
+use crate::setup;
 use crate::worker::{self, Answer, Job};
 
 /// What needs an up to date layout; it waits if there is none yet.
@@ -177,6 +178,12 @@ impl Editor {
         tools.append(&separator());
         tools.append(&bulleted);
         tools.append(&numbered);
+        tools.append(&separator());
+        tools.append(&button(
+            "document-page-setup-symbolic",
+            &tr("tip-setup"),
+            "win.setup",
+        ));
 
         let content = adw::ToolbarView::new();
         content.add_top_bar(&header);
@@ -707,6 +714,7 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.save(true).await });
         });
+        add("setup", |e| e.open_setup());
         add("undo", |e| {
             e.edit(|d| {
                 if d.undo() {
@@ -790,6 +798,26 @@ impl Editor {
                 let _ = b.activate_action(action, None);
             });
         }
+    }
+
+    /// The settings of the document: changes are seen at once, and undone together.
+    fn open_setup(self: &Rc<Self>) {
+        let settings = self.document.borrow().settings();
+        let group = Cell::new(Some(self.document.borrow_mut().start_group()));
+        let weak = Rc::downgrade(self);
+        let dialog = setup::dialog(&settings, move |setting| {
+            if let Some(editor) = weak.upgrade() {
+                editor.edit(|d| d.change_setting(&setting));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        dialog.connect_closed(move |_| {
+            if let (Some(editor), Some(group)) = (weak.upgrade(), group.take()) {
+                editor.document.borrow_mut().end_group(group);
+                editor.view.grab_focus();
+            }
+        });
+        dialog.present(Some(&self.window));
     }
 
     fn zoom(&self, factor: f64) {

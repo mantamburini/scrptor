@@ -8,6 +8,7 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::settings::{self, Setting, Settings};
 use crate::syntax::{
     Style, Wrapper, after, before, call_name, closed_at, code_around, ending_at, in_code,
     is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
@@ -935,35 +936,67 @@ impl Document {
 
     /// Makes everything `operation` does a single undoable step; undoes it if it fails.
     fn as_one_step(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
-        let old = self.source.clone();
-        let selection = (self.caret, self.anchor);
-        let undo = self.undo.clone();
-        let redo = self.redo.clone();
-        let saved = self.saved;
-        if let Some(last) = self.undo.last_mut() {
-            last.typing = false;
-        }
-        let depth = self.undo.len();
+        let (undo, redo, saved) = (self.undo.clone(), self.redo.clone(), self.saved);
+        let group = self.start_group();
         if let Err(refusal) = operation(self) {
-            self.source = old;
-            (self.caret, self.anchor) = selection;
+            self.source = group.source;
+            (self.caret, self.anchor) = group.selection;
             (self.undo, self.redo, self.saved) = (undo, redo, saved);
             return Err(refusal);
         }
-        if self.undo.len() > depth {
-            self.undo.truncate(depth);
-            let (start, before, after) = difference(old.text(), self.source.text());
-            let change = Change {
-                start,
-                old: before.to_owned(),
-                new: after.to_owned(),
-                before: selection,
-                after: (self.caret, self.anchor),
-                typing: false,
-            };
-            self.undo.push(change);
-        }
+        self.end_group(group);
         Ok(())
+    }
+
+    // ---------------------------------------------------- document settings
+
+    /// The settings of the whole document.
+    pub fn settings(&self) -> Settings {
+        settings::read(&LinkedNode::new(self.source.root()))
+    }
+
+    /// Changes a setting of the whole document.
+    pub fn change_setting(&mut self, setting: &Setting) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let edits = settings::change(&root, setting)
+            .into_iter()
+            .filter(|(range, new)| self.text()[range.clone()] != *new)
+            .map(|(range, new)| Edit::new(range, new))
+            .collect();
+        self.commit_blocks(edits)
+    }
+
+    /// Starts a group of changes that will be undone together.
+    pub fn start_group(&mut self) -> Group {
+        if let Some(last) = self.undo.last_mut() {
+            last.typing = false;
+        }
+        Group {
+            source: self.source.clone(),
+            selection: (self.caret, self.anchor),
+            depth: self.undo.len(),
+        }
+    }
+
+    /// Ends the group: everything done since its start becomes one step.
+    pub fn end_group(&mut self, group: Group) {
+        if self.undo.len() <= group.depth {
+            return;
+        }
+        self.undo.truncate(group.depth);
+        let (start, before, after) = difference(group.source.text(), self.source.text());
+        if before == after {
+            return;
+        }
+        let change = Change {
+            start,
+            old: before.to_owned(),
+            new: after.to_owned(),
+            before: group.selection,
+            after: (self.caret, self.anchor),
+            typing: false,
+        };
+        self.undo.push(change);
     }
 
     // ------------------------------------------------------ paragraph styles
@@ -1546,6 +1579,13 @@ impl Document {
         self.undo.push(change);
         true
     }
+}
+
+/// The state at the start of a group of changes.
+pub struct Group {
+    source: Source,
+    selection: (usize, usize),
+    depth: usize,
 }
 
 /// Something copied from the editor.

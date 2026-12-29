@@ -4,6 +4,7 @@
 - [Writing](#writing)
 - [Selecting](#selecting)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
+- [Document settings](#document-settings)
 - [Lists](#lists)
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
@@ -39,6 +40,20 @@ If the selection spans more cells of a table, the text is deleted and the cells 
 The list in the toolbar shows the style of the paragraph with the caret: **Normal**, **Heading 1**, **Heading 2**, **Heading 3**. Choosing another one changes the paragraph, or all the selected ones. The same styles are in **Format > Style** and in the right button menu.
 
 The look of the headings depends on the document: the editor only writes the level (`=`, `==`, `===`). An item of a nested list cannot become a heading.
+
+## Document settings
+
+**File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document:
+
+- **Page**: paper, landscape, page numbers;
+- **Margins**: in centimetres, one for each side;
+- **Text**: font, size, language, justified text, space between lines.
+
+Every change is seen on the page at once. After closing the window, a single Undo cancels all of them.
+
+The language is the one of the document, not of the program: Typst uses it for hyphenation, quotes and automatic titles such as "Table of contents".
+
+*Set by the code of the document* means that the value is written in a way the window cannot show. It stays as it is until another one is chosen.
 
 ## Lists
 
@@ -87,6 +102,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+., Ctrl+, | superscript, subscript |
 | Ctrl+\\ | clear formatting |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
+| Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |
 | Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |
 | Tab, Shift+Tab | list item one level deeper, one level back |

@@ -10,6 +10,7 @@
 | File | Purpose |
 | --- | --- |
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
+| `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
@@ -27,6 +28,10 @@ In Typst `*` and `_` are not delimiters between two letters. When needed, the ed
 ## Text inside functions
 
 Text can be inside functions the editor does not know: `#columns(2)[...]`, cells, templates. Deleting, copying, formatting and headings go into the content between square brackets and leave the code around it untouched.
+
+## Document settings
+
+The settings are the `#set page`, `#set text` and `#set par` rules before the first text of the document. A change replaces only the value in the rule that already has it; otherwise it adds an argument to the last rule of that kind, or a new rule after the other statements at the top. Conditional rules and values that are not plain (variables, functions) are not read.
 
 ## Clipboard
 

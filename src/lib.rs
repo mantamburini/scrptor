@@ -3,5 +3,6 @@
 pub mod engine;
 pub mod map;
 pub mod model;
+pub mod settings;
 pub mod syntax;
 pub mod world;

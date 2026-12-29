@@ -3,6 +3,7 @@
 mod i18n;
 mod menus;
 mod page_view;
+mod setup;
 mod window;
 mod worker;
 
@@ -29,6 +30,7 @@ fn main() -> glib::ExitCode {
             ("win.cut", "<Ctrl>x"),
             ("win.copy", "<Ctrl>c"),
             ("win.paste", "<Ctrl>v"),
+            ("win.setup", "<Ctrl><Shift>p"),
             ("win.underline", "<Ctrl>u"),
             ("win.superscript", "<Ctrl>period"),
             ("win.subscript", "<Ctrl>comma"),

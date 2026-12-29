@@ -37,6 +37,15 @@ fn shared_fonts() -> Arc<FontStore> {
     FONTS.get_or_init(load_fonts).clone()
 }
 
+/// The names of the available font families.
+pub fn font_families() -> Vec<String> {
+    shared_fonts()
+        .book()
+        .families()
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
 impl Engine {
     /// An engine for the file at `path`: images and imports are relative to it.
     pub fn new(path: Option<&Path>) -> Self {

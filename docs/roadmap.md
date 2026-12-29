@@ -77,9 +77,9 @@ Leads to version 0.2: complete reports and articles.
 
 Leads to version 0.3: the document can be set up without knowing Typst.
 
-- [ ] **3.1 Page setup.** Size, orientation, margins. *Done when:* it changes the existing `#set` rules without duplicating them.
-- [ ] **3.2 Font and paragraph.** Family, size, colour, alignment, line and paragraph spacing: for the whole document or for the selection.
-- [ ] **3.3 Header, footer, page numbers.**
+- [x] **3.1 Page setup.** Size, orientation, margins. *Done when:* it changes the existing `#set` rules without duplicating them.
+- [ ] **3.2 Font and paragraph.** Family, size, colour, alignment, line and paragraph spacing: for the whole document or for the selection. Done for the whole document: font, size, language, justified text, space between lines.
+- [ ] **3.3 Header, footer, page numbers.** Page numbers done.
 - [ ] **3.4 Document styles.** Look of headings and text, written as readable `#set` and `#show` rules.
 - [ ] **3.5 Templates.** New document from a letter, report, article or a Typst Universe package.
 - [ ] **3.6 Final toolbar.** Menus and buttons rearranged now that the functions exist, with dark theme and shortcuts. *Done when:* a Word user finds the commands without instructions.
@@ -127,3 +127,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 5.1 | Name and licence chosen; program, folder and Codeberg repository renamed. |
 | 2026-12-29 | 1.4 | Bulleted and numbered lists from toolbar, menu and keyboard; Tab and Shift+Tab change the level. |
 | 2026-12-29 | 1.5 | Underline, strikethrough, superscript, subscript, clear formatting. Fixed bold and italic nested in each other, which broke when one was removed. |
+| 2026-12-29 | 3.1 | Moved ahead of the rest: document settings window with paper, orientation, margins, page numbers, font, size, language, justified text and line spacing. |

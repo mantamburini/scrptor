@@ -104,7 +104,12 @@ mod tests {
     /// Every label the code asks for exists, and every label is used.
     #[test]
     fn labels_match_the_code() {
-        let code = [include_str!("menus.rs"), include_str!("window.rs")].concat();
+        let code = [
+            include_str!("menus.rs"),
+            include_str!("window.rs"),
+            include_str!("setup.rs"),
+        ]
+        .concat();
         let words: BTreeSet<&str> = code.split('"').skip(1).step_by(1).collect();
         for key in keys(LANGUAGES[0].1) {
             assert!(words.contains(key), "unused label {key}");

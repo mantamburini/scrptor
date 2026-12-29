@@ -261,6 +261,44 @@ def lists(session: Session) -> None:
         program.wait(5)
 
 
+def settings(session: Session) -> None:
+    """The settings window changes the document at once and is undone in one step."""
+    document = OUT / "settings.typ"
+    original = '#set page(paper: "a4")\n\nText'
+    document.write_text(original)
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "Shift_L", "p")
+        time.sleep(1)
+        session.picture(program, "12-settings.png")
+        # The paper has the focus: open the list and take the first one.
+        session.key("space")
+        time.sleep(0.5)
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.5)
+        session.key("Tab")
+        session.key("space")
+        time.sleep(0.5)
+        session.picture(program, "13-settings-changed.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        text = saved()
+        assert text == '#set page(paper: "a3", flipped: true)\n\nText', repr(text)
+        session.key("Control_L", "z")
+        text = saved()
+        assert text == original, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -294,7 +332,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

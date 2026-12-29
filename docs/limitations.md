@@ -6,6 +6,7 @@
 - Notes already in the file can be edited, but there is no command to create them.
 - Formatting is kept when pasting only between windows of the same running program.
 - Code (formulas, `#set`, functions) is shown but cannot be edited: clicking it shows it in the bar at the bottom.
+- Document settings only see the `#set` rules at the top of the file. If a template or a function sets the page or the font, its values win and the window does not show them.
 - Double spaces and repeated empty paragraphs cannot be typed: Typst would ignore them.
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
