@@ -38,6 +38,10 @@ When Typst reports an error, `Engine::layout_anyway` finds the expression it com
 
 Typst has no empty paragraphs: an empty line is a paragraph with only `~`, which the first letter typed replaces. A tab is `#h(1.25cm)`, deleted like a character. A new paragraph stays inside the same `#align(…)[…]`; giving another alignment to one of its paragraphs splits the command.
 
+## Tables and figures in a paragraph
+
+In Typst text right after `#table(…)` is in the same paragraph, and a heading would take the table in. When text is typed there the editor starts a new paragraph, and the commands on paragraphs first part what an older file has together (`on_paragraphs`).
+
 ## Bold inside words
 
 In Typst `*` and `_` are not delimiters between two letters. When needed, the editor uses the long form: `br#strong[ea]d`. Underline and the other formats only exist as functions; if what follows could be read as more arguments, it is escaped: `#underline[word]\(s)`.

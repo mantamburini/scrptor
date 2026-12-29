@@ -316,6 +316,48 @@ pub fn code_around(leaf: &LinkedNode) -> Option<Range<usize>> {
     .then(|| node.range())
 }
 
+/// Functions that always make a block of their own, never a part of a line.
+const BLOCK_CALLS: &[&str] = &[
+    "table",
+    "grid",
+    "figure",
+    "image",
+    "outline",
+    "bibliography",
+    "pagebreak",
+    "colbreak",
+];
+
+/// Whether the expression is a table, a figure or another block with no text around.
+pub fn is_block_call(node: &LinkedNode) -> bool {
+    node.kind() == SyntaxKind::FuncCall
+        && call_name(node).is_some_and(|name| BLOCK_CALLS.contains(&name.as_str()))
+}
+
+/// Whether a table, a figure or the like ends right before `pos`, its label included.
+pub fn is_after_block(root: &LinkedNode, pos: usize) -> bool {
+    let mut leaf = before(root, pos);
+    while let Some(l) = &leaf
+        && matches!(l.kind(), SyntaxKind::Label | SyntaxKind::Semicolon)
+    {
+        leaf = before(root, l.offset());
+        if let Some(space) = &leaf
+            && space.kind() == SyntaxKind::Space
+        {
+            leaf = before(root, space.offset());
+        }
+    }
+    let end = leaf.as_ref().map_or(0, |l| l.range().end);
+    let mut node = leaf;
+    while let Some(n) = node {
+        if n.parent_kind() == Some(SyntaxKind::Markup) {
+            return n.range().end == end && is_block_call(&n);
+        }
+        node = n.parent().cloned();
+    }
+    false
+}
+
 /// Whether `range` holds statements (`#set`, `#show`, `#let`, `#import`).
 pub fn is_statement(kind: SyntaxKind) -> bool {
     matches!(

@@ -1150,6 +1150,86 @@ fn aligning_paragraphs() {
 }
 
 #[test]
+fn text_under_a_table_is_not_part_of_it() {
+    const TABLE: &str = "#table(\n  columns: 2,\n  [a], [b],\n)";
+    let with = |tail: &str| format!("{TABLE}{tail}");
+    // From the end of the document and from the last cell.
+    for tail in ["", "\n", "\n\n"] {
+        for how in 0..2 {
+            let mut doc = Document::new(&with(tail));
+            if how == 0 {
+                doc.move_to_edge(true, false);
+            } else {
+                doc.set_caret(TABLE.find("b]").unwrap() + 1, false);
+                doc.move_by(true, false);
+            }
+            doc.insert("- x").unwrap();
+            assert_eq!(doc.text().trim_end(), with("\n\n\\- x"), "{tail:?} {how}");
+        }
+    }
+    // Also where it was written in the same paragraph, by hand or by older versions.
+    let heading = |from: &str, to: &str| {
+        let mut doc = Document::new(&with(from));
+        doc.set_caret(TABLE.len() + from.find(char::is_alphabetic).unwrap(), false);
+        doc.set_caret(doc.text().len(), true);
+        doc.set_heading(1).unwrap();
+        assert_eq!(doc.text(), with(to));
+        assert!(doc.undo() && !doc.undo(), "a single step");
+        assert_eq!(doc.text(), with(from));
+    };
+    heading("uno\n\ndue\n\ntre", "\n\n= uno\n\n= due\n\n= tre");
+    heading("\nuno", "\n\n= uno");
+    heading("\n\nuno", "\n\n= uno");
+    // Where the table had become a title, Normal and then the style put it right.
+    let mut doc = Document::new("= #figure([a], caption: [b])one\n\n= two");
+    doc.set_caret(doc.text().find("one").unwrap(), false);
+    doc.set_heading(0).unwrap();
+    doc.set_heading(1).unwrap();
+    assert_eq!(doc.text(), "#figure([a], caption: [b])\n\n= one\n\n= two");
+    // With the table selected too, only the text changes.
+    let mut doc = Document::new(&with("uno"));
+    doc.set_caret(TABLE.len() - 5, false);
+    doc.select_all();
+    let _ = doc.set_heading(1);
+    assert!(!doc.text().contains("= #table"), "{:?}", doc.text());
+    // The label stays with its figure.
+    check(
+        "#figure([a]) <f> te|xt",
+        heading_1,
+        "#figure([a]) <f>\n\n= te|xt",
+    );
+    check(
+        "one #image(\"a.png\") t|wo",
+        heading_1,
+        "one\n\n#image(\"a.png\")\n\n= t|wo",
+    );
+}
+
+fn heading_1(d: &mut Document) {
+    let _ = d.set_heading(1);
+}
+
+#[test]
+fn arrows_go_from_cell_to_cell() {
+    let mut doc = open("x\n\n#table(columns: 2, [a|], [])\n\ny");
+    let at = |doc: &Document| doc.caret();
+    let start = at(&doc);
+    doc.move_by(true, false);
+    assert_eq!(at(&doc), doc.text().find("[]").unwrap() + 1);
+    doc.move_by(true, false);
+    assert_eq!(at(&doc), doc.text().find('y').unwrap());
+    doc.set_caret(doc.text().find("[]").unwrap() + 1, false);
+    doc.move_by(false, false);
+    assert_eq!(at(&doc), start);
+    // Delete does not take the next cell in.
+    check(
+        "#table(columns: 2, [a|], [b])",
+        delete,
+        "#table(columns: 2, [a|], [b])",
+    );
+}
+
+#[test]
 fn enter_at_the_start_of_a_title() {
     check("= |T", enter, "= ~\n\n= |T");
     check("a\n\n== |T\n\nb", enter, "a\n\n== ~\n\n== |T\n\nb");

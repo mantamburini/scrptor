@@ -14,8 +14,8 @@ use crate::settings::{self, Setting, Settings};
 use crate::spelling::{self, Speller};
 use crate::syntax::{
     Style, Wrapper, after, before, body, call_name, closed_at, code_around, ending_at, in_code,
-    is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
-    styles_at, wrapper, wrappers_at,
+    is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
+    marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
 use crate::tables::{self, TableChange, new_table};
 
@@ -329,8 +329,25 @@ impl Document {
 
     /// Moves to the start or the end of the document.
     pub fn move_to_edge(&mut self, end: bool, extend: bool) {
-        let target = if end { self.text().trim_end().len() } else { 0 };
+        let target = if end {
+            self.after_last_block()
+                .unwrap_or(self.text().trim_end().len())
+        } else {
+            0
+        };
         self.set_caret(target.max(self.first_position()), extend);
+    }
+
+    /// Where to write under a table or a figure that is the last thing in the document.
+    pub fn after_last_block(&self) -> Option<usize> {
+        let text = self.text();
+        let end = text.trim_end().len();
+        let blank = if text[end..].starts_with("\n\n") {
+            2
+        } else {
+            0
+        };
+        is_after_block(&LinkedNode::new(self.source.root()), end).then_some(end + blank)
     }
 
     /// Selects everything that can be edited.
@@ -427,8 +444,17 @@ impl Document {
                         if !rest.is_empty() && !rest.starts_with('\n') {
                             return pos;
                         }
+                        if rest.trim().is_empty() {
+                            return self.after_last_block().unwrap_or(from);
+                        }
                     }
-                    Some(_) => return from,
+                    Some(code) => match self.next_to_cell(&root, from, true) {
+                        Some(Some(cell)) => return cell,
+                        // Out of the table.
+                        Some(None) if !self.text()[code.end..].trim().is_empty() => pos = code.end,
+                        Some(None) => return self.after_last_block().unwrap_or(from),
+                        None => return from,
+                    },
                     None => pos = end,
                 },
             }
@@ -488,6 +514,11 @@ impl Document {
                 SyntaxKind::Space | SyntaxKind::Parbreak | SyntaxKind::Linebreak => pos = start,
                 kind if is_marker(kind) => pos = start,
                 _ => match code_around(&leaf) {
+                    Some(code) if code.end > from => match self.next_to_cell(&root, from, false) {
+                        Some(Some(cell)) => return cell,
+                        Some(None) => pos = code.start,
+                        None => return from,
+                    },
                     Some(code) if code.end >= pos && code.start < pos => {
                         pos = code.start;
                         let head = &self.text()[..pos];
@@ -506,6 +537,17 @@ impl Document {
         }
     }
 
+    /// From a table cell, the place in the next or in the previous one; an inner
+    /// `None` if there are no more.
+    fn next_to_cell(&self, root: &LinkedNode, pos: usize, forward: bool) -> Option<Option<usize>> {
+        let (table, cell) = tables::at(root, pos)?;
+        Some(if forward {
+            table.cells.get(cell + 1).map(|c| c.start + 1)
+        } else {
+            cell.checked_sub(1).map(|i| table.cells[i].end - 1)
+        })
+    }
+
     // --------------------------------------------------------------- editing
 
     /// Types text as the user means it: characters special to Typst are escaped.
@@ -513,6 +555,12 @@ impl Document {
         if self.selection().is_some() {
             return self.as_one_step(|d| {
                 d.delete_selection()?;
+                d.insert(typed)
+            });
+        }
+        if is_after_block(&LinkedNode::new(self.source.root()), self.caret) {
+            return self.as_one_step(|d| {
+                d.start_paragraph()?;
                 d.insert(typed)
             });
         }
@@ -571,8 +619,13 @@ impl Document {
         (starts_line(root, range.start) && ends_line(root, mark.range().end)).then(|| mark.range())
     }
 
-    /// Takes away the mark of the empty line with the caret, before filling it.
-    fn fill_empty_line(&mut self) -> Outcome {
+    /// Gets ready to write at the caret: under a table a new paragraph starts, and an
+    /// empty line loses its mark.
+    fn start_paragraph(&mut self) -> Outcome {
+        if is_after_block(&LinkedNode::new(self.source.root()), self.caret) {
+            let at = self.caret;
+            return self.commit(vec![Edit::new(at..at, "\n\n")], Some(at + 2), false);
+        }
         let line = empty_line(&LinkedNode::new(self.source.root()), self.caret);
         match line {
             Some(line) => {
@@ -873,6 +926,11 @@ impl Document {
             return Err(Refusal::Nothing);
         }
         let root = LinkedNode::new(self.source.root());
+        // What is in another cell, or out of the table, does not come in this one.
+        let cell = |pos| tables::at(&root, pos).map(|(_, cell)| cell);
+        if cell(origin).is_some() && cell(origin) != cell(next) {
+            return Err(Refusal::Nothing);
+        }
         // An empty line below goes away as a whole.
         if self.text()[origin..next].contains('\n')
             && let Some(line) =
@@ -936,9 +994,11 @@ impl Document {
                     d.tab(false)
                 });
             }
-        } else if !back && empty_line(&root, self.caret).is_some() {
+        } else if !back
+            && (empty_line(&root, self.caret).is_some() || is_after_block(&root, self.caret))
+        {
             return self.as_one_step(|d| {
-                d.fill_empty_line()?;
+                d.start_paragraph()?;
                 d.tab(false)
             });
         }
@@ -1037,7 +1097,7 @@ impl Document {
             if d.selection().is_some() {
                 d.delete_selection()?;
             }
-            d.fill_empty_line()?;
+            d.start_paragraph()?;
             let root = LinkedNode::new(d.source.root());
             let pos = d.caret;
             if in_code(&root, pos) {
@@ -1096,7 +1156,7 @@ impl Document {
             if d.selection().is_some() {
                 d.delete_selection()?;
             }
-            d.fill_empty_line()?;
+            d.start_paragraph()?;
             let root = LinkedNode::new(d.source.root());
             let mut pos = d.caret;
             if in_code(&root, pos) {
@@ -1354,6 +1414,10 @@ impl Document {
 
     /// Aligns the selected paragraphs. Left is how they are without a command.
     pub fn set_alignment(&mut self, alignment: Alignment) -> Outcome {
+        self.on_paragraphs(|d| d.apply_alignment(alignment))
+    }
+
+    fn apply_alignment(&mut self, alignment: Alignment) -> Outcome {
         let open = format!("#align({})[", alignment.code());
         if let Some((call, content)) = self.align_call() {
             if let Some(edits) = self.split_alignment(alignment, &call, &content) {
@@ -1532,6 +1596,10 @@ impl Document {
 
     /// Makes a block quote of the selected paragraphs, or takes them out of it.
     pub fn toggle_quote(&mut self) -> Outcome {
+        self.on_paragraphs(|d| d.apply_quote())
+    }
+
+    fn apply_quote(&mut self) -> Outcome {
         if let Some((quote, content)) = self.call_around("quote") {
             let slice = &self.text()[content.clone()];
             let start = content.start + slice.len() - slice.trim_start().len();
@@ -2230,6 +2298,10 @@ impl Document {
 
     /// Turns the selected paragraphs into titles of a level, or into normal text (0).
     pub fn set_heading(&mut self, level: usize) -> Outcome {
+        self.on_paragraphs(|d| d.apply_heading(level))
+    }
+
+    fn apply_heading(&mut self, level: usize) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
@@ -2256,8 +2328,13 @@ impl Document {
         let mut nested = false;
         let mut contents = false;
         for block in &found {
-            // A table of contents that is a title would list itself, without end.
-            if level > 0 && has_call(&root, &(block.start..block.end), "outline") {
+            // A table or a figure is not a title, and a table of contents that is one
+            // would list itself, without end.
+            let range = block.start..block.end;
+            let is_block = after(&root, block.start + 1).is_some_and(|l| {
+                ancestor_call(&l, block.start + 1).is_some_and(|c| is_block_call(&c))
+            });
+            if level > 0 && (is_block || has_call(&root, &range, "outline")) {
                 contents = true;
                 continue;
             }
@@ -2348,6 +2425,10 @@ impl Document {
     /// Turns the selected paragraphs into a list, changes its kind or, if they already
     /// are such a list, turns them back into paragraphs.
     pub fn toggle_list(&mut self, kind: ListKind) -> Outcome {
+        self.on_paragraphs(|d| d.apply_list(kind))
+    }
+
+    fn apply_list(&mut self, kind: ListKind) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
@@ -2496,6 +2577,63 @@ impl Document {
             last.after = (self.caret, self.anchor);
         }
         Ok(())
+    }
+
+    /// Runs a command on paragraphs after giving tables, figures and the like one of
+    /// their own, if text was written right next to them.
+    fn on_paragraphs(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
+        let edits = self.paragraphs_to_part();
+        if edits.is_empty() {
+            return operation(self);
+        }
+        self.as_one_step(|d| {
+            let (caret, anchor) = (shift(d.caret, &edits), shift(d.anchor, &edits));
+            d.commit(edits, Some(caret), false)?;
+            d.anchor = if anchor == caret { d.caret } else { anchor };
+            operation(d)
+        })
+    }
+
+    fn paragraphs_to_part(&self) -> Vec<Edit> {
+        let root = LinkedNode::new(self.source.root());
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let text = self.text();
+        let mut edits: Vec<Edit> = Vec::new();
+        for block in blocks(text, &markup, &range).iter().filter(|b| !b.marked) {
+            let children = markup.children().filter(|c| is_block_call(c));
+            for call in children.filter(|c| block.start < c.offset() && c.offset() < block.end) {
+                let hash = call.offset() - 1;
+                let mut end = call.range().end;
+                // The label belongs to it.
+                while let Some(next) = after(&root, end) {
+                    let label = match next.kind() {
+                        SyntaxKind::Space => after(&root, next.range().end),
+                        _ => Some(next),
+                    };
+                    match label {
+                        Some(l)
+                            if matches!(l.kind(), SyntaxKind::Label | SyntaxKind::Semicolon) =>
+                        {
+                            end = l.range().end;
+                        }
+                        _ => break,
+                    }
+                }
+                let left = block.start + text[block.start..hash].trim_end().len();
+                if block.start < left && edits.last().is_none_or(|e| e.range.end <= left) {
+                    edits.push(Edit::new(left..hash, "\n\n"));
+                }
+                if end < block.end {
+                    let rest = &text[end..block.end];
+                    let right = block.end - rest.trim_start().len();
+                    if right < block.end {
+                        edits.push(Edit::new(end..right, "\n\n"));
+                    }
+                }
+            }
+        }
+        edits
     }
 
     /// The markup whose paragraphs contain the selection.
@@ -3054,6 +3192,18 @@ fn units(
         }
         units(text, &content, range, true, out);
     }
+}
+
+/// The expression that starts at `start`, from its first leaf.
+fn ancestor_call<'a>(leaf: &LinkedNode<'a>, start: usize) -> Option<LinkedNode<'a>> {
+    let mut node = Some(leaf.clone());
+    while let Some(n) = node.filter(|n| n.offset() == start) {
+        if n.kind() == SyntaxKind::FuncCall {
+            return Some(n);
+        }
+        node = n.parent().cloned();
+    }
+    None
 }
 
 /// Whether a function is called in `range`.

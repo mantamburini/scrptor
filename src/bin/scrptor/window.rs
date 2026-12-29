@@ -698,6 +698,15 @@ impl Editor {
         movement(&mut self.document.borrow_mut());
         self.column.set(None);
         self.status.set_text("");
+        if self.code.is_open() {
+            self.clicked_code.take();
+            if self.code.is_whole() && self.code.changed().is_none() {
+                let doc = self.document.borrow();
+                self.code.load(doc.text(), 0..doc.text().len(), doc.caret());
+            } else {
+                self.load_code();
+            }
+        }
         self.after_move();
     }
 
@@ -904,6 +913,12 @@ impl Editor {
                 };
                 match layout.map.hit(doc.text(), page, px, py) {
                     Some(Hit::Text(offset)) => {
+                        // Under a table that ends the document there is no text yet.
+                        let last = page + 1 == layout.document.pages().len();
+                        let bottom = layout.map.cells(page).iter().map(|c| c.bottom);
+                        let below = last && py > bottom.fold(0.0, f32::max) + 8.0;
+                        let under = doc.after_last_block().filter(|_| below);
+                        let offset = under.unwrap_or(offset);
                         // Remember where the click was: the text may be on more pages.
                         let near = scrptor::map::Spot {
                             page,
@@ -955,6 +970,9 @@ impl Editor {
                     };
                     spot = at;
                     target = Some(next);
+                }
+                if target.is_none() && down && doc.in_table() {
+                    target = doc.after_last_block();
                 }
                 if let Some(target) = target {
                     doc.set_caret(target, extend);
@@ -1914,7 +1932,7 @@ impl Editor {
                 let doc = editor.document.borrow();
                 let range = doc.code_outside(&editor.code.range());
                 let range = range.unwrap_or(0..doc.text().len());
-                editor.code.load(doc.text(), range);
+                editor.code.load(doc.text(), range, doc.caret());
                 drop(doc);
                 editor.code.view.grab_focus();
             }
@@ -1948,7 +1966,7 @@ impl Editor {
             None => doc.code_at(doc.caret()),
         };
         let range = range.unwrap_or(0..doc.text().len());
-        self.code.load(doc.text(), range);
+        self.code.load(doc.text(), range, doc.caret());
     }
 
     fn close_code(&self) {
@@ -1981,8 +1999,11 @@ impl Editor {
         let length = self.code_length.replace(doc.text().len());
         if self.code.is_open() && !self.code.follow(length, doc.text()) {
             let start = self.code.range().start.min(doc.text().len());
-            let range = doc.code_at(start).unwrap_or(0..doc.text().len());
-            self.code.load(doc.text(), range);
+            let range = (!self.code.is_whole())
+                .then_some(start)
+                .and_then(|start| doc.code_at(start))
+                .unwrap_or(0..doc.text().len());
+            self.code.load(doc.text(), range, doc.caret());
         }
     }
 

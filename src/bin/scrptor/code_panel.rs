@@ -49,6 +49,8 @@ pub struct CodePanel {
     pub wider: gtk::Button,
     error: gtk::Label,
     range: RefCell<Range<usize>>,
+    /// The whole document is shown, however long it becomes.
+    whole: Cell<bool>,
     /// The code as it is in the document.
     shown: RefCell<String>,
     /// The program is writing in the panel, not the user.
@@ -127,6 +129,7 @@ impl CodePanel {
             wider,
             error,
             range: RefCell::default(),
+            whole: Cell::new(false),
             shown: RefCell::default(),
             loading: Cell::new(false),
         }
@@ -158,17 +161,51 @@ impl CodePanel {
         self.range.borrow().clone()
     }
 
-    /// Shows a piece of the document.
-    pub fn load(&self, text: &str, range: Range<usize>) {
+    pub fn is_whole(&self) -> bool {
+        self.whole.get()
+    }
+
+    /// Shows a piece of the document, and in it the place of the caret.
+    pub fn load(&self, text: &str, range: Range<usize>, caret: usize) {
         let code = text[range.clone()].to_owned();
         self.pieces.set_visible(code.starts_with('$'));
-        self.wider.set_sensitive(range != (0..text.len()));
+        self.whole.set(range == (0..text.len()));
+        self.wider.set_sensitive(!self.whole.get());
         self.loading.set(true);
-        self.view.buffer().set_text(&code);
+        self.write(&code);
         self.loading.set(false);
+        if range.contains(&caret) || caret == range.end {
+            let buffer = self.view.buffer();
+            let at = text[range.start..caret].chars().count();
+            buffer.place_cursor(&buffer.iter_at_offset(at as i32));
+            self.view
+                .scroll_to_mark(&buffer.get_insert(), 0.1, false, 0.0, 0.0);
+        }
         self.shown.replace(code);
         self.range.replace(range);
         self.show_error(None);
+    }
+
+    /// Changes only what is different, so that the rest stays where it is.
+    fn write(&self, code: &str) {
+        let buffer = self.view.buffer();
+        let (start, end) = buffer.bounds();
+        let old: Vec<char> = buffer.text(&start, &end, true).chars().collect();
+        let new: Vec<char> = code.chars().collect();
+        let same = |(a, b): &(&char, &char)| a == b;
+        let head = old.iter().zip(&new).take_while(same).count();
+        let tail = old[head..]
+            .iter()
+            .rev()
+            .zip(new[head..].iter().rev())
+            .take_while(same)
+            .count();
+        buffer.delete(
+            &mut buffer.iter_at_offset(head as i32),
+            &mut buffer.iter_at_offset((old.len() - tail) as i32),
+        );
+        let added: String = new[head..new.len() - tail].iter().collect();
+        buffer.insert(&mut buffer.iter_at_offset(head as i32), &added);
     }
 
     /// What the user wrote, if it differs from the document.
@@ -194,6 +231,9 @@ impl CodePanel {
     pub fn follow(&self, old_length: usize, text: &str) -> bool {
         let shown = self.shown.borrow();
         let mut range = self.range.borrow_mut();
+        if self.whole.get() {
+            return *shown == text;
+        }
         let moved = (range.start + text.len()).checked_sub(old_length);
         for start in [Some(range.start), moved].into_iter().flatten() {
             let candidate = start..start + shown.len();

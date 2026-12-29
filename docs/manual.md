@@ -133,7 +133,8 @@ It opens a menu with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colou
 
 **Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. With a caption it also gets a number. A header row is repeated at the top of every page the table goes to.
 
-- **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row.
+- **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
+- To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.
 - The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
 - A cell holds any text: formats, lists, more paragraphs, images.
 
@@ -182,6 +183,7 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
 - **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
+- The panel can stay open while writing on the page: it is always up to date, and follows the caret.
 - **Esc** closes the panel and goes back to the page.
 
 ## Spelling

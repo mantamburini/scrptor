@@ -839,6 +839,47 @@ def looks(session: Session) -> None:
         program.wait(5)
 
 
+def under_a_table(session: Session) -> None:
+    """Writing under a table that ends the document, with the code panel open."""
+    document = OUT / "under.typ"
+    document.write_text("#table(columns: 2, [a], [b])\n")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.click(400, 600)
+        session.type("one")
+        session.key("Return")
+        session.key("Control_L", "Shift_L", "k")
+        time.sleep(0.6)
+        session.key("Escape")
+        session.type("two")
+        session.key("Control_L", "Shift_L", "k")
+        time.sleep(0.6)
+        # Back to the page, with the panel open.
+        session.click(400, 700)
+        session.key("Control_L", "End")
+        session.type("three")
+        time.sleep(0.6)
+        session.picture(program, "50-live-code.png")
+        # What was written on the page is in the panel too: nothing gets lost.
+        session.click(950, 600)
+        session.key("Control_L", "End")
+        session.type("4")
+        time.sleep(0.6)
+        text = saved()
+        assert text.strip() == (
+            "#table(columns: 2, [a], [b])\n\none\n\ntwothree4"
+        ) or text.strip() == "#table(columns: 2, [a], [b])\n\none\n\ntwothree\n4", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def sizes(session: Session) -> None:
     """Size of the selected text, typed in the toolbar and chosen from its list."""
     document = OUT / "sizes.typ"
@@ -1064,7 +1105,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, writing, templates, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, templates, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

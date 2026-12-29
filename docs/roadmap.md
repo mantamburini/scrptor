@@ -98,7 +98,7 @@ Leads to version 0.4: writing a book is as smooth as writing a letter.
 
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
-- [ ] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/scrptor.svg`, a first proposal.
+- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/scrptor.svg`.
 - [ ] **5.2 Public repository on Codeberg.** Check that there are no personal data, contribution guide, automatic tests.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.
@@ -154,3 +154,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 1.1 | Size of the characters in the toolbar, in the Format menu and in the one of the right button; it also works on what is typed next. |
 | 2026-12-29 | 1.1 | Enter at the start of a heading moves it down and leaves an empty heading above. |
 | 2026-12-29 | 5.5 | Every command of the menus is in the manual, checked by a test; the picture of the README is made by the graphical tests. |
+| 2026-12-29 | 1.1, 5.1 | Text under a table or a figure is a paragraph of its own, and its style does not change the table; arrows and clicks lead out of a table that ends the document; the code panel stays up to date while writing. Icon approved. |
