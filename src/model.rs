@@ -363,6 +363,10 @@ impl Document {
 
     /// Moves by one word.
     pub fn move_word(&mut self, forward: bool, extend: bool) {
+        self.set_caret(self.next_word(forward), extend);
+    }
+
+    fn next_word(&self, forward: bool) -> usize {
         let mut pos = self.caret;
         let mut seen = false;
         loop {
@@ -382,7 +386,7 @@ impl Document {
             seen |= wordy;
             pos = next;
         }
-        self.set_caret(pos, extend);
+        pos
     }
 
     /// Moves to the start or the end of the document.
@@ -442,6 +446,103 @@ impl Document {
             self.anchor = word.start;
             self.caret = word.end;
         }
+    }
+
+    /// Selects the paragraph, or the cell of a table, around the caret.
+    pub fn select_paragraph(&mut self) {
+        let (start, end) = (self.edge(self.caret, false), self.edge(self.caret, true));
+        self.anchor = start;
+        self.caret = end;
+    }
+
+    /// Moves to the start of the paragraph, or of the one before; or to the next one.
+    pub fn move_paragraph(&mut self, forward: bool, extend: bool) {
+        let mut pos = self.edge(self.caret, forward);
+        if forward {
+            let next = self.step_right(pos);
+            // Down from the last one there is only its end.
+            pos = if next == pos { pos } else { next };
+        } else if pos == self.caret {
+            pos = self.edge(self.step_left(pos), false);
+        }
+        self.set_caret(pos, extend);
+    }
+
+    /// The first or the last place of the paragraph around `pos`.
+    fn edge(&self, mut pos: usize, end: bool) -> usize {
+        loop {
+            let next = if end {
+                self.step_right(pos)
+            } else {
+                self.step_left(pos)
+            };
+            if next == pos || self.is_apart(pos, next) {
+                return pos;
+            }
+            pos = next;
+        }
+    }
+
+    /// Whether two places next to each other are in different paragraphs, cells or notes.
+    fn is_apart(&self, a: usize, b: usize) -> bool {
+        let root = LinkedNode::new(self.source.root());
+        let slice = &self.text()[a.min(b)..a.max(b)];
+        let start = a.min(b);
+        slice
+            .match_indices('\n')
+            .any(|(i, _)| ends_paragraph(&root, start + i))
+            || content_around(&root, &(a..a)).offset() != content_around(&root, &(b..b)).offset()
+    }
+
+    /// Deletes to the start or to the end of the word; at the edge of a paragraph, as
+    /// the key alone does.
+    pub fn delete_word(&mut self, forward: bool) -> Outcome {
+        if self.selection().is_some() {
+            return self.delete_selection();
+        }
+        let origin = self.caret;
+        let word = self.next_word(forward);
+        let edge = self.edge(origin, forward);
+        let target = if forward {
+            word.min(edge)
+        } else {
+            word.max(edge)
+        };
+        if target == origin {
+            return if forward {
+                self.delete_forward()
+            } else {
+                self.backspace()
+            };
+        }
+        self.caret = target;
+        let result = self.delete_selection();
+        if result.is_err() {
+            self.caret = origin;
+        }
+        result
+    }
+
+    /// Makes a list of a paragraph that starts with the sign of one, just typed. It is
+    /// a step of its own: Undo leaves the sign as it is.
+    pub fn start_list(&mut self) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let markup = self.enclosing_markup(&root);
+        let block = blocks(self.text(), &markup, &(self.caret..self.caret))
+            .into_iter()
+            .next()
+            .filter(|b| !b.marked && starts_line(&root, b.start))
+            .ok_or(Refusal::Nothing)?;
+        let sign = match &self.text()[block.start.min(self.caret)..self.caret] {
+            "\\- " | "\\* " | "• " => "- ",
+            "1\\. " | "1) " => "+ ",
+            _ => return Err(Refusal::Nothing),
+        };
+        if self.in_header() || self.selection().is_some() {
+            return Err(Refusal::Nothing);
+        }
+        let edit = Edit::new(block.start..self.caret, sign);
+        self.commit(vec![edit], Some(block.start + sign.len()), false)
     }
 
     fn word_at(&self, pos: usize) -> Option<Range<usize>> {
@@ -817,7 +918,10 @@ impl Document {
     }
 
     fn escaped(&self, ch: char, pos: usize, left: Option<&LinkedNode>) -> String {
-        let in_link = left.is_some_and(|l| l.kind() == SyntaxKind::Link);
+        // Letters written in the middle of `http://` undo the address.
+        let in_link = left.is_some_and(|l| {
+            l.kind() == SyntaxKind::Link && self.text()[l.offset()..pos].contains("://")
+        });
         let after_code = left.is_some_and(|l| {
             !is_textual(l)
                 && l.parent_kind() != Some(SyntaxKind::Markup)
@@ -1474,17 +1578,7 @@ impl Document {
         plain_text(&LinkedNode::new(source.root()), &mut plain);
         // The end of a paragraph, if selected, goes along with it. In the file a line
         // can end where the paragraph goes on: there it is a space.
-        let ends = |at: usize| {
-            after(&root, at).is_some_and(|l| {
-                let next_to = |l: Option<LinkedNode>| {
-                    l.is_some_and(|l| ancestor(&l, is_marked_block).is_some())
-                };
-                l.kind() == SyntaxKind::Parbreak
-                    || l.kind() == SyntaxKind::Space
-                        && (next_to(before(&root, l.offset()))
-                            || next_to(after(&root, l.range().end)))
-            })
-        };
+        let ends = |at: usize| ends_paragraph(&root, at);
         for w in wrappers_at(&root, range.end) {
             if w.inner.start == range.end && range.start < w.outer.start {
                 range.end = w.outer.start;
@@ -1656,7 +1750,11 @@ impl Document {
             }
             let source = Source::detached(text.as_str());
             let fragment = LinkedNode::new(source.root());
-            let within = |w: &Wrapper| w.inner.start < pos && pos < w.inner.end;
+            let within = |w: &Wrapper| {
+                w.inner.start < pos
+                    && pos < w.inner.end
+                    && !d.text()[w.outer.start..].starts_with("#align(")
+            };
             if text.contains('\n') && wrappers_at(&root, pos).iter().any(within) {
                 return Err(Refusal::Invalid);
             }
@@ -3565,23 +3663,7 @@ impl Document {
 
     /// The markup whose paragraphs contain the selection.
     fn enclosing_markup<'a>(&self, root: &LinkedNode<'a>) -> LinkedNode<'a> {
-        let range = self.selection().unwrap_or(self.caret..self.caret);
-        let leaf = before(root, self.caret)
-            .filter(|l| l.kind() != SyntaxKind::LeftBracket)
-            .or_else(|| after(root, self.caret));
-        let mut node = leaf;
-        while let Some(n) = node {
-            if n.kind() == SyntaxKind::Markup
-                && n.range().start <= range.start
-                && range.end <= n.range().end
-                && n.parent_kind() == Some(SyntaxKind::ContentBlock)
-                && !in_character_style(&n)
-            {
-                return n;
-            }
-            node = n.parent().cloned();
-        }
-        root.clone()
+        content_around(root, &self.selection().unwrap_or(self.caret..self.caret))
     }
 
     // ------------------------------------------------------------ formatting
@@ -4382,6 +4464,52 @@ fn ends_line(root: &LinkedNode, pos: usize) -> bool {
     })
 }
 
+/// Whether the end of line at `at` also ends a paragraph, a title or an item.
+fn ends_paragraph(root: &LinkedNode, at: usize) -> bool {
+    after(root, at).is_some_and(|l| {
+        let next_to =
+            |l: Option<LinkedNode>| l.is_some_and(|l| ancestor(&l, is_marked_block).is_some());
+        l.kind() == SyntaxKind::Parbreak
+            || l.kind() == SyntaxKind::Space
+                && (next_to(before(root, l.offset())) || next_to(after(root, l.range().end)))
+    })
+}
+
+/// The innermost text with paragraphs of its own around `range`: the document, a note, a
+/// cell.
+fn content_around<'a>(root: &LinkedNode<'a>, range: &Range<usize>) -> LinkedNode<'a> {
+    let left = before(root, range.end);
+    let right = after(root, range.end);
+    // With nothing in it there is no word to start from.
+    if range.is_empty()
+        && let Some(bracket) = left
+            .as_ref()
+            .filter(|l| l.kind() == SyntaxKind::LeftBracket)
+        && right
+            .as_ref()
+            .is_some_and(|l| l.kind() == SyntaxKind::RightBracket)
+        && let Some(markup) = bracket.parent().and_then(body_of_block)
+        && !in_character_style(&markup)
+    {
+        return markup;
+    }
+    let mut node = left
+        .filter(|l| l.kind() != SyntaxKind::LeftBracket)
+        .or(right);
+    while let Some(n) = node {
+        if n.kind() == SyntaxKind::Markup
+            && n.range().start <= range.start
+            && range.end <= n.range().end
+            && n.parent_kind() == Some(SyntaxKind::ContentBlock)
+            && !in_character_style(&n)
+        {
+            return n;
+        }
+        node = n.parent().cloned();
+    }
+    root.clone()
+}
+
 fn is_comment(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::LineComment | SyntaxKind::BlockComment)
 }
@@ -4730,8 +4858,12 @@ fn in_character_style(markup: &LinkedNode) -> bool {
 
 /// Writes a character so that Typst shows it as it is. `line` is what precedes it.
 fn escape(ch: char, line: &str, in_link: bool, after_code: bool) -> String {
-    if in_link && !ch.is_whitespace() {
+    // Brackets in an address must be in pairs, and are written one at a time.
+    if in_link && (ch.is_ascii_alphanumeric() || "!#$%&*+,-./:;=?@_~'".contains(ch)) {
         return ch.to_string();
+    }
+    if in_link && ch == '(' {
+        return "\\(".to_owned();
     }
     let start = line.trim_start();
     let needed = match ch {

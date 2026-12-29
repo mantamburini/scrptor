@@ -2029,6 +2029,74 @@ fn titles_and_lists_leave_the_spaces_out() {
 }
 
 #[test]
+fn words_are_deleted_whole() {
+    let left = |d: &mut Document| _ = d.delete_word(false);
+    let right = |d: &mut Document| _ = d.delete_word(true);
+    check("one two|", left, "one |");
+    check("one two |three", left, "one |three");
+    check("one| two", right, "one|");
+    check("a\n\n|b", left, "a|b");
+    check("a|\n\nb c", right, "a|b c");
+    check("- a\n- b|", left, "- a\n- |");
+    check(
+        "#table(columns: 2, [a|], [b])",
+        right,
+        "#table(columns: 2, [a|], [b])",
+    );
+    check("a #footnote[b|] c", left, "a #footnote[|] c");
+}
+
+#[test]
+fn from_paragraph_to_paragraph() {
+    let down = |d: &mut Document| d.move_paragraph(true, false);
+    let up = |d: &mut Document| d.move_paragraph(false, false);
+    check("a |b\nc\n\nd", down, "a b\nc\n\n|d");
+    check("a\n\nb |c", up, "a\n\n|b c");
+    check("= a b\n\n|c", up, "= |a b\n\nc");
+    check("- a\n- b|", up, "- a\n- |b");
+    let mut doc = Document::new("a\n\nb *c*\nd\n\ne");
+    doc.set_caret(5, false);
+    doc.select_paragraph();
+    assert_eq!(doc.selection(), Some(3..10));
+}
+
+#[test]
+fn signs_typed_first_start_a_list() {
+    let sign = |s: &'static str| {
+        move |d: &mut Document| {
+            for c in s.chars() {
+                d.insert(&c.to_string()).unwrap();
+            }
+            _ = d.start_list();
+        }
+    };
+    check("|", sign("- "), "- |");
+    check("a\n\n|b", sign("1. "), "a\n\n+ |b");
+    check("a |", sign("- "), "a - |");
+    let mut doc = Document::new("");
+    sign("- ")(&mut doc);
+    doc.undo();
+    assert_eq!(doc.text(), "\\- ");
+}
+
+#[test]
+fn signs_written_in_an_address() {
+    check("h|ttp://a.b", typed("#"), "h\\#|ttp:/\\/a.b");
+    check("http://a.b/|c", typed("("), "http://a.b/\\(|c");
+    check("http://a.b/|c", typed("#"), "http://a.b/#|c");
+}
+
+#[test]
+fn paragraphs_go_back_inside_an_aligned_one() {
+    let around = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    let text = "#align(center)[a *b*\n\nc|d]";
+    check("#align(center)[a [[*b*\n\nc]]d]", around, text);
+}
+
+#[test]
 fn comments_do_not_hide_the_text() {
     let title = |d: &mut Document| _ = d.set_heading(1);
     let list = |d: &mut Document| _ = d.toggle_list(ListKind::Bulleted);

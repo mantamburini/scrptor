@@ -65,6 +65,11 @@ const COMMANDS: &[Command] = &[
             d.tab(false)
         }
     }),
+    ("delete word left", |d, _| _ = d.delete_word(false)),
+    ("delete word right", |d, _| _ = d.delete_word(true)),
+    ("paragraph up", |d, _| d.move_paragraph(false, false)),
+    ("paragraph down", |d, _| d.move_paragraph(true, false)),
+    ("select paragraph", |d, _| d.select_paragraph()),
     ("left", |d, _| d.move_by(false, false)),
     ("right", |d, _| d.move_by(true, false)),
     ("select left", |d, _| d.move_by(false, true)),

@@ -47,6 +47,7 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away. At the start of a heading it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph.
+- **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
@@ -59,7 +60,7 @@ If Typst refuses a piece of code, the page shows **⚠** in its place and the st
 
 ## Selecting
 
-With the mouse, by dragging or with a double click on the word; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
+With the mouse, by dragging with a double click on the word or a triple click on the paragraph; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
 
 If the selection spans more cells of a table, the text is deleted and the cells stay. Rules such as `#set` inside the selection are not deleted.
 
@@ -238,7 +239,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+N, Ctrl+O | new, open |
 | Ctrl+S, Ctrl+Shift+S | save, save as |
 | Ctrl+W | close |
-| Ctrl+Z, Ctrl+Shift+Z | undo, redo |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
 | Ctrl+A | select all |
 | Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
@@ -270,6 +271,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |
 | Tab, Shift+Tab in the text | add a tab, take it away |
 | Tab, Shift+Tab in a list | list item one level deeper, one level back |
-| Ctrl+arrows | previous or next word |
+| Ctrl+Left, Ctrl+Right | previous or next word |
+| Ctrl+Up, Ctrl+Down | start of the paragraph, next paragraph |
+| Ctrl+Backspace, Ctrl+Delete | delete the word before or after |
 | Ctrl+Home, Ctrl+End | start or end of the document |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size (also at the bottom right) |

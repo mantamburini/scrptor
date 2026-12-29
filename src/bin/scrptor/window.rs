@@ -1004,8 +1004,10 @@ impl Editor {
                         };
                         self.view.set_caret(Some(near), None);
                         doc.set_caret(offset, extend);
-                        if clicks == 2 {
-                            doc.select_word();
+                        match clicks {
+                            2 => doc.select_word(),
+                            3 => doc.select_paragraph(),
+                            _ => {}
                         }
                     }
                     Some(Hit::Code(range)) => {
@@ -1089,7 +1091,14 @@ impl Editor {
         let editor = Rc::downgrade(self);
         self.im.connect_commit(move |_, text| {
             if let Some(editor) = editor.upgrade() {
-                editor.edit(|d| d.insert(text));
+                editor.edit(|d| {
+                    d.insert(text)?;
+                    if text == " " {
+                        // It is not a sign of a list most of the times.
+                        let _ = d.start_list();
+                    }
+                    Ok(())
+                });
             }
         });
 
@@ -1154,6 +1163,8 @@ impl Editor {
             }
             gdk::Key::Menu => self.open_menu_at_caret(),
             gdk::Key::F10 if extend => self.open_menu_at_caret(),
+            gdk::Key::BackSpace if ctrl => self.edit(|d| d.delete_word(false)),
+            gdk::Key::Delete | gdk::Key::KP_Delete if ctrl => self.edit(|d| d.delete_word(true)),
             gdk::Key::BackSpace => self.edit(Document::backspace),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
             gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
@@ -1164,6 +1175,8 @@ impl Editor {
             gdk::Key::End if ctrl => self.navigate(|d| d.move_to_edge(true, extend)),
             gdk::Key::Home => self.request(Move::Edge { end: false, extend }),
             gdk::Key::End => self.request(Move::Edge { end: true, extend }),
+            gdk::Key::Up if ctrl => self.navigate(|d| d.move_paragraph(false, extend)),
+            gdk::Key::Down if ctrl => self.navigate(|d| d.move_paragraph(true, extend)),
             gdk::Key::Up => self.request(Move::Vertical {
                 down: false,
                 lines: 1,

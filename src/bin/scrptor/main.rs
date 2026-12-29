@@ -31,7 +31,6 @@ fn main() -> glib::ExitCode {
             ("win.save", "<Ctrl>s"),
             ("win.save-as", "<Ctrl><Shift>s"),
             ("win.undo", "<Ctrl>z"),
-            ("win.redo", "<Ctrl><Shift>z"),
             ("win.bold", "<Ctrl>b"),
             ("win.italic", "<Ctrl>i"),
             ("win.cut", "<Ctrl>x"),
@@ -78,6 +77,8 @@ fn main() -> glib::ExitCode {
         ] {
             app.set_accels_for_action(action, &[keys]);
         }
+        // Who comes from Word looks for the second.
+        app.set_accels_for_action("win.redo", &["<Ctrl><Shift>z", "<Ctrl>y"]);
     });
     app.connect_activate(|app| {
         window::open(app, None);
