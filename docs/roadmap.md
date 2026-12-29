@@ -151,3 +151,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 4.1 | Quick preview of the paragraph being written: 13 ms on 292 pages, where the complete layout takes 306. Outside plain paragraphs the time is still the one of the complete layout. |
 | 2026-12-29 | 4.3, 5.1, 5.2 | Included files open with a double click; icon, menu entry and installation for the user; contribution guide. |
 | 2026-12-29 | 1.1 | From the first trials: alignment kept in new paragraphs, Tab in the text, empty lines, headings not applied to the table of contents, page still usable when Typst reports an error. |
+| 2026-12-29 | 1.1 | Size of the characters in the toolbar, in the Format menu and in the one of the right button; it also works on what is typed next. |
+| 2026-12-29 | 1.1 | Enter at the start of a heading moves it down and leaves an empty heading above. |
