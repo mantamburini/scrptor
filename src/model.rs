@@ -564,7 +564,18 @@ impl Document {
         }
     }
 
+    /// Never before the first text: only rules and comments are there.
     fn step_left(&self, from: usize) -> usize {
+        let pos = self.left_of(from);
+        let first = self.first_position();
+        if pos < first && first <= from {
+            first
+        } else {
+            pos
+        }
+    }
+
+    fn left_of(&self, from: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
         let mut pos = from;
         loop {
@@ -916,6 +927,15 @@ impl Document {
             && let Some(marker) = item.children().find(|c| is_marker(c.kind()))
         {
             let body_start = skip_markers(&root, marker.offset());
+            // A term needs its colon: the rest of a description is a paragraph.
+            if item.kind() == SyntaxKind::TermItem
+                && item
+                    .children()
+                    .find(|c| c.kind() == SyntaxKind::Colon)
+                    .is_some_and(|colon| colon.offset() < pos)
+            {
+                return self.split(pos, &format!("{close}\n\n{open}"));
+            }
             if self.text()[body_start.min(item.range().end)..item.range().end]
                 .trim()
                 .is_empty()
@@ -1106,6 +1126,9 @@ impl Document {
             if breaks {
                 // Joining with code would change its meaning.
                 let previous = before(&root, start);
+                if previous.as_ref().is_some_and(|p| is_comment(p.kind())) {
+                    return self.join_past_comments(start, pos);
+                }
                 let joins_text = previous.as_ref().is_some_and(|p| {
                     is_textual(p)
                         || p.kind().is_trivia()
@@ -1135,6 +1158,43 @@ impl Document {
             return self.remove(start..pos);
         }
         self.select_code(pos)
+    }
+
+    /// Joins the paragraph at `pos` to the one before the comments that end at `start`:
+    /// they stay between the two, on lines of their own.
+    fn join_past_comments(&mut self, start: usize, pos: usize) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let mut gaps: Vec<Range<usize>> = Vec::new();
+        gaps.push(start..pos);
+        let mut at = start;
+        let previous = loop {
+            let Some(leaf) = before(&root, at) else {
+                return Err(Refusal::Nothing);
+            };
+            at = leaf.offset();
+            match leaf.kind() {
+                SyntaxKind::Space | SyntaxKind::Parbreak => gaps.push(leaf.range()),
+                kind if is_comment(kind) => {}
+                _ => break leaf,
+            }
+        };
+        let end = previous.range().end;
+        if !is_textual(&previous) && ending_at(&root, end).is_none() {
+            return Err(Refusal::Nothing);
+        }
+        gaps.reverse();
+        let edits: Vec<_> = gaps
+            .into_iter()
+            .filter(|gap| self.text()[gap.clone()].matches('\n').count() > 1)
+            .map(|gap| Edit::new(gap, "\n"))
+            .collect();
+        if edits.is_empty() {
+            // They are one paragraph already.
+            self.set_caret(end, false);
+            return Ok(());
+        }
+        let caret = shift(pos, &edits);
+        self.commit(edits, Some(caret), false)
     }
 
     fn remove_page_break(&mut self, code: Range<usize>) -> Outcome {
@@ -1341,6 +1401,16 @@ impl Document {
             return Err(Refusal::Nothing);
         };
         let root = LinkedNode::new(self.source.root());
+        // With the rules in between, the sign of the first line would stay alone.
+        let space = before(&root, range.start).and_then(|l| marker_before(&root, &l));
+        if let Some(marker) = space
+            && starts_line(&root, marker.offset())
+            && self
+                .after_rules(&root, &(marker.offset()..range.end))
+                .is_some()
+        {
+            range.start = marker.offset();
+        }
         // Words joined to an empty line take its place.
         if let Some(line) = empty_line(&root, range.end)
             && self.text()[range.clone()].contains('\n')
@@ -1360,13 +1430,27 @@ impl Document {
                 false => Edit::new(self.with_delimiters(r), ""),
             })
             .collect();
-        // In the format that stays, not before it.
+        // In the format that stays, not before it; and after the rules that stay, which
+        // are for what is written next.
         let start = match keep && one {
             true => edits[0].range.start,
-            false => range.start,
+            false => self.after_rules(&root, &range).unwrap_or(range.start),
         };
         let caret = shift(start, &edits);
         self.commit(edits, Some(caret), false)
+    }
+
+    /// Where the last of the rules in `range` ends, if whole paragraphs are selected.
+    fn after_rules(&self, root: &LinkedNode, range: &Range<usize>) -> Option<usize> {
+        if !starts_line(root, range.start) {
+            return None;
+        }
+        let children: Vec<_> = root.children().collect();
+        let last = children.iter().rposition(|c| {
+            is_statement(c.kind()) && range.start <= c.offset() && c.range().end <= range.end
+        })?;
+        let next = children.get(last + 1)?;
+        (next.kind().is_trivia() && next.range().end <= range.end).then(|| next.range().end)
     }
 
     // ------------------------------------------------------------- clipboard
@@ -2020,7 +2104,7 @@ impl Document {
         self.drop_unused_format();
         let root = LinkedNode::new(self.source.root());
         let pos = self.selection().map_or(self.caret, |s| s.end);
-        if in_code(&root, pos) {
+        if in_code(&root, pos) || self.in_header() {
             return Err(Refusal::Code);
         }
         let new = format!("#footnote[{}", close_call(self.text(), pos));
@@ -2050,6 +2134,9 @@ impl Document {
                 }
             }
             if code.starts_with("#outline") || code.starts_with("#pagebreak") {
+                if d.in_header() {
+                    return Err(Refusal::Code);
+                }
                 d.leave_calls()?;
             }
             // An empty line, also one with the style of a heading, is taken over.
@@ -2098,10 +2185,28 @@ impl Document {
         })
     }
 
+    /// Whether the caret is in the settings of the page: its header or its footer.
+    fn in_header(&self) -> bool {
+        let mut node = before(&LinkedNode::new(self.source.root()), self.caret);
+        while let Some(n) = node {
+            if n.kind() == SyntaxKind::SetRule && self.caret < n.range().end {
+                return true;
+            }
+            node = n.parent().cloned();
+        }
+        false
+    }
+
     /// Moves to the end of the paragraph around the notes, tables and alignments the
     /// caret is in: a page break or a table of contents does not work there.
     fn leave_calls(&mut self) -> Outcome {
-        const LEFT: [&str; 11] = [
+        const LEFT: [&str; 17] = [
+            "block",
+            "box",
+            "pad",
+            "place",
+            "rect",
+            "stack",
             "footnote",
             "align",
             "quote",
@@ -3070,6 +3175,9 @@ impl Document {
 
     /// Turns the selected paragraphs into titles of a level, or into normal text (0).
     pub fn set_heading(&mut self, level: usize) -> Outcome {
+        if self.in_header() {
+            return Err(Refusal::Code);
+        }
         self.on_paragraphs(|d| d.apply_heading(level))
     }
 
@@ -3118,7 +3226,9 @@ impl Document {
             let is_block = after(&root, block.start + 1).is_some_and(|l| {
                 ancestor_call(&l, block.start + 1).is_some_and(|c| is_block_call(&c))
             });
-            if level > 0 && (is_block || has_call(&root, &range, "outline")) {
+            if level > 0
+                && (is_block || is_spacing(&root, block) || has_call(&root, &range, "outline"))
+            {
                 contents = true;
                 continue;
             }
@@ -3182,9 +3292,8 @@ impl Document {
                 }
                 edits.push(Edit::new(block.start..block.start, prefix));
                 // A title is a single line.
-                for (i, _) in text[block.start..block.end].match_indices('\n') {
-                    edits.push(Edit::new(block.start + i..block.start + i + 1, " "));
-                }
+                let markup = markup_around(&root, block.start);
+                one_line(text, &markup, &(block.start..block.end), &mut edits);
             }
         }
         if !late.is_empty() && !edits.is_empty() {
@@ -3251,7 +3360,8 @@ impl Document {
                     .and_then(|l| ancestor_call(&l, u.start + 1))
                     .is_some_and(|c| is_block_call(&c))
             };
-            !(self.stands_alone(&root, &block) || u.kind.is_none() && table())
+            !(self.stands_alone(&root, &block)
+                || u.kind.is_none() && (table() || is_spacing(&root, &block)))
         });
         if found.is_empty() && some {
             return Err(Refusal::Code);
@@ -3306,9 +3416,8 @@ impl Document {
                     format!("{} ", kind.sign()),
                 ));
                 if unit.kind.is_none() {
-                    for (at, _) in text[unit.body..unit.end].match_indices('\n') {
-                        edits.push(Edit::new(unit.body + at..unit.body + at + 1, " "));
-                    }
+                    let markup = markup_around(&root, unit.body);
+                    one_line(text, &markup, &(unit.body..unit.end), &mut edits);
                 }
             }
         }
@@ -3626,7 +3735,26 @@ impl Document {
     ///
     /// Refuses, leaving everything untouched, if the result has syntax errors the
     /// document did not have before.
-    fn commit(&mut self, edits: Vec<Edit>, caret: Option<usize>, typing: bool) -> Outcome {
+    fn commit(&mut self, mut edits: Vec<Edit>, mut caret: Option<usize>, typing: bool) -> Outcome {
+        // Without the end of its line, a comment would hide what follows.
+        for i in 0..edits.len() {
+            let (range, new) = (edits[i].range.clone(), &edits[i].text);
+            let root = LinkedNode::new(self.source.root());
+            if !self.text()[range.clone()].starts_with('\n')
+                || new.starts_with('\n')
+                || new.is_empty() && self.text()[range.end..].starts_with('\n')
+                || !before(&root, range.start).is_some_and(|l| {
+                    l.kind() == SyntaxKind::LineComment
+                        && l.range().end == range.start
+                        && !edits[..i].iter().any(|e| l.offset() < e.range.end)
+                })
+            {
+                continue;
+            }
+            let at = shift(range.start, &edits[..i]);
+            caret = caret.map(|c| if c >= at { c + 1 } else { c });
+            edits[i].text.insert(0, '\n');
+        }
         let old = self.text().to_owned();
         let selection = (self.caret, self.anchor);
         let (mut caret, mut anchor) = match caret {
@@ -3644,6 +3772,16 @@ impl Document {
         let mut candidate = self.source.clone();
         apply(&mut candidate, &edits);
         self.repair(&mut candidate, &edits, &mut caret, &mut anchor);
+        if candidate.text() != old {
+            for fixes in [
+                part_code(&self.source, &candidate, &edits),
+                unpaired(&self.source, &candidate, &edits),
+            ] {
+                caret = shift(caret, &fixes);
+                anchor = shift(anchor, &fixes);
+                apply(&mut candidate, &fixes);
+            }
+        }
         let joined = edits
             .iter()
             .find(|e| e.text.is_empty() && self.text()[e.range.clone()].contains('\n'));
@@ -4244,6 +4382,37 @@ fn ends_line(root: &LinkedNode, pos: usize) -> bool {
     })
 }
 
+fn is_comment(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::LineComment | SyntaxKind::BlockComment)
+}
+
+/// What puts a paragraph on a single line. The lines inside of commands stay as they are,
+/// and a comment must not hide what follows it.
+fn one_line(text: &str, node: &LinkedNode, range: &Range<usize>, edits: &mut Vec<Edit>) {
+    let mut comment = false;
+    for child in node.children() {
+        let r = child.range();
+        if r.end <= range.start || r.start >= range.end {
+            continue;
+        }
+        match child.kind() {
+            SyntaxKind::Space if text[r.clone()].contains('\n') => {
+                let from = r.start.max(range.start);
+                let end = if comment { " */ " } else { " " };
+                edits.push(Edit::new(from..r.end.min(range.end), end));
+            }
+            SyntaxKind::LineComment if r.end < range.end => {
+                edits.push(Edit::new(r.start..r.start + 2, "/*"));
+            }
+            SyntaxKind::Markup | SyntaxKind::Strong | SyntaxKind::Emph => {
+                one_line(text, &child, range, edits);
+            }
+            _ => {}
+        }
+        comment = child.kind() == SyntaxKind::LineComment;
+    }
+}
+
 /// The blocks directly inside `markup` that touch `range`.
 fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
     let mut all: Vec<Block> = Vec::new();
@@ -4300,6 +4469,8 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
         } else {
             match &mut run {
                 Some(run) => run.end = r.end,
+                // The comments before the words are not part of the paragraph.
+                None if is_comment(child.kind()) || child.kind() == SyntaxKind::Space => {}
                 None => run = Some(r),
             }
         }
@@ -4316,6 +4487,123 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
         }
     });
     all
+}
+
+/// Whether a paragraph is only made of spaces: they have nothing to do with titles.
+fn is_spacing(root: &LinkedNode, block: &Block) -> bool {
+    let markup = markup_around(root, block.start);
+    let mut children = markup
+        .children()
+        .filter(|c| block.start <= c.offset() && c.range().end <= block.end)
+        .filter(|c| !matches!(c.kind(), SyntaxKind::Hash | SyntaxKind::Space))
+        .peekable();
+    children.peek().is_some()
+        && children.all(|c| call_name(&c).is_some_and(|name| name == "v" || name == "h"))
+}
+
+/// The text whose direct part is at `pos`.
+fn markup_around<'a>(root: &LinkedNode<'a>, pos: usize) -> LinkedNode<'a> {
+    let mut found = root.clone();
+    let mut node = root.clone();
+    while let Some(child) = node
+        .children()
+        .find(|c| c.offset() <= pos && pos < c.range().end)
+    {
+        if child.kind() == SyntaxKind::Markup && child.offset() <= pos {
+            found = child.clone();
+        }
+        if is_marked_block(child.kind()) && child.offset() == pos {
+            break;
+        }
+        node = child;
+    }
+    found
+}
+
+/// What is written right after a command must not become part of it, as letters after the
+/// name of a variable.
+fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
+    let mut fixes = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let at = edit.range.start;
+        let Some(code) = before(&old_root, at)
+            .and_then(|l| code_around(&l))
+            .filter(|c| c.end == at && old.text()[c.clone()].starts_with('#'))
+        else {
+            continue;
+        };
+        let (start, end) = (shift(code.start, &edits[..i]), shift(at, &edits[..i]));
+        let grown = after(&root, start + 1)
+            .and_then(|l| code_around(&l))
+            .is_some_and(|c| c.start == start && end < c.end);
+        // A command that is being changed is another matter.
+        let changed = edits
+            .iter()
+            .any(|e| code.start <= e.range.end && e.range.start < at);
+        // A sign that ends the expression is welcome.
+        if grown && !changed && !new.text()[end..].starts_with(';') {
+            fixes.push(Edit::new(end..end, ";"));
+        }
+    }
+    fixes
+}
+
+/// Square brackets in the text go in pairs: the ones that lose the other, or that would
+/// pair with the end of a command, are written as signs.
+fn unpaired(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let kept = pairs(&LinkedNode::new(new.root()));
+    let mut fixes = Vec::new();
+    for (open, close) in pairs(&LinkedNode::new(old.root())) {
+        if !edits
+            .iter()
+            .any(|e| e.range.start <= close + 1 && open <= e.range.end)
+        {
+            continue;
+        }
+        let place = |at: usize| {
+            let gone = edits
+                .iter()
+                .any(|e| e.range.start <= at && at < e.range.end);
+            (!gone).then(|| shift(at, edits))
+        };
+        let (a, b) = (place(open), place(close));
+        if let (Some(a), Some(b)) = (a, b)
+            && kept.contains(&(a, b))
+        {
+            continue;
+        }
+        for (at, sign) in [(a, '['), (b, ']')] {
+            if let Some(at) = at
+                && new.text()[at..].starts_with(sign)
+                && !new.text()[..at].ends_with('\\')
+            {
+                fixes.push(Edit::new(at..at + 1, format!("\\{sign}")));
+            }
+        }
+    }
+    fixes.sort_by_key(|e| e.range.start);
+    fixes
+}
+
+/// The square brackets written in the text, each with the one that closes it.
+fn pairs(root: &LinkedNode) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        let mut open = Vec::new();
+        for child in node.children() {
+            match child.leaf_text().as_str() {
+                "[" if child.kind() == SyntaxKind::Text => open.push(child.offset()),
+                "]" if child.kind() == SyntaxKind::Text => {
+                    found.extend(open.pop().map(|start| (start, child.offset())));
+                }
+                _ => {}
+            }
+            stack.push(child);
+        }
+    }
+    found
 }
 
 /// When a deletion at `at` joined two paragraphs and one of them is aligned: the second
@@ -4636,8 +4924,10 @@ fn plain_text(node: &LinkedNode, out: &mut String) {
             _ if after_hash
                 && matches!(
                     call_name(&child).as_deref(),
-                    Some("pagebreak" | "colbreak" | "footnote" | "outline" | "bibliography")
+                    Some("pagebreak" | "colbreak" | "footnote" | "outline" | "bibliography" | "v")
                 ) => {}
+            _ if after_hash && call_name(&child).as_deref() == Some("h") => out.push(' '),
+            kind if is_comment(kind) || kind == SyntaxKind::Semicolon => {}
             _ if after_hash && is_block_call(&child) => {
                 // Cells side by side, as spreadsheets want them.
                 let cells: Vec<_> = contents(&child)

@@ -20,6 +20,8 @@ pub struct Cell {
     pub range: Range<usize>,
     /// Whether it can be edited in place; otherwise `range` is a code expression.
     pub editable: bool,
+    /// Written in a rule: a header, or the words a function adds.
+    pub aside: bool,
 }
 
 /// Where to draw the caret, in points.
@@ -66,6 +68,7 @@ struct Target {
     range: Range<usize>,
     editable: bool,
     text: bool,
+    aside: bool,
 }
 
 impl PageMap {
@@ -73,7 +76,7 @@ impl PageMap {
     /// placeholders, which are at the given ones.
     pub fn new(document: &PagedDocument, source: &Source, placeholders: Vec<usize>) -> Self {
         let mut index = HashMap::new();
-        index_nodes(source.root(), 0, None, false, &mut index);
+        index_nodes(source.root(), 0, None, Place::Text, &mut index);
         let mut builder = Builder {
             index,
             placeholders,
@@ -266,11 +269,18 @@ impl PageMap {
         let middle = (from.top + from.bottom) / 2.0;
         let mut page = from.page;
         let mut limit = Some(middle);
+        // From the text the headers are jumped over.
+        let on_line = |c: &&Cell| c.editable && c.top <= middle && middle <= c.bottom;
+        let aside = self
+            .cells(page)
+            .iter()
+            .filter(on_line)
+            .all(|cell| cell.aside);
         loop {
             let line = self
                 .cells(page)
                 .iter()
-                .filter(|c| c.editable)
+                .filter(|c| c.editable && (aside || !c.aside))
                 .map(|c| (c.top + c.bottom) / 2.0)
                 .filter(|m| match limit {
                     Some(limit) if down => *m > limit + 3.0,
@@ -423,6 +433,7 @@ impl Builder {
                             [start, -0.8 * size, x, 0.25 * size],
                             range,
                             target.editable,
+                            target.aside,
                         );
                     }
                 }
@@ -431,7 +442,7 @@ impl Builder {
                         && let Some(range) = self.without_placeholder(target.range)
                     {
                         let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
-                        self.push(ts, bounds, range, false);
+                        self.push(ts, bounds, range, false, false);
                     }
                 }
                 _ => {}
@@ -439,7 +450,14 @@ impl Builder {
         }
     }
 
-    fn push(&mut self, ts: Transform, b: [f64; 4], range: Range<usize>, editable: bool) {
+    fn push(
+        &mut self,
+        ts: Transform,
+        b: [f64; 4],
+        range: Range<usize>,
+        editable: bool,
+        aside: bool,
+    ) {
         let [x0, top, x1, bottom] = area(ts, b);
         self.cells.push(Cell {
             x0,
@@ -448,6 +466,7 @@ impl Builder {
             bottom,
             range,
             editable,
+            aside,
         });
     }
 
@@ -485,13 +504,24 @@ impl Builder {
     }
 }
 
+/// What is around a node.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Place {
+    Text,
+    Raw,
+    /// The definition of a function, or a rule.
+    Aside,
+    /// A rule that is not about the page: the sign of the lists, for example.
+    Fixed,
+}
+
 /// Classifies every node in one pass: searching them one by one gets slow on long
 /// documents. `code` is the outermost code expression around the node, if any.
 fn index_nodes(
     node: &SyntaxNode,
     offset: usize,
     code: Option<&Range<usize>>,
-    in_raw: bool,
+    place: Place,
     index: &mut HashMap<Span, Target>,
 ) {
     let kind = node.kind();
@@ -502,16 +532,19 @@ fn index_nodes(
             range: code.clone(),
             editable: false,
             text: false,
+            aside: false,
         },
-        None if visible && !in_raw => Target {
+        None if visible && place != Place::Raw => Target {
             range,
             editable: true,
             text: matches!(kind, SyntaxKind::Text | SyntaxKind::Link),
+            aside: place == Place::Aside,
         },
         None => Target {
             range,
             editable: false,
             text: false,
+            aside: false,
         },
     };
     index.insert(node.span(), target);
@@ -521,7 +554,7 @@ fn index_nodes(
     for child in node.children() {
         let end = at + child.len();
         // Markup inside code (a footnote, a caption) can be edited again.
-        let own = if child.kind() == SyntaxKind::Markup {
+        let own = if child.kind() == SyntaxKind::Markup && place != Place::Fixed {
             None
         } else if let Some(code) = code {
             Some(code.clone())
@@ -535,7 +568,17 @@ fn index_nodes(
             .then_some(at..end)
         };
         hash = (child.kind() == SyntaxKind::Hash).then_some(at);
-        index_nodes(child, at, own.as_ref(), kind == SyntaxKind::Raw, index);
+        let place = match child.kind() {
+            SyntaxKind::Raw => Place::Raw,
+            _ if place != Place::Text => place,
+            SyntaxKind::SetRule => {
+                let page = child.children().any(|c| c.leaf_text() == "page");
+                if page { Place::Aside } else { Place::Fixed }
+            }
+            SyntaxKind::ShowRule | SyntaxKind::LetBinding => Place::Aside,
+            _ => Place::Text,
+        };
+        index_nodes(child, at, own.as_ref(), place, index);
         at = end;
     }
 }

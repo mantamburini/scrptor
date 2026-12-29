@@ -103,7 +103,7 @@ It finds the text as it is seen on the page: a word half in bold is found, Typst
 
 The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
 
-- **Enter** adds an item, or ends the list on an empty one.
+- **Enter** adds an item, or ends the list on an empty one. After a description (`/ Term: words`) it starts a paragraph.
 - **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In the **Format** menu they are **Move to a Deeper Level** and **Move Back a Level**.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.

@@ -1952,6 +1952,7 @@ fn what_other_programs_get() {
     let copy = |text: &str| open(text).copy().unwrap().plain;
     assert_eq!(copy("[[a#footnote[b] c]]"), "a c");
     assert_eq!(copy("[[a\n\n#pagebreak()\n\nb]]"), "a\n\n\n\nb");
+    assert_eq!(copy("[[a#h(1em)b #emph[c];d /* e */]]"), "a b cd ");
     assert_eq!(
         copy("[[a\n\n#table(columns: 2, [b], [*c*], [d], [e])\n\nf]]"),
         "a\n\nb\tc\nd\te\n\nf"
@@ -2002,4 +2003,83 @@ fn a_line_of_the_file_is_not_a_paragraph() {
     };
     check("a [[b\n]]c", around, "a b |c");
     check("a[[\nb]] c", around, "a b| c");
+}
+
+#[test]
+fn what_is_written_after_a_variable_is_not_its_name() {
+    check("#x|", typed("ab"), "#x;ab|");
+    check("#x |b", backspace, "#x;|b");
+    let paste = |d: &mut Document| d.paste_plain("-a").unwrap();
+    check("#x| b", paste, "#x;-a| b");
+    check("#x| b", typed("-"), "#x;-| b");
+}
+
+#[test]
+fn square_brackets_in_the_text() {
+    check("|[a] b", delete, "|a\\] b");
+    check("[a]|", backspace, "\\[a|");
+    check("[[[a]] b]", |d| d.insert("c").unwrap(), "c| b\\]");
+    check("[[[a b]] c]", bold, "*\\[a b|* c\\]");
+}
+
+#[test]
+fn titles_and_lists_leave_the_spaces_out() {
+    let title = |d: &mut Document| d.set_heading(1).unwrap();
+    check("[[a\n\n#v(1em)\n\nb]]", title, "= a\n\n#v(1em)\n\n= b|");
+}
+
+#[test]
+fn comments_do_not_hide_the_text() {
+    let title = |d: &mut Document| _ = d.set_heading(1);
+    let list = |d: &mut Document| _ = d.toggle_list(ListKind::Bulleted);
+    check("// c\n|b", title, "// c\n= |b");
+    check("// c\n|b", list, "// c\n- |b");
+    check("a\n// c\n|b", title, "= a /* c */ |b");
+    check("a\n\n// c\n\n|b", backspace, "a\n// c\n|b");
+    check("a|\n\n// c\n\nb", delete, "a\n// c\n|b");
+    check("// c\n\n|b", backspace, "// c\n\n|b");
+    let mut doc = Document::new("a\n// c\nb");
+    doc.set_caret(7, false);
+    doc.backspace().unwrap();
+    assert_eq!((doc.text(), doc.caret()), ("a\n// c\nb", 1));
+}
+
+#[test]
+fn a_title_keeps_the_lines_of_a_command() {
+    let title = |d: &mut Document| _ = d.set_heading(1);
+    check("#text(9pt)[\n  a|b\n]", title, "= #text(9pt)[\n  a|b\n]");
+    check("a *b\nc* |d", title, "= a *b c* |d");
+}
+
+#[test]
+fn enter_in_a_description() {
+    check("/ T: a| b\n/ U: c", enter, "/ T: a\n\n|b\n/ U: c");
+    check("/ T: a|\n/ U: c", enter, "/ T: a\n\n|\n/ U: c");
+}
+
+#[test]
+fn what_replaces_everything_goes_after_the_rules() {
+    let all = |d: &mut Document| {
+        d.select_all();
+        d.insert("x").unwrap();
+    };
+    check("a|\n\n#let f = [b]\n\n#f c", all, "#let f = [b]\n\nx|");
+    let rest = |d: &mut Document| d.insert("x").unwrap();
+    check("- [[a\n\n#let f = [b]\n\nc]]", rest, "#let f = [b]\n\nx|");
+}
+
+#[test]
+fn headers_have_no_notes_nor_page_breaks() {
+    let text = "#set page(footer: [a|])\n\nb";
+    check(text, |d| assert!(d.footnote().is_err()), text);
+    check(
+        text,
+        |d| assert!(d.insert_block("#pagebreak()").is_err()),
+        text,
+    );
+    check(
+        "#block[a|]\n\nb",
+        |d| d.insert_block("#pagebreak()").unwrap(),
+        "#block[a]\n\n#pagebreak()\n\n|\n\nb",
+    );
 }

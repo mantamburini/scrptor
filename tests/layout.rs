@@ -503,3 +503,18 @@ fn the_caret_where_lines_are_broken() {
         line = below;
     }
 }
+
+#[test]
+fn the_arrows_leave_out_the_headers() {
+    let mut engine = Engine::new(None);
+    let text = "#set page(header: [Top])\n#set list(marker: [x])\n\nOne\n\n- Two";
+    let layout = engine.layout(&Document::new(text)).unwrap();
+    let map = &layout.map;
+    let one = map.locate(text, text.find("One").unwrap(), None).unwrap();
+    assert_eq!(map.vertical(text, one, one.x, false), None);
+    let header = map.locate(text, text.find("Top").unwrap(), None).unwrap();
+    assert!(map.vertical(text, header, header.x, true).is_some());
+    // The sign of the lists is not text to write in.
+    let sign = text.find("[x]").unwrap() + 1;
+    assert_eq!(map.locate(text, sign, None), None);
+}
