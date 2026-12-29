@@ -1,0 +1,40 @@
+# Instructions for coding agents
+
+Scrptor is a native Rust editor (GTK 4, libadwaita) that shows the page typeset by Typst and writes a plain `.typ` file. Read [docs/roadmap.md](docs/roadmap.md) first (Status and the end of the Log), then [docs/architecture.md](docs/architecture.md).
+
+## Principles
+
+- The text of the `.typ` file is the only state. Every command is a small `Edit` that goes through `commit` in `src/model.rs`, so that it can be undone and is refused if it breaks the syntax.
+- Code that the editor does not know stays as it is, byte by byte.
+- The editor writes the Typst that a person would write.
+- No web app, no embedded web page, no intermediate file format.
+
+## The repository is public
+
+- Everything is in English: code, comments, commits, documentation. Only `i18n/it.ftl` is not.
+- No personal data and no names of people in the files, roadmap included: impersonal wording. Tests and examples use invented texts.
+- Commit locally. Push only when explicitly asked.
+
+## Every change
+
+1. A test: `tests/model.rs` for commands on the text (`|` is the caret, `[[`..`]]` the selection), `tests/layout.rs` for the page, `tests/gui/drive.py` for the real program.
+2. Labels in both `i18n/en.ftl` and `i18n/it.ftl`, never in the code. A new file of the interface must be listed in `src/bin/scrptor/i18n.rs`, where a test looks for missing and unused labels.
+3. Documentation in the same commit: [docs/manual.md](docs/manual.md), [docs/limitations.md](docs/limitations.md) and a line in the Log of the roadmap.
+
+## Checks
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets        # no warnings
+cargo test
+cargo build && tests/gui/run.sh OUTPUT_FOLDER [TEST...]
+markdownlint-cli2
+```
+
+- The graphical tests use the development build in a hidden session and never touch the desktop of the user. They depend on timing: three groups at a time are fine, but compiling meanwhile makes them fail.
+- Look at the pictures they leave in the output folder: a test can pass on a page that looks wrong.
+- `cargo build --release` updates the program used for real writing.
+
+## Markdown
+
+One line per paragraph and per list item, never wrapped. The rules are in `.markdownlint.jsonc`.

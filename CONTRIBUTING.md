@@ -9,6 +9,7 @@ Say what you did, what you expected and what happened. A small `.typ` file that 
 ## Before changing the code
 
 - [docs/architecture.md](docs/architecture.md) explains how the program works and where things are.
+- [AGENTS.md](AGENTS.md) has the working rules, also for coding agents.
 - [docs/roadmap.md](docs/roadmap.md) lists what is planned. For something that is not there, open an issue first.
 - The text of the `.typ` file is the only state: every command is a small change to it, and code that the editor does not know must stay as it is.
 
