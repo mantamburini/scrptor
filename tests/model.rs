@@ -1101,6 +1101,21 @@ fn aligning_paragraphs() {
     assert_eq!(open("b|c").alignment(), Left);
 }
 
+#[test]
+fn counting_words() {
+    let words = |text: &str| open(text).words();
+    assert_eq!(words("|"), 0);
+    assert_eq!(
+        words("|= One two\n\n- three *f*our -- l'io well-known $x + y$ #f(a: 1)[five]"),
+        7
+    );
+    assert_eq!(
+        words("|#table(columns: 2, [a], [b c])#text(fill: red)[d]e"),
+        4
+    );
+    assert_eq!(words("one [[two th]]ree"), 2);
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)

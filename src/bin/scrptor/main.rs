@@ -4,6 +4,7 @@ mod code_panel;
 mod find_bar;
 mod i18n;
 mod menus;
+mod outline;
 mod page_view;
 mod picker;
 mod setup;
@@ -40,6 +41,7 @@ fn main() -> glib::ExitCode {
             ("win.replace", "<Ctrl>h"),
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
+            ("win.outline", "F9"),
             ("win.code", "<Ctrl><Shift>k"),
             ("win.left", "<Ctrl>l"),
             ("win.center", "<Ctrl>e"),

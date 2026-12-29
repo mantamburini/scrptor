@@ -66,6 +66,7 @@ menu-quote = Cita_zione
 menu-view = _Visualizza
 menu-zoom-in = _Ingrandisci
 menu-zoom-out = _Riduci
+menu-outline = _Struttura del documento
 menu-code = Modifica _codice
 menu-zoom-reset = _Dimensione reale
 
@@ -259,3 +260,16 @@ universe-folder = Scegli la cartella…
 universe-folder-title = Dove creare il progetto
 universe-working = Scaricamento del modello…
 universe-failed = Impossibile creare il progetto
+
+## Outline, counts
+
+tip-link = Collegamento
+tip-image = Inserisci un'immagine
+tip-table = Inserisci una tabella
+tip-outline = Struttura del documento
+outline-title = Struttura
+outline-close = Chiudi
+outline-empty = Qui ci sono i titoli del documento.
+count-page = Pagina { $page }
+count-words = Parole: { $count }
+count-selected = Parole selezionate: { $count }

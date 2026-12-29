@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 3.6
+- **Next item:** 4.4
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -82,17 +82,17 @@ Leads to version 0.3: the document can be set up without knowing Typst.
 - [x] **3.3 Header, footer, page numbers.**
 - [x] **3.4 Document styles.** Look of headings and text, written as readable `#set` and `#show` rules.
 - [x] **3.5 Templates.** New document from a letter, report, article or a Typst Universe package.
-- [ ] **3.6 Final toolbar.** Menus and buttons rearranged now that the functions exist, with dark theme and shortcuts. *Done when:* a Word user finds the commands without instructions.
+- [x] **3.6 Final toolbar.** Menus and buttons rearranged now that the functions exist, with dark theme and shortcuts. *Done when:* a Word user finds the commands without instructions.
 
 ## Phase 4: long documents
 
 Leads to version 0.4: writing a book is as smooth as writing a letter.
 
 - [ ] **4.1 Speed.** Today about 100 ms for each key on 92 pages. To be studied: show the current page at once and complete the rest later. *Done when:* a key shows up within 30 ms on 300 pages, or it is documented why that is not possible.
-- [ ] **4.2 Document outline.** Side panel with the headings, to move around.
+- [x] **4.2 Document outline.** Side panel with the headings, to move around.
 - [ ] **4.3 Documents in more files.** Editing on the page also the text of files included with `#include`.
 - [ ] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
-- [ ] **4.5 Word count and current page** in the status bar.
+- [x] **4.5 Word count and current page** in the status bar.
 
 ## Phase 5: publication
 
@@ -139,3 +139,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 2.7, 2.8, 2.9 | Cross-references, citations from BibLaTeX and Hayagriva files, formulas with a palette and the page as preview. Phase 2 is complete. |
 | 2026-12-29 | 3.2, 3.3, 3.4 | Font, size, colour and alignment of selected text; header, footer, position of page numbers, space between paragraphs, indentation and look of headings in the document settings. |
 | 2026-12-29 | 3.5 | Templates: letter, report and article in English and Italian, and any template of Typst Universe. |
+| 2026-12-29 | 3.6, 4.2, 4.5 | Buttons for link, image, table and outline; dark theme tried; panel with the headings; page and words in the status bar. Phase 3 is complete. |

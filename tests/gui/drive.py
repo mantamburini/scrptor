@@ -858,6 +858,29 @@ def templates(session: Session) -> None:
         program.wait(5)
 
 
+def outline(session: Session) -> None:
+    """The panel with the headings leads to them; page and words are counted."""
+    document = OUT / "outline.typ"
+    sections = [f"{'=' * (1 + n % 2)} Part {n}\n\n{'word ' * 300}" for n in range(1, 13)]
+    document.write_text("\n\n".join(sections))
+    program = session.start(document)
+    try:
+        session.key("F9")
+        time.sleep(0.8)
+        # The tenth row, then writing goes on in the heading.
+        session.click(110, 184 + 9 * 38)
+        time.sleep(1)
+        session.type("X")
+        time.sleep(0.8)
+        session.picture(program, "36-outline.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert "XPart 10" in document.read_text()
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -891,7 +914,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, looks, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

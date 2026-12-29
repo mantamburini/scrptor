@@ -1,7 +1,7 @@
 //! The main window: commands, keyboard, mouse and files.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -20,6 +20,7 @@ use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
+use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::setup;
@@ -55,11 +56,16 @@ thread_local! {
 }
 
 struct Editor {
+    this: Weak<Self>,
     window: adw::ApplicationWindow,
     title: adw::WindowTitle,
     view: PageView,
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
+    /// Page and words, at the bottom right.
+    counts: gtk::Label,
+    counting: Cell<bool>,
+    outline: Outline,
     find_bar: FindBar,
     code: Rc<CodePanel>,
     /// The code clicked last, until something else is.
@@ -222,7 +228,15 @@ impl Editor {
             .margin_top(4)
             .margin_bottom(4)
             .css_classes(["caption"])
+            .hexpand(true)
             .build();
+        let counts = gtk::Label::builder()
+            .margin_end(12)
+            .css_classes(["caption", "numeric"])
+            .build();
+        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        bottom.append(&status);
+        bottom.append(&counts);
         let formats: Vec<_> = [
             (Style::Bold, "format-text-bold-symbolic", "tip-bold"),
             (Style::Italic, "format-text-italic-symbolic", "tip-italic"),
@@ -270,6 +284,12 @@ impl Editor {
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
+        // In a narrow window the buttons scroll instead of holding it wide.
+        let toolbar = gtk::ScrolledWindow::builder()
+            .child(&tools)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .build();
         let separator = || gtk::Separator::new(gtk::Orientation::Vertical);
         tools.append(&button("document-new-symbolic", &tr("tip-new"), "win.new"));
         tools.append(&button(
@@ -298,6 +318,19 @@ impl Editor {
         tools.append(&bulleted);
         tools.append(&numbered);
         tools.append(&separator());
+        for (icon, tip, action) in [
+            ("insert-link-symbolic", "tip-link", "win.link"),
+            ("insert-image-symbolic", "tip-image", "win.image"),
+            ("view-grid-symbolic", "tip-table", "win.table"),
+        ] {
+            tools.append(&button(icon, &tr(tip), action));
+        }
+        tools.append(&separator());
+        tools.append(&button(
+            "view-list-symbolic",
+            &tr("tip-outline"),
+            "win.outline",
+        ));
         tools.append(&button(
             "document-page-setup-symbolic",
             &tr("tip-setup"),
@@ -307,7 +340,7 @@ impl Editor {
         let content = adw::ToolbarView::new();
         content.add_top_bar(&header);
         content.add_top_bar(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
-        content.add_top_bar(&tools);
+        content.add_top_bar(&toolbar);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
         let code = Rc::new(CodePanel::new());
@@ -319,8 +352,16 @@ impl Editor {
             .shrink_start_child(false)
             .shrink_end_child(false)
             .build();
+        let outline = Outline::new();
+        let sides = gtk::Paned::builder()
+            .start_child(&outline.root)
+            .end_child(&sides)
+            .resize_start_child(false)
+            .shrink_start_child(false)
+            .shrink_end_child(false)
+            .build();
         content.set_content(Some(&sides));
-        content.add_bottom_bar(&status);
+        content.add_bottom_bar(&bottom);
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .default_width(1000)
@@ -329,12 +370,16 @@ impl Editor {
             .build();
 
         let (jobs, answers) = worker::start();
-        let editor = Rc::new(Self {
+        let editor = Rc::new_cyclic(|this| Self {
+            this: this.clone(),
             window,
             title,
             view,
             scroller,
             status,
+            counts,
+            counting: Cell::new(false),
+            outline,
             find_bar,
             code,
             code_length: Cell::new(0),
@@ -364,6 +409,15 @@ impl Editor {
         });
         editor.clone().listen(answers);
         editor.connect_commands();
+        let weak = Rc::downgrade(&editor);
+        editor.outline.list.connect_row_activated(move |_, row| {
+            if let Some(editor) = weak.upgrade()
+                && let Some(place) = editor.outline.place(row)
+            {
+                editor.navigate(|d| d.set_caret(place, false));
+                editor.view.grab_focus();
+            }
+        });
         editor.connect_keyboard();
         editor.connect_mouse();
         editor.connect_drop();
@@ -406,6 +460,7 @@ impl Editor {
                     }
                 }
                 self.update_view();
+                self.count();
             }
             Answer::Error { version, message } => {
                 if version == self.version.get() {
@@ -440,6 +495,7 @@ impl Editor {
     }
 
     fn update_state(&self) {
+        self.count();
         let doc = self.document.borrow();
         for (style, button) in &self.formats {
             button.set_active(doc.has_style(*style));
@@ -543,6 +599,43 @@ impl Editor {
         self.column.set(None);
         self.status.set_text("");
         self.after_move();
+    }
+
+    /// Shows page, words and headings: soon, but not at each key.
+    fn count(&self) {
+        if self.counting.replace(true) {
+            return;
+        }
+        let editor = self.this.clone();
+        glib::timeout_add_local_once(Duration::from_millis(300), move || {
+            if let Some(editor) = editor.upgrade() {
+                editor.counting.set(false);
+                editor.count_now();
+            }
+        });
+    }
+
+    fn count_now(&self) {
+        let doc = self.document.borrow();
+        let words = if doc.selection().is_some() {
+            "count-selected"
+        } else {
+            "count-words"
+        };
+        let words = tr_with(words, "count", &doc.words().to_string());
+        let page = self
+            .view
+            .layout()
+            .zip(self.view.caret())
+            .map(|(layout, caret)| {
+                let page = format!("{} / {}", caret.page + 1, layout.document.pages().len());
+                tr_with("count-page", "page", &page)
+            });
+        let parts: Vec<_> = page.into_iter().chain([words]).collect();
+        self.counts.set_text(&parts.join(" · "));
+        if self.outline.root.is_visible() {
+            self.outline.update(doc.places(), doc.caret());
+        }
     }
 
     fn after_move(&self) {
@@ -963,6 +1056,14 @@ impl Editor {
         add("citation", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_citation().await });
+        });
+        add("outline", |e| {
+            let open = !e.outline.root.is_visible();
+            e.outline.root.set_visible(open);
+            e.count_now();
+            if !open {
+                e.view.grab_focus();
+            }
         });
         add("formula", |e| e.new_formula(false));
         add("formula-alone", |e| e.new_formula(true));

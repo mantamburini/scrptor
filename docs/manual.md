@@ -19,6 +19,7 @@
 - [References, citations, formulas](#references-citations-formulas)
 - [Links](#links)
 - [Typst code](#typst-code)
+- [Outline, page and words](#outline-page-and-words)
 - [Language](#language)
 - [Shortcuts](#shortcuts)
 
@@ -170,6 +171,12 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 - **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
 - **Esc** closes the panel and goes back to the page.
 
+## Outline, page and words
+
+**View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
+
+At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
+
 ## Language
 
 The interface follows the language of the system: English or, for now, Italian. New documents are set to the language of the system too, which matters for hyphenation and quotation marks.
@@ -200,6 +207,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
 | Ctrl+Shift+T | new from template |
+| F9 | document outline |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |
 | Ctrl+K | link |

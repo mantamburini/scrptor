@@ -70,6 +70,7 @@ menu-quote = Block _Quote
 menu-view = _View
 menu-zoom-in = Zoom _In
 menu-zoom-out = Zoom _Out
+menu-outline = Document _Outline
 menu-code = Edit _Code
 menu-zoom-reset = _Actual Size
 
@@ -263,3 +264,16 @@ universe-folder = Choose Folder…
 universe-folder-title = Where to Create the Project
 universe-working = Downloading the template…
 universe-failed = Cannot create the project
+
+## Outline, counts
+
+tip-link = Link
+tip-image = Insert an image
+tip-table = Insert a table
+tip-outline = Document outline
+outline-title = Outline
+outline-close = Close
+outline-empty = The headings of the document are listed here.
+count-page = Page { $page }
+count-words = Words: { $count }
+count-selected = Words selected: { $count }

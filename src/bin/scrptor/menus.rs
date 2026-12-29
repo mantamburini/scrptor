@@ -157,7 +157,10 @@ pub fn bar() -> gio::Menu {
     let zoom = view;
     let view = gio::Menu::new();
     view.append_section(None, &zoom);
-    view.append_section(None, &section(&[("menu-code", "win.code")]));
+    view.append_section(
+        None,
+        &section(&[("menu-outline", "win.outline"), ("menu-code", "win.code")]),
+    );
 
     let bar = gio::Menu::new();
     bar.append_submenu(Some(&tr("menu-file")), &file);

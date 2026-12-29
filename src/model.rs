@@ -1463,6 +1463,17 @@ impl Document {
         self.commit_blocks(vec![edit])
     }
 
+    /// How many words there are in the document, or in the selection. Code and
+    /// formulas do not count.
+    pub fn words(&self) -> usize {
+        let range = self.selection().unwrap_or(0..self.text().len());
+        let mut text = String::new();
+        words_of(&LinkedNode::new(self.source.root()), &range, &mut text);
+        text.split_whitespace()
+            .filter(|word| word.contains(char::is_alphanumeric))
+            .count()
+    }
+
     // ---------------------------------------- references, citations, formulas
 
     /// The places of the document a reference can lead to.
@@ -2918,6 +2929,49 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
                     }
                     out.push_str(&inner);
                 }
+            }
+        }
+    }
+}
+
+/// Collects the text in `range`, with spaces where words end.
+fn words_of(node: &LinkedNode, range: &Range<usize>, out: &mut String) {
+    if node.range().end <= range.start || range.end <= node.offset() {
+        return;
+    }
+    match node.kind() {
+        SyntaxKind::Text | SyntaxKind::Link | SyntaxKind::Escape | SyntaxKind::SmartQuote => {
+            let from = range.start.max(node.offset()) - node.offset();
+            let to = range.end.min(node.range().end) - node.offset();
+            out.push_str(&node.leaf_text()[from..to]);
+        }
+        SyntaxKind::Shorthand => out.push_str(node.leaf_text()),
+        SyntaxKind::Equation => out.push(' '),
+        SyntaxKind::Space | SyntaxKind::Parbreak | SyntaxKind::Linebreak => out.push(' '),
+        _ => {
+            // Bold or coloured letters are in the same word as those around them.
+            let apart = matches!(
+                node.kind(),
+                SyntaxKind::FuncCall
+                    | SyntaxKind::ContentBlock
+                    | SyntaxKind::Heading
+                    | SyntaxKind::ListItem
+                    | SyntaxKind::EnumItem
+                    | SyntaxKind::TermItem
+            ) && wrapper(node).is_none()
+                && !(node.kind() == SyntaxKind::ContentBlock
+                    && node
+                        .parent()
+                        .and_then(|args| args.parent())
+                        .is_some_and(|call| wrapper(call).is_some()));
+            if apart {
+                out.push(' ');
+            }
+            for child in node.children() {
+                words_of(&child, range, out);
+            }
+            if apart {
+                out.push(' ');
             }
         }
     }

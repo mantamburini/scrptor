@@ -24,6 +24,10 @@ pub struct Place {
     pub text: String,
     /// The label, if there is one already.
     pub label: Option<String>,
+    /// The depth of a heading, from 1; 0 for the rest.
+    pub level: usize,
+    /// Where the text of a heading starts.
+    pub start: usize,
     /// Where a label goes.
     pub(crate) end: usize,
 }
@@ -75,7 +79,11 @@ fn collect(node: &LinkedNode, shown: &dyn Fn(&LinkedNode) -> String, out: &mut V
                 .find(|c| c.kind() != SyntaxKind::Space || c.leaf_text().contains('\n'))
                 .filter(|c| c.kind() == SyntaxKind::Label)
                 .and_then(|c| c.cast::<ast::Label>().map(|l| l.get().to_string()));
+            let heading = child.cast::<ast::Heading>();
+            let text_start = body(child).map_or(child.offset(), |text| text.offset());
             out.push(Place {
+                level: heading.map_or(0, |h| h.depth().get()),
+                start: text_start,
                 kind,
                 text: text.split_whitespace().collect::<Vec<_>>().join(" "),
                 label,
