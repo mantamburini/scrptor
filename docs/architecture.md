@@ -15,6 +15,7 @@
 | `src/tables.rs` | rows and columns of simple tables |
 | `src/references.rs` | places to refer to, labels, bibliography |
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language; Typst Universe |
+| `src/spelling.rs` | wrong words, suggestions, words of the user; the `spellbook` library reads Hunspell dictionaries |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |

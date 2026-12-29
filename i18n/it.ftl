@@ -67,6 +67,8 @@ menu-view = _Visualizza
 menu-zoom-in = _Ingrandisci
 menu-zoom-out = _Riduci
 menu-outline = _Struttura del documento
+menu-spelling = _Controllo ortografico
+menu-learn = _Aggiungi al dizionario
 menu-code = Modifica _codice
 menu-zoom-reset = _Dimensione reale
 
@@ -273,3 +275,11 @@ outline-empty = Qui ci sono i titoli del documento.
 count-page = Pagina { $page }
 count-words = Parole: { $count }
 count-selected = Parole selezionate: { $count }
+
+## Spelling
+
+spelling-on = Controllo ortografico attivo.
+spelling-off = Controllo ortografico disattivato.
+spelling-none = Nessun dizionario per la lingua «{ $language }»
+spelling-none-body = Installa un dizionario Hunspell, ad esempio il pacchetto hunspell-it per l'italiano, oppure copia i suoi file .aff e .dic in { $folder }
+spelling-not-kept = Impossibile salvare la parola

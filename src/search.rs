@@ -15,7 +15,7 @@ pub struct Query {
 }
 
 /// A visible character and the place it comes from; `None` separates paragraphs.
-type Glyph = Option<(char, Range<usize>)>;
+pub(crate) type Glyph = Option<(char, Range<usize>)>;
 
 /// The places where the text is, from the first to the last, without overlaps.
 pub(crate) fn find(root: &LinkedNode, query: &Query) -> Vec<Range<usize>> {
@@ -74,7 +74,7 @@ fn simplify(c: char, match_case: bool) -> char {
     }
 }
 
-fn collect(node: &LinkedNode, out: &mut Vec<Glyph>) {
+pub(crate) fn collect(node: &LinkedNode, out: &mut Vec<Glyph>) {
     for child in node.children() {
         let range = child.range();
         let kind = child.kind();

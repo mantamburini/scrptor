@@ -8,6 +8,7 @@ pub mod recovery;
 pub mod references;
 pub mod search;
 pub mod settings;
+pub mod spelling;
 pub mod syntax;
 pub mod tables;
 pub mod templates;

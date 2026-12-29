@@ -19,6 +19,7 @@
 - [References, citations, formulas](#references-citations-formulas)
 - [Links](#links)
 - [Typst code](#typst-code)
+- [Spelling](#spelling)
 - [Outline, page and words](#outline-page-and-words)
 - [Language](#language)
 - [Shortcuts](#shortcuts)
@@ -171,6 +172,14 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 - **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
 - **Esc** closes the panel and goes back to the page.
 
+## Spelling
+
+Wrong words are underlined in red. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
+
+The language is the one in the [document settings](#document-settings). The dictionaries are those of Hunspell: on Arch Linux `sudo pacman -S hunspell-it hunspell-en_us`; the ones that come with Flatpak are used too. Otherwise copy the `.aff` and `.dic` files to `~/.local/share/scrptor/dictionaries`.
+
+Code, formulas, abbreviations in capitals and words with digits are not checked.
+
 ## Outline, page and words
 
 **View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
@@ -207,6 +216,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
 | Ctrl+Shift+T | new from template |
+| F7 | check spelling |
 | F9 | document outline |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |

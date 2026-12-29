@@ -1,6 +1,6 @@
 //! The menu bar and the right button menu.
 
-use gtk::gio;
+use gtk::{gio, glib};
 
 use crate::i18n::tr;
 
@@ -159,7 +159,11 @@ pub fn bar() -> gio::Menu {
     view.append_section(None, &zoom);
     view.append_section(
         None,
-        &section(&[("menu-outline", "win.outline"), ("menu-code", "win.code")]),
+        &section(&[
+            ("menu-outline", "win.outline"),
+            ("menu-spelling", "win.spelling"),
+            ("menu-code", "win.code"),
+        ]),
     );
 
     let bar = gio::Menu::new();
@@ -173,8 +177,21 @@ pub fn bar() -> gio::Menu {
 }
 
 /// The menu of the right button.
-pub fn context() -> gio::Menu {
+pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
     let menu = gio::Menu::new();
+    if let Some(suggestions) = suggestions {
+        let words = gio::Menu::new();
+        for word in suggestions {
+            let item = gio::MenuItem::new(Some(&word.replace('_', "__")), None);
+            item.set_action_and_target_value(
+                Some("win.correct"),
+                Some(&glib::Variant::from(word.as_str())),
+            );
+            words.append_item(&item);
+        }
+        words.append(Some(&tr("menu-learn")), Some("win.learn"));
+        menu.append_section(None, &words);
+    }
     menu.append_section(None, &clipboard());
     menu.append_section(None, &formats());
     menu.append_section(

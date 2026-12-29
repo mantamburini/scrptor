@@ -11,6 +11,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::references::{self, Place, PlaceKind};
 use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
+use crate::spelling::{self, Speller};
 use crate::syntax::{
     Style, Wrapper, after, before, body, call_name, closed_at, code_around, ending_at, in_code,
     is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
@@ -1836,6 +1837,28 @@ impl Document {
             }
         })?;
         Ok(done)
+    }
+
+    /// What is seen of a piece of text.
+    pub fn plain(&self, range: &Range<usize>) -> String {
+        let mut glyphs = Vec::new();
+        search::collect(&LinkedNode::new(self.source.root()), &mut glyphs);
+        glyphs
+            .into_iter()
+            .flatten()
+            .filter(|(_, place)| range.start <= place.start && place.end <= range.end)
+            .map(|(c, _)| c)
+            .collect()
+    }
+
+    /// The words that are wrong for a dictionary.
+    pub fn misspelled(&self, speller: &Speller) -> Vec<Range<usize>> {
+        spelling::wrong_words(&LinkedNode::new(self.source.root()), speller)
+    }
+
+    /// Writes another word in place of one found by [`Document::misspelled`].
+    pub fn correct(&mut self, range: &Range<usize>, word: &str) -> Outcome {
+        self.as_one_step(|d| d.replace_range(range, word))
     }
 
     /// Writes `new` in place of a visible text, with the format of its first letter.

@@ -71,6 +71,8 @@ menu-view = _View
 menu-zoom-in = Zoom _In
 menu-zoom-out = Zoom _Out
 menu-outline = Document _Outline
+menu-spelling = Check _Spelling
+menu-learn = _Add to Dictionary
 menu-code = Edit _Code
 menu-zoom-reset = _Actual Size
 
@@ -277,3 +279,11 @@ outline-empty = The headings of the document are listed here.
 count-page = Page { $page }
 count-words = Words: { $count }
 count-selected = Words selected: { $count }
+
+## Spelling
+
+spelling-on = Spelling is checked.
+spelling-off = Spelling is not checked.
+spelling-none = No dictionary for the language “{ $language }”
+spelling-none-body = Install a Hunspell dictionary, for example the package hunspell-it for Italian, or copy its .aff and .dic files to { $folder }
+spelling-not-kept = Cannot save the word

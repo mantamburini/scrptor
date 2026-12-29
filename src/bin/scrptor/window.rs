@@ -1,6 +1,7 @@
 //! The main window: commands, keyboard, mouse and files.
 
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -12,6 +13,7 @@ use scrptor::map::Hit;
 use scrptor::model::{Alignment, Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
+use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use scrptor::templates::{Template, from_universe};
@@ -66,6 +68,13 @@ struct Editor {
     counts: gtk::Label,
     counting: Cell<bool>,
     outline: Outline,
+    spelling: Cell<bool>,
+    /// The dictionary in use with its language; without one, none was found.
+    speller: RefCell<(String, Option<Rc<Speller>>)>,
+    /// The wrong words and the text they were found in.
+    misspelled: RefCell<(Vec<Range<usize>>, String)>,
+    /// The wrong word the context menu is about.
+    clicked_word: RefCell<Option<Range<usize>>>,
     find_bar: FindBar,
     code: Rc<CodePanel>,
     /// The code clicked last, until something else is.
@@ -277,7 +286,7 @@ impl Editor {
             gtk::DropDown::from_strings(&names.each_ref().map(String::as_str))
         };
         styles.set_tooltip_text(Some(&tr("tip-style")));
-        let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context()));
+        let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context(None)));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
         context_menu.set_parent(&view);
@@ -380,6 +389,10 @@ impl Editor {
             counts,
             counting: Cell::new(false),
             outline,
+            spelling: Cell::new(true),
+            speller: RefCell::default(),
+            misspelled: RefCell::default(),
+            clicked_word: RefCell::default(),
             find_bar,
             code,
             code_length: Cell::new(0),
@@ -455,6 +468,7 @@ impl Editor {
                         self.code.show_error(None);
                     }
                     self.place_caret(true);
+                    self.show_misspelled();
                     for action in self.pending.take() {
                         self.perform(action);
                     }
@@ -635,6 +649,129 @@ impl Editor {
         self.counts.set_text(&parts.join(" · "));
         if self.outline.root.is_visible() {
             self.outline.update(doc.places(), doc.caret());
+        }
+        drop(doc);
+        self.check_spelling();
+    }
+
+    // ------------------------------------------------------------- spelling
+
+    /// Finds the wrong words, once the dictionary is there.
+    fn check_spelling(&self) {
+        if !self.spelling.get() {
+            return;
+        }
+        let doc = self.document.borrow();
+        let language = doc.settings().language.unwrap_or_default();
+        if self.speller.borrow().0 != language {
+            drop(doc);
+            return self.load_dictionary(language);
+        }
+        let speller = self.speller.borrow().1.clone();
+        let mut wrong = speller.map_or(Vec::new(), |speller| doc.misspelled(&speller));
+        // The word being written is not finished.
+        wrong.retain(|word| word.end != doc.caret());
+        self.misspelled.replace((wrong, doc.text().to_owned()));
+        drop(doc);
+        self.show_misspelled();
+    }
+
+    /// Reads the dictionary in the background: it can take a while.
+    fn load_dictionary(&self, language: String) {
+        self.speller.replace((language.clone(), None));
+        let editor = self.this.clone();
+        glib::spawn_future_local(async move {
+            let data = glib::user_data_dir().join("scrptor");
+            let wanted = language.clone();
+            let read = gio::spawn_blocking(move || {
+                let (aff, dic) = dictionary(&wanted, &folders(&data, &wanted))?;
+                Speller::new(&aff, &dic, &data.join("words.txt")).ok()
+            });
+            let speller = read.await.ok().flatten().map(Rc::new);
+            let Some(editor) = editor.upgrade() else {
+                return;
+            };
+            if editor.speller.borrow().0 == language {
+                editor.speller.replace((language, speller));
+                editor.check_spelling();
+            }
+        });
+    }
+
+    /// Underlines the wrong words where they are now.
+    fn show_misspelled(&self) {
+        // The page can still be the one of an older text.
+        if self.is_current() {
+            let (places, text) = &*self.misspelled.borrow();
+            let now = follow(places, text, self.document.borrow().text());
+            self.view.set_misspelled(now);
+        }
+    }
+
+    fn toggle_spelling(&self) {
+        let on = !self.spelling.get();
+        self.spelling.set(on);
+        if on {
+            self.speller.take();
+            self.misspelled.take();
+            self.check_spelling();
+            let editor = self.this.clone();
+            let data = glib::user_data_dir().join("scrptor");
+            let language = self
+                .document
+                .borrow()
+                .settings()
+                .language
+                .unwrap_or_default();
+            glib::spawn_future_local(async move {
+                let folder = data.join("dictionaries");
+                let wanted = language.clone();
+                let find = move || dictionary(&wanted, &folders(&data, &wanted)).is_some();
+                let found = gio::spawn_blocking(find).await.unwrap_or(false);
+                if let Some(editor) = editor.upgrade().filter(|_| !found) {
+                    let folder = folder.display().to_string();
+                    let title = tr_with("spelling-none", "language", &language);
+                    editor.alert(&title, &tr_with("spelling-none-body", "folder", &folder));
+                }
+            });
+        } else {
+            self.misspelled.take();
+            self.view.set_misspelled(Vec::new());
+        }
+        self.status
+            .set_text(&tr(if on { "spelling-on" } else { "spelling-off" }));
+    }
+
+    /// The wrong word at the caret, and what to write in its place.
+    fn suggestions(&self) -> Option<Vec<String>> {
+        let doc = self.document.borrow();
+        let speller = self
+            .speller
+            .borrow()
+            .1
+            .clone()
+            .filter(|_| self.spelling.get())?;
+        let caret = doc.caret();
+        let word = doc
+            .misspelled(&speller)
+            .into_iter()
+            .find(|word| word.start <= caret && caret <= word.end)?;
+        let suggestions = speller.suggest(&doc.plain(&word));
+        self.clicked_word.replace(Some(word));
+        Some(suggestions)
+    }
+
+    fn learn_word(&self) {
+        let word = self
+            .clicked_word
+            .take()
+            .map(|w| self.document.borrow().plain(&w));
+        let speller = self.speller.borrow().1.clone();
+        if let (Some(word), Some(speller)) = (word, speller) {
+            if let Err(error) = speller.add(&word) {
+                self.alert(&tr("spelling-not-kept"), &error.to_string());
+            }
+            self.check_spelling();
         }
     }
 
@@ -925,6 +1062,9 @@ impl Editor {
                 clicks: 1,
             });
         }
+        let suggestions = self.suggestions();
+        self.context_menu
+            .set_menu_model(Some(&menus::context(suggestions.as_deref())));
         self.context_menu
             .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         self.context_menu.popup();
@@ -1057,6 +1197,19 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_citation().await });
         });
+        add("spelling", |e| e.toggle_spelling());
+        add("learn", |e| e.learn_word());
+        let correct = gio::SimpleAction::new("correct", Some(glib::VariantTy::STRING));
+        let editor = Rc::downgrade(self);
+        correct.connect_activate(move |_, word| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(word) = word.and_then(glib::Variant::get::<String>)
+                && let Some(range) = editor.clicked_word.take()
+            {
+                editor.edit(|d| d.correct(&range, &word));
+            }
+        });
+        self.window.add_action(&correct);
         add("outline", |e| {
             let open = !e.outline.root.is_visible();
             e.outline.root.set_visible(open);

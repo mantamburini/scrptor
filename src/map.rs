@@ -204,6 +204,20 @@ impl PageMap {
         }
     }
 
+    /// The glyphs of a page that are in one of many places, sorted and not overlapping.
+    pub fn marked<'a>(
+        &'a self,
+        page: usize,
+        places: &'a [Range<usize>],
+    ) -> impl Iterator<Item = &'a Cell> {
+        self.cells(page).iter().filter(|cell| {
+            let after = places.partition_point(|place| place.end <= cell.range.start);
+            places
+                .get(after)
+                .is_some_and(|place| place.start < cell.range.end)
+        })
+    }
+
     /// The rectangles that highlight a range on a page.
     pub fn highlight(&self, page: usize, range: &Range<usize>) -> Vec<Cell> {
         let mut merged: Vec<Cell> = Vec::new();

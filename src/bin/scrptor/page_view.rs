@@ -25,6 +25,7 @@ mod imp {
         pub zoom: Cell<f64>,
         pub caret: Cell<Option<Spot>>,
         pub caret_on: Cell<bool>,
+        pub misspelled: RefCell<Vec<Range<usize>>>,
         pub selection: RefCell<Option<Range<usize>>>,
         /// Vertical part on screen.
         pub visible: Cell<(f32, f32)>,
@@ -33,6 +34,7 @@ mod imp {
     impl Default for PageView {
         fn default() -> Self {
             Self {
+                misspelled: RefCell::default(),
                 layout: RefCell::default(),
                 textures: RefCell::default(),
                 zoom: Cell::new(FULL_SIZE),
@@ -113,6 +115,19 @@ mod imp {
                             (cell.bottom - cell.top) * zoom,
                         );
                         snapshot.append_color(&color, &area);
+                    }
+                }
+                if let Some(layout) = &*layout {
+                    let red = gdk::RGBA::new(0.85, 0.1, 0.1, 1.0);
+                    // Dots under the words, at the same steps in all the letters.
+                    for cell in layout.map.marked(page, &self.misspelled.borrow()) {
+                        let y = rect.y() + cell.bottom * zoom;
+                        let mut x = (cell.x0 * zoom / 4.0).ceil() * 4.0;
+                        while x < cell.x1 * zoom {
+                            let dot = graphene::Rect::new(rect.x() + x, y, 2.0, 1.5);
+                            snapshot.append_color(&red, &dot);
+                            x += 4.0;
+                        }
                     }
                 }
                 if let Some(spot) = self.caret.get()
@@ -226,6 +241,14 @@ impl PageView {
         self.imp().selection.replace(selection);
         self.imp().caret_on.set(true);
         self.queue_draw();
+    }
+
+    /// The words to underline, in the text of the layout shown.
+    pub fn set_misspelled(&self, words: Vec<Range<usize>>) {
+        if *self.imp().misspelled.borrow() != words {
+            self.imp().misspelled.replace(words);
+            self.queue_draw();
+        }
     }
 
     pub fn blink(&self) {

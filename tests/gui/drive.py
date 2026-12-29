@@ -881,6 +881,42 @@ def outline(session: Session) -> None:
         program.wait(5)
 
 
+def spelling(session: Session) -> None:
+    """Wrong words are underlined; the right button corrects them."""
+    # The private data folder of this session: see run.sh.
+    folder = Path(os.environ["XDG_DATA_HOME"]) / "scrptor" / "dictionaries"
+    folder.mkdir(parents=True)
+    (folder / "en.aff").write_text("SET UTF-8\nTRY aeiou\n")
+    (folder / "en.dic").write_text("3\nhouse\ntree\nthe\n")
+    document = OUT / "spelling.typ"
+    document.write_text("housse the tree\n\nscrptor tree")
+    program = session.start(document)
+    try:
+        time.sleep(1.5)
+        session.click(265, 236, 0x111)
+        time.sleep(0.8)
+        session.picture(program, "37-spelling.png")
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.8)
+        session.click(265, 262, 0x111)
+        time.sleep(0.8)
+        # No suggestion here: the first item adds the word.
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.8)
+        session.picture(program, "38-corrected.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "house the tree\n\nscrptor tree", repr(text)
+        words = (folder.parent / "words.txt").read_text()
+        assert words == "scrptor\n", repr(words)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -914,7 +950,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, spelling, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
