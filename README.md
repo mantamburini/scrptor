@@ -20,8 +20,8 @@ On Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita openssl pkgconf`.
 
 ```bash
 cargo build --release                      # the first time takes several minutes
-target/release/scrptor                  # new document
-target/release/scrptor document.typ     # opens a file
+target/release/scrptor                     # new document
+target/release/scrptor document.typ        # opens a file
 ```
 
 The interface is in English, or in Italian on Italian systems. Commands and shortcuts: [docs/manual.md](docs/manual.md).
@@ -30,7 +30,7 @@ To have it among the applications, with its icon and for `.typ` files: `data/ins
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and, for the working rules, [AGENTS.md](AGENTS.md).
 
 ## License
 

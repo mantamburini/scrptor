@@ -128,6 +128,19 @@ mod tests {
         }
     }
 
+    /// Every command of the menus is in the manual, with the name it has there.
+    #[test]
+    fn the_manual_has_every_command() {
+        let manual = include_str!("../../../docs/manual.md").to_lowercase();
+        for key in keys(LANGUAGES[0].1) {
+            if key.starts_with("menu-") {
+                let label = format(&bundle(0), key, None).expect("a label");
+                let name = label.replace(['_', '…'], "").to_lowercase();
+                assert!(manual.contains(&name), "{name} is not in the manual");
+            }
+        }
+    }
+
     #[test]
     fn language_choice() {
         assert_eq!(choose(["it_IT.UTF-8", "it", "C"].into_iter()), 1);

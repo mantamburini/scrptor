@@ -70,4 +70,4 @@ tests/gui/run.sh /tmp/editor-test        # the real program, in an invisible gra
 cargo run --release --example latency    # timings on a document of about 90 pages
 ```
 
-The graphical test needs `mutter`, PyGObject and a development build (`cargo build`). It does not touch the user's session. To run only some of the tests, add their names: `tests/gui/run.sh /tmp/editor-test basics`.
+The graphical test needs `mutter`, PyGObject and a development build (`cargo build`). It does not touch the user's session. To run only some of the tests, add their names: `tests/gui/run.sh /tmp/editor-test basics`. The pictures of the window stay in the output folder; the one named `readme.png` is the picture of the README, made from `docs/images/window.typ`.

@@ -36,7 +36,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 ## Status
 
-- **Current phase:** 1
+- **Current phase:** 5; 1.1 and 4.3 are still open
 - **Next item:** 5.3
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
@@ -153,3 +153,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 1.1 | From the first trials: alignment kept in new paragraphs, Tab in the text, empty lines, headings not applied to the table of contents, page still usable when Typst reports an error. |
 | 2026-12-29 | 1.1 | Size of the characters in the toolbar, in the Format menu and in the one of the right button; it also works on what is typed next. |
 | 2026-12-29 | 1.1 | Enter at the start of a heading moves it down and leaves an empty heading above. |
+| 2026-12-29 | 5.5 | Every command of the menus is in the manual, checked by a test; the picture of the README is made by the graphical tests. |

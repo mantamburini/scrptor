@@ -92,6 +92,8 @@ The language is the one of the document, not of the program: Typst uses it for h
 
 It finds the text as it is seen on the page: a word half in bold is found, Typst code is not. Straight and curly quotes are the same.
 
+**Find Next** (Ctrl+G) and **Find Previous** (Ctrl+Shift+G) also work with the bar closed.
+
 **Edit > Replace** adds the new text. **Replace** changes the selected match and goes to the next one; **Replace All** changes all of them, and a single Undo brings them back. The new text takes the format of the first letter of the old one.
 
 ## Lists
@@ -99,7 +101,7 @@ It finds the text as it is seen on the page: a word half in bold is found, Typst
 The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
 
 - **Enter** adds an item, or ends the list on an empty one.
-- **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back.
+- **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In the **Format** menu they are **Move to a Deeper Level** and **Move Back a Level**.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.
 
@@ -117,7 +119,7 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 ## Alignment
 
-The three buttons in the bar, or **Ctrl+L**, **Ctrl+E** and **Ctrl+R**, align the paragraph, or the selected ones, to the left, centre or right. New paragraphs keep the alignment until another one is chosen. Justified text is a setting of the whole document.
+The three buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ctrl+E) and **Align Right** (Ctrl+R), align the paragraph, or the selected ones, to the left, centre or right. New paragraphs keep the alignment until another one is chosen. Justified text is a setting of the whole document.
 
 ## Copying and pasting
 
@@ -132,7 +134,7 @@ It opens a menu with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colou
 **Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. With a caption it also gets a number. A header row is repeated at the top of every page the table goes to.
 
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row.
-- The **Table** menu, also under the right button, adds and deletes rows and columns around the caret.
+- The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
 - A cell holds any text: formats, lists, more paragraphs, images.
 
 Other tables, with merged cells or filled by code, can be written in but not changed in shape: that is done in the code panel.
@@ -167,6 +169,8 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 
 **Insert > Link** (Ctrl+K) makes a link of the selected text; without a selection it asks for the text too. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing.
 
+**Insert > Remove Link** leaves only the text.
+
 **Ctrl+click**, or **Insert > Open Link**, opens the link. Typst does not colour links: they look like the text around them.
 
 What is typed right after inserting a link is not part of it.
@@ -182,7 +186,7 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 
 ## Spelling
 
-Wrong words are underlined in red. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
+Wrong words are underlined in red. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary with **Add to Dictionary**: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
 
 The language is the one in the [document settings](#document-settings). The dictionaries are those of Hunspell: on Arch Linux `sudo pacman -S hunspell-it hunspell-en_us`; the ones that come with Flatpak are used too. Otherwise copy the `.aff` and `.dic` files to `~/.local/share/scrptor/dictionaries`.
 

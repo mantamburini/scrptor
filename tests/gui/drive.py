@@ -1045,12 +1045,26 @@ def new_document(session: Session) -> None:
         program.wait(5)
 
 
+def readme_picture(session: Session) -> None:
+    """The picture of the README: copy it to docs/images when the window changes."""
+    document = OUT / "path.typ"
+    shutil.copy(Path(__file__).parents[2] / "docs/images/window.typ", document)
+    program = session.start(document)
+    try:
+        session.key("F9")
+        time.sleep(1.2)
+        session.picture(program, "readme.png")
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, writing, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, writing, templates, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
