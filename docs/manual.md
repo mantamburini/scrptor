@@ -160,7 +160,7 @@ Other tables, with merged cells or filled by code, can be written in but not cha
 
 Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
 
-A **double click** on an image changes its width. The caption is edited on the page like any other text; the number is added by Typst.
+A click selects an image: Delete takes it away with its caption, cut and paste move it. A **double click** changes its width. The caption is edited on the page like any other text; the number is added by Typst.
 
 ## Notes, page breaks, contents
 
@@ -202,11 +202,12 @@ The list is downloaded the first time and then once a day; the instructions come
 
 ## Typst code
 
-The text *inside* a function, for example in a column or in a table cell, is edited on the page as usual. Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
+The text *inside* a function, for example in a column or in a table cell, is edited on the page as usual. Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them selects them, to delete or move them, and shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
 
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
-- **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
+- **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document. The same keys close it.
+- **Undo** in the panel takes back the last change of the document, wherever it was made.
 - The panel can stay open while writing on the page: it is always up to date, and follows the caret.
 - **Esc** closes the panel and goes back to the page.
 

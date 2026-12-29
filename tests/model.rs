@@ -2097,6 +2097,53 @@ fn paragraphs_go_back_inside_an_aligned_one() {
 }
 
 #[test]
+fn one_undo_for_what_replaces_the_selection() {
+    let mut doc = open("a [[bc]] d");
+    for c in ["x", "y", "z"] {
+        doc.insert(c).unwrap();
+    }
+    assert_eq!(doc.text(), "a xyz d");
+    doc.undo();
+    assert_eq!(doc.text(), "a bc d");
+}
+
+#[test]
+fn a_figure_is_selected_as_a_whole() {
+    let text = "#set page(header: [#x])\n\na $b$ c";
+    let mut doc = Document::new(text);
+    let rule = text.find("#x").unwrap();
+    doc.select_object(&(rule..rule + 2));
+    assert_eq!(doc.selection(), None);
+    let formula = text.find('$').unwrap();
+    doc.select_object(&(formula..formula + 3));
+    doc.delete_forward().unwrap();
+    assert!(doc.text().ends_with("a  c"));
+}
+
+#[test]
+fn an_escaped_sign_is_a_letter() {
+    let size = |d: &mut Document| {
+        d.tab(false).unwrap();
+        d.set_size(20.0).unwrap();
+    };
+    check(
+        "[[\\#a\n\nb]]",
+        size,
+        "#h(1.25cm)#text(size: 20pt)[\\#a]\n\n#h(1.25cm)#text(size: 20pt)[b|]",
+    );
+}
+
+#[test]
+fn what_is_under_a_figure_stays_there() {
+    let cut = |d: &mut Document| _ = d.cut().unwrap();
+    check(
+        "#figure([a], caption: [b[[c] )\n\nd]]e",
+        cut,
+        "#figure([a], caption: [b|] )\n\ne",
+    );
+}
+
+#[test]
 fn comments_do_not_hide_the_text() {
     let title = |d: &mut Document| _ = d.set_heading(1);
     let list = |d: &mut Document| _ = d.toggle_list(ListKind::Bulleted);

@@ -1015,6 +1015,8 @@ impl Editor {
                         let code: String = code.chars().take(120).collect();
                         message = tr_with("status-code", "code", &code.replace('\n', " "));
                         self.clicked_code.replace(Some(range.clone()));
+                        // What is seen on the page can be deleted, moved and replaced.
+                        doc.select_object(&range);
                         opening = clicks == 2;
                     }
                     Some(Hit::File(path)) => {
@@ -1315,6 +1317,16 @@ impl Editor {
     }
 
     /// If the keyboard is on a text field, the command is for it and not for the page.
+    /// What the document took from the code panel is undone in the document: only what
+    /// it refused is still of the panel.
+    fn leaves_code(&self) -> bool {
+        if !self.code.view.has_focus() {
+            return false;
+        }
+        self.apply_code();
+        self.code.changed().is_none()
+    }
+
     fn in_field(&self, action: &str) -> bool {
         let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
         let field = focus.filter(|w| w.is::<gtk::Text>() || w.is::<gtk::TextView>());
@@ -1479,7 +1491,13 @@ impl Editor {
         });
         self.window.add_action(&placement);
         add("no-figure", |e| e.change_figure(Document::leave_figure));
-        add("code", |e| e.open_code());
+        add("code", |e| {
+            if e.code.is_open() && e.code.view.has_focus() {
+                e.close_code();
+            } else {
+                e.open_code();
+            }
+        });
         add("code-close", |e| e.close_code());
         add("find", |e| e.open_find(false));
         add("replace", |e| e.open_find(true));
@@ -1512,7 +1530,7 @@ impl Editor {
             glib::spawn_future_local(async move { e.print().await });
         });
         add("undo", |e| {
-            if e.in_field("text.undo") {
+            if !e.leaves_code() && e.in_field("text.undo") {
                 return;
             }
             e.edit(|d| {
@@ -1524,7 +1542,7 @@ impl Editor {
             });
         });
         add("redo", |e| {
-            if e.in_field("text.redo") {
+            if !e.leaves_code() && e.in_field("text.redo") {
                 return;
             }
             e.edit(|d| {

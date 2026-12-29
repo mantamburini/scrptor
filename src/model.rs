@@ -448,6 +448,22 @@ impl Document {
         }
     }
 
+    /// Selects a figure, a formula or the like, unless it is made by a rule.
+    pub fn select_object(&mut self, code: &Range<usize>) {
+        let root = LinkedNode::new(self.source.root());
+        let mut node = after(&root, code.start + 1);
+        while let Some(n) = node {
+            if is_statement(n.kind()) {
+                return;
+            }
+            node = n.parent().cloned();
+        }
+        if code.end <= self.text().len() {
+            self.anchor = code.start;
+            self.caret = code.end;
+        }
+    }
+
     /// Selects the paragraph, or the cell of a table, around the caret.
     pub fn select_paragraph(&mut self) {
         let (start, end) = (self.edge(self.caret, false), self.edge(self.caret, true));
@@ -798,10 +814,15 @@ impl Document {
     /// Types text as the user means it: characters special to Typst are escaped.
     pub fn insert(&mut self, typed: &str) -> Outcome {
         if self.selection().is_some() {
-            return self.as_one_step(|d| {
+            self.as_one_step(|d| {
                 d.delete_selected(true)?;
                 d.insert(typed)
-            });
+            })?;
+            // The letters that follow are undone together with it.
+            if let Some(last) = self.undo.last_mut() {
+                last.typing = true;
+            }
+            return Ok(());
         }
         self.pass_marker();
         if is_after_block(&LinkedNode::new(self.source.root()), self.caret) {
@@ -3597,7 +3618,7 @@ impl Document {
         };
         let (caret, anchor) = (place(self.caret), place(self.anchor));
         self.commit(edits, Some(caret), false)?;
-        self.anchor = anchor;
+        self.anchor = whole(&LinkedNode::new(self.source.root()), anchor);
         if let Some(last) = self.undo.last_mut() {
             last.after = (self.caret, self.anchor);
         }
@@ -4748,6 +4769,9 @@ fn join_aligned(source: &Source, at: usize) -> Vec<Edit> {
     if block && !starts_line(&root, at) && !text[..at].ends_with('\n') {
         return vec![Edit::new(at..at, "\n\n")];
     }
+    if is_after_block(&root, at) && !ends_line(&root, at) {
+        return vec![Edit::new(at..at, "\n\n")];
+    }
     let is_align = |w: &Wrapper| text[w.outer.start..].starts_with("#align(");
     // The caret side of the deletion can be in or out of the brackets.
     let left = [ending_at(&root, at), closed_at(&root, at)]
@@ -5439,7 +5463,13 @@ fn wrap_runs(
         let is_text = is_textual(&child);
         let is_space = child.kind() == SyntaxKind::Space;
         if is_text || is_space {
-            let part = r.start.max(range.start)..r.end.min(range.end);
+            // An escaped sign is one letter.
+            let part = match child.kind() {
+                SyntaxKind::Text | SyntaxKind::Space | SyntaxKind::Link => {
+                    r.start.max(range.start)..r.end.min(range.end)
+                }
+                _ => r.clone(),
+            };
             match &mut run {
                 Some(run) => run.end = part.end,
                 None => run = Some(part),

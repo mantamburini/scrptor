@@ -83,11 +83,11 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
-    def double_click(self, x: float, y: float) -> None:
+    def double_click(self, x: float, y: float, times: int = 2) -> None:
         for dx, dy in [(-5000, -5000), (x, y)]:
             self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
             time.sleep(0.1)
-        for down in (True, False, True, False):
+        for down in (True, False) * times:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, down)))
         time.sleep(0.4)
 
@@ -486,6 +486,18 @@ def mouse_and_accents(session: Session) -> None:
         session.key("a")
         text = saved()
         assert text.endswith("Second lineéà"), repr(text)
+        # Three clicks take the paragraph, and one Undo brings it back.
+        session.double_click(x - 40, y - 13, times=3)
+        session.type("New")
+        text = saved()
+        assert text.startswith("New\n\nSecond"), repr(text)
+        session.key("Control_L", "z")
+        text = saved()
+        assert text.startswith("First line\n\nSecond"), repr(text)
+        session.key("Control_L", "End")
+        session.key("Control_L", "BackSpace")
+        text = saved()
+        assert text == "First line\n\nSecond ", repr(text)
     finally:
         program.terminate()
         program.wait(5)
