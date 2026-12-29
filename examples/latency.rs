@@ -4,10 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use editor_typ::engine::{Engine, render};
-use editor_typ::map::PageMap;
-use editor_typ::model::Document;
-use editor_typ::world::{EditorWorld, load_fonts};
+use scrptor::engine::{Engine, render};
+use scrptor::map::PageMap;
+use scrptor::model::Document;
+use scrptor::world::{EditorWorld, load_fonts};
 
 fn sample(paragraphs: usize) -> String {
     let words = [

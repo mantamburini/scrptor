@@ -46,7 +46,7 @@ impl EditorWorld {
             .and_then(|n| VirtualPath::new(n.to_string_lossy().as_ref()).ok())
             .unwrap_or_else(|| VirtualPath::new("untitled.typ").expect("valid path"));
         let id = RootedPath::new(VirtualRoot::Project, name).intern();
-        let packages = SystemPackages::new(SystemDownloader::new("editor-typ"));
+        let packages = SystemPackages::new(SystemDownloader::new("scrptor"));
         Self {
             library: LazyHash::new(Library::default()),
             fonts,

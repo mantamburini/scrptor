@@ -6,10 +6,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use adw::subclass::prelude::*;
-use editor_typ::engine::{Image, Layout};
-use editor_typ::map::Spot;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
+use scrptor::engine::{Image, Layout};
+use scrptor::map::Spot;
 
 /// Space around the pages, in pixels.
 const MARGIN: f32 = 24.0;
@@ -46,7 +46,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for PageView {
-        const NAME: &'static str = "EditorTypPageView";
+        const NAME: &'static str = "ScrptorPageView";
         type Type = super::PageView;
         type ParentType = gtk::Widget;
     }

@@ -8,10 +8,10 @@ The program follows the language of the system and falls back to English.
 
 1. Copy `i18n/en.ftl` to `i18n/<code>.ftl`, for example `fr.ftl`.
 2. Translate what follows each `=`. Leave the keys and the values in braces, such as `{ $message }`, as they are. In menus, `_` precedes the letter that selects the entry from the keyboard.
-3. Add the language to `LANGUAGES` in `src/bin/editor-typ/i18n.rs`.
+3. Add the language to `LANGUAGES` in `src/bin/scrptor/i18n.rs`.
 4. Run `cargo test`: it checks that no label is missing.
 
-To try a language: `LANGUAGE=it target/release/editor-typ`. It needs a system locale other than `C`.
+To try a language: `LANGUAGE=it target/release/scrptor`. It needs a system locale other than `C`.
 
 ## Adding a label
 

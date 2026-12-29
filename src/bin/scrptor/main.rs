@@ -9,7 +9,7 @@ mod worker;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-const APP_ID: &str = "page.codeberg.editor_typ";
+const APP_ID: &str = "page.codeberg.mantamburini.Scrptor";
 
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder()

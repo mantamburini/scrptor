@@ -13,7 +13,7 @@
 
 ## Opening and saving
 
-The commands are in the **File** menu and in the toolbar. A file can also be opened from the terminal: `editor-typ document.typ`.
+The commands are in the **File** menu and in the toolbar. A file can also be opened from the terminal: `scrptor document.typ`.
 
 The dot before the file name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
 

@@ -13,7 +13,7 @@
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
-| `src/bin/editor-typ/` | GTK interface |
+| `src/bin/scrptor/` | GTK interface |
 | `i18n/` | labels, see [Translations](translations.md) |
 
 ## The placeholder

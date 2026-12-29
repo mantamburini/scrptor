@@ -1,8 +1,8 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use editor_typ::model::{Document, Refusal};
-use editor_typ::syntax::Style;
+use scrptor::model::{Document, Refusal};
+use scrptor::syntax::Style;
 
 fn open(marked: &str) -> Document {
     if let Some(a) = marked.find("[[") {

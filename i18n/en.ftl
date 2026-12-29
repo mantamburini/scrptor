@@ -1,5 +1,5 @@
 # Labels of the editor. To translate them, copy this file to `<language>.ftl`,
-# translate what follows each `=` and add the language to `src/bin/editor-typ/i18n.rs`.
+# translate what follows each `=` and add the language to `src/bin/scrptor/i18n.rs`.
 # In menus, `_` precedes the letter that selects the entry from the keyboard.
 
 untitled = Untitled

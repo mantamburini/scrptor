@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
-use editor_typ::engine::{Engine, Image, Layout, render};
+use scrptor::engine::{Engine, Image, Layout, render};
 
 /// Requests from the interface.
 pub enum Job {

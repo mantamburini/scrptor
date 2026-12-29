@@ -505,22 +505,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "editor-typ"
-version = "0.0.1"
-dependencies = [
- "async-channel",
- "comemo",
- "fluent-bundle",
- "gtk4",
- "libadwaita",
- "typst",
- "typst-kit",
- "typst-layout",
- "typst-render",
- "unicode-segmentation",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2506,6 +2490,22 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "scrptor"
+version = "0.0.1"
+dependencies = [
+ "async-channel",
+ "comemo",
+ "fluent-bundle",
+ "gtk4",
+ "libadwaita",
+ "typst",
+ "typst-kit",
+ "typst-layout",
+ "typst-render",
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "security-framework"

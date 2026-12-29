@@ -98,7 +98,7 @@ Leads to version 0.4: writing a book is as smooth as writing a letter.
 
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
-- [ ] **5.1 Name, icon and licence.** See [Open decisions](#open-decisions).
+- [ ] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. The icon is missing.
 - [ ] **5.2 Public repository on Codeberg.** Check that there are no personal data, contribution guide, automatic tests.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.
@@ -113,8 +113,6 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 
 | Decision | Needed for | Notes |
 | --- | --- | --- |
-| Final name | 5.1 | candidate: Scrptor. On 2026-12-29 it was free on crates.io, PyPI, npm and AUR; no app or website found with that spelling. "Scriptor" is widely used and has a live US trademark record |
-| Licence | 5.1 | GPL-3.0 or Apache-2.0 |
 | Windows | no item before 1.0 | GTK works there, but distributing it is harder |
 | First push to Codeberg | 5.2 | to be decided |
 
@@ -126,3 +124,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 1.1 | From a trial: Delete and Backspace did nothing on a selection in text inside a function. Fixed, together with the initial caret in documents of that kind. |
 | 2026-12-29 | 1.2, 1.3, 1.9 | Cut, copy, paste; Normal and Heading 1-3; menu bar and right button. |
 | 2026-12-29 | 1.10 | Project converted to English; labels moved to `i18n/`, in English and Italian. |
+| 2026-12-29 | 5.1 | Name and licence chosen; program, folder and Codeberg repository renamed. |

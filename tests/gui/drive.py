@@ -15,7 +15,7 @@ import gi
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib  # noqa: E402
 
-PROGRAM = Path(__file__).parents[2] / "target/debug/editor-typ"
+PROGRAM = Path(__file__).parents[2] / "target/debug/scrptor"
 OUT = Path(sys.argv[1])
 START = '#set page(paper: "a4")\n#set text(lang: "en")\n\n= Trial\n\nFirst paragraph.\n\n#outline()\n'
 
@@ -26,7 +26,7 @@ class Session:
             "WAYLAND_DISPLAY": "test-0",
             "GSETTINGS_BACKEND": "memory",
             "GDK_BACKEND": "wayland",
-            "EDITOR_TYP_SNAPSHOT": str(OUT / "window.png"),
+            "SCRPTOR_SNAPSHOT": str(OUT / "window.png"),
         }
         self.mutter = subprocess.Popen(
             ["mutter", "--headless", "--wayland", "--no-x11", "--wayland-display", "test-0",

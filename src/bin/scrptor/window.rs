@@ -6,10 +6,10 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use adw::prelude::*;
-use editor_typ::map::Hit;
-use editor_typ::model::{Copied, Document, Refusal, new_document};
-use editor_typ::syntax::Style;
 use gtk::{gdk, gio, glib};
+use scrptor::map::Hit;
+use scrptor::model::{Copied, Document, Refusal, new_document};
+use scrptor::syntax::Style;
 
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
@@ -404,7 +404,7 @@ impl Editor {
                 match layout.map.hit(doc.text(), page, px, py) {
                     Some(Hit::Text(offset)) => {
                         // Remember where the click was: the text may be on more pages.
-                        let near = editor_typ::map::Spot {
+                        let near = scrptor::map::Spot {
                             page,
                             x: px,
                             top: py,
@@ -769,10 +769,10 @@ impl Editor {
     }
 
     /// For automatic tests: saves a picture of the window to the path in
-    /// `EDITOR_TYP_SNAPSHOT` whenever a file with the extension `.request` appears.
+    /// `SCRPTOR_SNAPSHOT` whenever a file with the extension `.request` appears.
     #[cfg(debug_assertions)]
     fn connect_snapshot(self: &Rc<Self>) {
-        let Some(path) = std::env::var_os("EDITOR_TYP_SNAPSHOT") else {
+        let Some(path) = std::env::var_os("SCRPTOR_SNAPSHOT") else {
             return;
         };
         let request = std::path::PathBuf::from(&path).with_extension("request");

@@ -1,9 +1,9 @@
 //! The map between page and text, on documents really laid out by Typst.
 
-use editor_typ::engine::Engine;
-use editor_typ::map::{Hit, Spot};
-use editor_typ::model::Document;
-use editor_typ::syntax::Style;
+use scrptor::engine::Engine;
+use scrptor::map::{Hit, Spot};
+use scrptor::model::Document;
+use scrptor::syntax::Style;
 
 fn spot(engine: &mut Engine, doc: &Document) -> Spot {
     let layout = engine.layout(doc).expect("compiles");
