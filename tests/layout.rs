@@ -14,6 +14,37 @@ fn spot(engine: &mut Engine, doc: &Document) -> Spot {
 }
 
 #[test]
+fn code_that_does_not_work_leaves_the_rest_on_the_page() {
+    let mut engine = Engine::new(None);
+    for (text, broken) in [
+        ("= #outline()\n\nafter", "#outline()"),
+        ("before #unknown after", "#unknown"),
+        ("#set text(size: 3)\nafter", "#set text(size: 3)"),
+        ("#box[a #pagebreak()]\n\nafter", "#pagebreak()"),
+        ("#let f(x) = x + 1\n#f([a]) after", "#f([a])"),
+        ("$ unknown $ after", "$ unknown $"),
+        ("#image(\"no.png\") #unknown after", "#image(\"no.png\")"),
+    ] {
+        let result = engine.layout_anyway(text, Vec::new());
+        let (layout, problem) = result.unwrap_or_else(|e| panic!("{text:?}: {e}"));
+        assert!(problem.is_some(), "{text:?}");
+        let start = text.find(broken).unwrap();
+        let end = start + broken.len();
+        let after = text.find("after").unwrap();
+        assert!(layout.map.locate(text, after + 2, None).is_some());
+        // The sign stands for the code: a click finds it.
+        let cells = layout.map.cells(0);
+        assert!(
+            cells.iter().any(|c| !c.editable && c.range == (start..end)),
+            "{text:?}: {:?}",
+            cells.iter().map(|c| &c.range).collect::<Vec<_>>()
+        );
+    }
+    let (_, problem) = engine.layout_anyway("fine", Vec::new()).unwrap();
+    assert_eq!(problem, None);
+}
+
+#[test]
 fn every_character_can_be_clicked() {
     let mut engine = Engine::new(None);
     let doc = Document::new(
@@ -51,6 +82,36 @@ fn caret_is_visible_where_typst_draws_nothing() {
         spot(&mut engine, &doc);
         assert_eq!(doc.text(), text, "the placeholder must not leak");
     }
+    let mut doc = Document::new("");
+    let start = spot(&mut engine, &doc);
+    doc.tab(false).unwrap();
+    let moved = spot(&mut engine, &doc);
+    assert!((moved.x - start.x - 35.43).abs() < 0.1, "{moved:?}");
+
+    // Every empty line is as high as a written one.
+    let mut doc = Document::new("one");
+    doc.set_caret(3, false);
+    let mut tops = Vec::new();
+    for _ in 0..4 {
+        doc.enter().unwrap();
+        tops.push(spot(&mut engine, &doc).top);
+    }
+    let mut written = Document::new("one\n\ntwo\n\nthree");
+    written.set_caret(5, false);
+    let second = spot(&mut engine, &written).top;
+    written.set_caret(10, false);
+    let step = spot(&mut engine, &written).top - second;
+    for pair in tops.windows(2) {
+        assert!((pair[1] - pair[0] - step).abs() < 0.1, "{tops:?} {step}");
+    }
+
+    // A new centred paragraph starts in the middle of the page.
+    let mut doc = Document::new("#align(center)[a]");
+    doc.set_caret(16, false);
+    doc.enter().unwrap();
+    let middle = spot(&mut engine, &doc);
+    assert!((middle.x - 297.64).abs() < 2.0, "{middle:?}");
+
     let mut doc = Document::new("a ");
     doc.set_caret(2, false);
     doc.toggle(Style::Bold).unwrap();

@@ -98,7 +98,7 @@ fn spaces_do_not_pile_up() {
 fn enter_makes_paragraphs() {
     check("a|b", enter, "a\n\n|b");
     check("a| b", enter, "a\n\n|b");
-    check("a\n\n|", enter, "a\n\n|");
+    check("a\n\n|", enter, "a\n\n~\n\n|");
     check("= T|", enter, "= T\n\n|");
     check("a *b|c* d", enter, "a *b*\n\n*|c* d");
     check("a *b|*", enter, "a *b*\n\n|");
@@ -763,6 +763,8 @@ fn quotes() {
     check("[[a\n\nb]]", quote, "#quote(block: true)[a\n\nb|]");
     check("#quote(block: true)[\n  b|c\n]\n\nd", quote, "b|c\n\nd");
     check("|", quote, "#quote(block: true)[|]");
+    check("a|", quote, "#quote(block: true)[a|]");
+    check("|a", quote, "#quote(block: true)[|a]");
     check(
         "#quote(block: true)[a|]",
         |d| {
@@ -1095,10 +1097,144 @@ fn aligning_paragraphs() {
             enter(d);
             typed("b")(d)
         },
-        "#align(center)[a]\n\nb|",
+        "#align(center)[a\n\nb|]",
     );
+    check("#align(center)[a|b]", enter, "#align(center)[a\n\n|b]");
+    check(
+        "#align(center)[*a|b*]",
+        enter,
+        "#align(center)[*a*\n\n*|b*]",
+    );
+    check("#align(center)[= T|]", enter, "#align(center)[= T\n\n|]");
+    check(
+        "#align(center)[- a|]",
+        enter,
+        "#align(center)[- a\n               - |]",
+    );
+    check("#align(center)[a\n\n|]", backspace, "#align(center)[a|]");
+    // Only the paragraph of the caret changes.
+    check(
+        "#align(center)[a\n\n|]\n\nz",
+        |d| {
+            align(Left)(d);
+            typed("b")(d)
+        },
+        "#align(center)[a]\n\nb|\n\nz",
+    );
+    check(
+        "#align(center)[a\n\n|]",
+        align(Right),
+        "#align(center)[a]\n\n#align(right)[|]",
+    );
+    check(
+        "#align(center)[a\n\nb|b\n\nc]",
+        align(Left),
+        "#align(center)[a]\n\nb|b\n\n#align(center)[c]",
+    );
+    check(
+        "#align(center)[a|\n\nb]",
+        align(Right),
+        "#align(right)[a|]\n\n#align(center)[b]",
+    );
+    let mut doc = open("#align(center)[a|\n\nb]");
+    doc.move_by(false, false);
+    doc.move_by(true, true);
+    doc.set_caret(doc.text().len() - 1, true);
+    align(Right)(&mut doc);
+    assert_eq!(doc.text(), "#align(right)[a\n\nb]");
+    check("#align(center)[|]", align(Left), "|");
+    assert_eq!(open("#align(center)[|]").alignment(), Center);
+    assert_eq!(open("#align(center)[a\n\n|]").alignment(), Center);
     assert_eq!(open("#align(center)[b|c]").alignment(), Center);
     assert_eq!(open("b|c").alignment(), Left);
+}
+
+#[test]
+fn a_table_of_contents_is_not_a_title() {
+    // It would list itself, without end.
+    for text in ["#outline()|", "#outline() a|", "[[a\n\n#outline()]]"] {
+        let mut doc = open(text);
+        let _ = doc.set_heading(1);
+        assert!(!doc.text().contains("= #outline"), "{:?}", doc.text());
+    }
+    assert_eq!(open("#outline()|").set_heading(1), Err(Refusal::Code));
+}
+
+#[test]
+fn empty_lines() {
+    check("a\n\n|", enter, "a\n\n~\n\n|");
+    check("|", enter, "~\n\n|");
+    check("a\n\n|b", enter, "a\n\n~\n\n|b");
+    check("#set text(red)\n|", enter, "#set text(red)\n~\n\n|");
+    check(
+        "#align(center)[a|]",
+        |d| {
+            enter(d);
+            enter(d);
+            typed("b")(d)
+        },
+        "#align(center)[a\n\n~\n\nb|]",
+    );
+    // One key takes one line away.
+    check("a\n\n~\n\n|", backspace, "a\n\n|");
+    check("a\n\n~\n\n|b", backspace, "a\n\n|b");
+    check("a\n\n|~\n\nb", backspace, "a|\n\nb");
+    check("a|\n\n~\n\nb", delete, "a|\n\nb");
+    check("a\n\n|~\n\nb", delete, "a\n\n|b");
+    // Writing on an empty line fills it.
+    check("a\n\n|~\n\nb", typed("cd"), "a\n\ncd|\n\nb");
+    check("a\n\n~|\n\nb", typed("- c"), "a\n\n\\- c|\n\nb");
+    check(
+        "a\n\n|~\n\nb",
+        |d| {
+            bold(d);
+            typed("c")(d)
+        },
+        "a\n\n*c|*\n\nb",
+    );
+    check("a\n\n|~\n\nb", |d| _ = d.paste_plain("c"), "a\n\nc|\n\nb");
+    check(
+        "a\n\n|~\n\nb",
+        |d| _ = d.tab(false),
+        "a\n\n#h(1.25cm)|\n\nb",
+    );
+    // The caret stops once on each.
+    let mut doc = open("a|\n\n~\n\n~\n\nb");
+    let mut stops = Vec::new();
+    for forward in [true, true, true, false, false, false] {
+        doc.move_by(forward, false);
+        stops.push(doc.caret());
+    }
+    assert_eq!(stops, [3, 6, 9, 6, 3, 1]);
+    // A hard space next to words is not an empty line.
+    check("a~|b", typed("c"), "a~c|b");
+}
+
+#[test]
+fn tab_in_the_text() {
+    let tab = |d: &mut Document| _ = d.tab(false);
+    let back = |d: &mut Document| _ = d.tab(true);
+    check("|", tab, "#h(1.25cm)|");
+    check("a|b", tab, "a#h(1.25cm)|b");
+    check("|(b)", tab, "#h(1.25cm)|\\(b)");
+    check("a [[b]] c", tab, "a #h(1.25cm)| c");
+    check(
+        "|",
+        |d| {
+            tab(d);
+            typed("(a)")(d)
+        },
+        "#h(1.25cm)\\(a)|",
+    );
+    check("a#h(1.25cm)|b", backspace, "a|b");
+    check("a|#h(1.25cm)b", delete, "a|b");
+    check("a#h(1.25cm)|b", back, "a|b");
+    check("|#h(1.25cm)b", back, "|b");
+    check("a|", back, "a|");
+    check("[[a\n\nb]]", tab, "#h(1.25cm)a\n\n#h(1.25cm)b|");
+    check("[[#h(1.25cm)a\n\nb]]", back, "a\n\nb|");
+    // What was not at the start of a line does not become a heading.
+    check("#h(1.25cm)|= b", backspace, "|\\= b");
 }
 
 #[test]
@@ -1241,7 +1377,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(34);
+            let action = next(35);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -1265,6 +1401,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                     2 => Look::Font(Some("X".into())),
                     _ => Look::Color(Some("#ff0000".into())),
                 })),
+                34 => drop(doc.tab(next(3) == 0)),
                 33 => drop(doc.set_alignment(
                     [Alignment::Left, Alignment::Center, Alignment::Right][next(3) as usize],
                 )),

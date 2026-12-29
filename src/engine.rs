@@ -1,9 +1,12 @@
 //! Compilation and rendering, without any graphical interface.
 
+use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use typst::WorldExt;
 use typst::diag::SourceDiagnostic;
+use typst::syntax::{DiagSpan, LinkedNode, Side, Source};
 use typst_kit::fonts::FontStore;
 use typst_layout::{Page, PagedDocument};
 use typst_pdf::PdfOptions;
@@ -11,10 +14,14 @@ use typst_render::RenderOptions;
 
 use crate::map::PageMap;
 use crate::model::Document;
+use crate::syntax::code_around;
 use crate::world::{EditorWorld, load_fonts};
 
 /// How many compilations a cached result survives without being used.
 const CACHE_AGE: usize = 10;
+
+/// How many pieces of code that do not work are set aside to show the rest.
+const MOST_PROBLEMS: usize = 8;
 
 /// A laid out document with its map to the text.
 pub struct Layout {
@@ -93,6 +100,55 @@ impl Engine {
         }
     }
 
+    /// Like [`Engine::layout_text`], but code that does not work is replaced by a sign
+    /// on the page: the rest can still be seen and edited. The error comes along.
+    pub fn layout_anyway(
+        &mut self,
+        text: &str,
+        placeholders: Vec<usize>,
+    ) -> Result<(Layout, Option<String>), String> {
+        let mut text = text.to_owned();
+        let mut problem = None;
+        for _ in 0..=MOST_PROBLEMS {
+            self.world.set_text(&text);
+            let result = typst::compile::<PagedDocument>(&self.world).output;
+            comemo::evict(CACHE_AGE);
+            let errors = match result {
+                Ok(document) => {
+                    let map = PageMap::new(&document, self.world.main_source(), placeholders);
+                    return Ok((Layout { document, map }, problem));
+                }
+                Err(errors) => errors,
+            };
+            let message = problem.get_or_insert_with(|| messages(&errors)).clone();
+            let mut places: Vec<_> = errors.iter().filter_map(|e| self.place(e)).collect();
+            places.sort_by_key(|range| range.start);
+            let mut done = 0;
+            let mut changed = false;
+            for place in places {
+                if place.start >= done {
+                    done = place.end;
+                    changed |= text[place.clone()] != sign(place.len());
+                    text.replace_range(place.clone(), &sign(place.len()));
+                }
+            }
+            if !changed {
+                return Err(message);
+            }
+        }
+        Err(problem.unwrap_or_default())
+    }
+
+    /// The code in the document an error comes from, even through other files.
+    fn place(&self, error: &SourceDiagnostic) -> Option<Range<usize>> {
+        let main = self.world.main_source();
+        std::iter::once(error.span)
+            .chain(error.trace.iter().map(|call| DiagSpan::from(call.span)))
+            .filter(|span| span.id() == Some(main.id()))
+            .filter_map(|span| self.world.range(span))
+            .find_map(|range| broken_code(main, range))
+    }
+
     /// The PDF of a text: always the real one, without the caret stand-in.
     pub fn pdf(&mut self, text: &str) -> Result<Vec<u8>, String> {
         self.world.set_text(text);
@@ -106,6 +162,23 @@ impl Engine {
 /// Turns every page into a PDF.
 fn pdf(document: &PagedDocument) -> Result<Vec<u8>, String> {
     typst_pdf::pdf(document, &PdfOptions::default()).map_err(|errors| messages(&errors))
+}
+
+fn broken_code(source: &Source, range: Range<usize>) -> Option<Range<usize>> {
+    let root = LinkedNode::new(source.root());
+    let leaf = root
+        .leaf_at(range.start, Side::After)
+        .or_else(|| root.leaf_at(range.start, Side::Before))?;
+    code_around(&leaf)
+}
+
+/// What is shown in place of `len` bytes of code: as long, so that nothing moves.
+fn sign(len: usize) -> String {
+    match len {
+        8.. => format!("#(\"⚠\"{})", " ".repeat(len - 8)),
+        6.. => format!("#(\"!\"{})", " ".repeat(len - 6)),
+        _ => " ".repeat(len),
+    }
 }
 
 fn messages(errors: &[SourceDiagnostic]) -> String {

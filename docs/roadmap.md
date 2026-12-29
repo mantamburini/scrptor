@@ -143,3 +143,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 4.4 | Spell checking with Hunspell dictionaries, tried with the Italian one: suggestions with the right button, own words, F7 to turn it off. |
 | 2026-12-29 | 4.1 | Quick preview of the paragraph being written: 13 ms on 292 pages, where the complete layout takes 306. Outside plain paragraphs the time is still the one of the complete layout. |
 | 2026-12-29 | 4.3, 5.1, 5.2 | Included files open with a double click; icon, menu entry and installation for the user; contribution guide. |
+| 2026-12-29 | 1.1 | From the first trials: alignment kept in new paragraphs, Tab in the text, empty lines, headings not applied to the table of contents, page still usable when Typst reports an error. |

@@ -469,15 +469,25 @@ impl Editor {
 
     fn receive(&self, answer: Answer) {
         match answer {
-            Answer::Layout { version, layout } => {
+            Answer::Layout {
+                version,
+                layout,
+                problem,
+            } => {
                 // Even if older than the text, it is the best view available.
                 self.view.set_layout(Some(layout));
                 self.shown.set(version);
                 self.failed.set(false);
                 if version == self.version.get() {
-                    self.status.set_text("");
-                    if self.code.changed().is_none() {
-                        self.code.show_error(None);
+                    if let Some(message) = &problem {
+                        self.status
+                            .set_text(&tr_with("status-problem", "message", message));
+                        self.code.show_error(Some(message));
+                    } else {
+                        self.status.set_text("");
+                        if self.code.changed().is_none() {
+                            self.code.show_error(None);
+                        }
                     }
                     self.place_caret(true);
                     self.show_misspelled();
@@ -831,9 +841,10 @@ impl Editor {
     }
 
     fn request(&self, action: Move) {
-        if self.is_current() {
+        // Without a layout of this text, the last one still tells where things are.
+        if self.is_current() || self.failed.get() {
             self.perform(action);
-        } else if !self.failed.get() {
+        } else {
             self.pending.borrow_mut().push(action);
         }
     }
@@ -872,7 +883,8 @@ impl Editor {
                         }
                     }
                     Some(Hit::Code(range)) => {
-                        let code: String = doc.text()[range.clone()].chars().take(120).collect();
+                        let code = doc.text().get(range.clone()).unwrap_or_default();
+                        let code: String = code.chars().take(120).collect();
                         message = tr_with("status-code", "code", &code.replace('\n', " "));
                         self.clicked_code.replace(Some(range.clone()));
                         opening = clicks == 2;
@@ -993,8 +1005,10 @@ impl Editor {
                 self.edit(|d| {
                     if d.in_table() && d.list_kind().is_none() {
                         d.next_cell(!forward)
-                    } else {
+                    } else if d.list_kind().is_some() {
                         d.change_level(forward)
+                    } else {
+                        d.tab(!forward)
                     }
                 });
             }

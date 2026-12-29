@@ -839,6 +839,45 @@ def looks(session: Session) -> None:
         program.wait(5)
 
 
+def writing(session: Session) -> None:
+    """Empty lines, tabs, alignment that goes on, and code that does not work."""
+    document = OUT / "writing.typ"
+    document.write_text("= #outline()\n\nend")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        time.sleep(0.5)
+        session.picture(program, "45-broken-code.png")
+        # The rest of the page still answers to the mouse and the keyboard.
+        session.click(292, 280)
+        session.key("Control_L", "End")
+        session.key("Return")
+        session.key("Return")
+        session.key("Return")
+        session.key("Tab")
+        session.type("a")
+        session.key("Return")
+        session.key("Control_L", "e")
+        session.type("b")
+        session.key("Return")
+        session.type("c")
+        time.sleep(0.6)
+        session.picture(program, "46-writing.png")
+        text = saved()
+        assert text == (
+            "= #outline()\n\nend\n\n~\n\n~\n\n#h(1.25cm)a\n\n"
+            "#align(center)[b\n\nc]"
+        ), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def templates(session: Session) -> None:
     """A new document from a template, in its own window."""
     document = OUT / "templates.typ"
@@ -977,7 +1016,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, writing, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

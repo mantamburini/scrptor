@@ -100,6 +100,7 @@ tip-strike = Barrato
 
 ## Status bar
 
+status-problem = Il codice segnato con ⚠ non funziona: { $message }
 status-error = Typst segnala un errore: { $message }
 status-file = Testo del file { $file }: un doppio clic lo apre.
 status-is-code = Questo è codice Typst: si modifica nel pannello del codice (Ctrl+Shift+K).

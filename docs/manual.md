@@ -43,11 +43,16 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) appear as they are: the editor takes care of writing them correctly in the file.
 
-- **Enter:** new paragraph; in a list, new item. On an empty item it ends the list.
+- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away.
+- **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph.
 - **Backspace at the start of a heading or item:** turns it into normal text.
 
-Typst has no empty paragraphs or double spaces: pressing Enter or Space more than once has no effect.
+In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25cm)`. Typst has no double spaces: pressing Space more than once has no effect.
+
+### When something does not work
+
+If Typst refuses a piece of code, the page shows **⚠** in its place and the status bar says why. Everything else can still be read and edited. A double click on the sign opens the code to correct it; Undo goes back to before the error. The PDF can only be made when no sign is left.
 
 ## Selecting
 
@@ -110,7 +115,7 @@ They act on the selection. Without a selection they act on the word with the car
 
 ## Alignment
 
-The three buttons in the bar, or **Ctrl+L**, **Ctrl+E** and **Ctrl+R**, align the paragraph, or the selected ones, to the left, centre or right. Justified text is a setting of the whole document.
+The three buttons in the bar, or **Ctrl+L**, **Ctrl+E** and **Ctrl+R**, align the paragraph, or the selected ones, to the left, centre or right. New paragraphs keep the alignment until another one is chosen. Justified text is a setting of the whole document.
 
 ## Copying and pasting
 
@@ -231,7 +236,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |
 | Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |
-| Tab, Shift+Tab | list item one level deeper, one level back |
+| Tab, Shift+Tab in the text | add a tab, take it away |
+| Tab, Shift+Tab in a list | list item one level deeper, one level back |
 | Ctrl+arrows | previous or next word |
 | Ctrl+Home, Ctrl+End | start or end of the document |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size |

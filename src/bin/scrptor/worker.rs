@@ -42,6 +42,8 @@ pub enum Answer {
     Layout {
         version: u64,
         layout: Arc<Layout>,
+        /// The error of Typst, if some code was set aside.
+        problem: Option<String>,
     },
     Error {
         version: u64,
@@ -230,8 +232,8 @@ impl Worker {
             if let Some((version, text, placeholders)) = request {
                 let start = Instant::now();
                 let own = document_text(&text, &placeholders);
-                let answer = match engine.layout_text(&text, placeholders) {
-                    Ok(layout) => {
+                let answer = match engine.layout_anyway(&text, placeholders) {
+                    Ok((layout, problem)) => {
                         self.slow.store(start.elapsed() > SLOW, Ordering::Relaxed);
                         let covered = self.covered.lock();
                         for page in covered.unwrap_or_else(PoisonError::into_inner).drain() {
@@ -239,7 +241,11 @@ impl Worker {
                         }
                         let layout = Arc::new(layout);
                         current = Some((version, own, layout.clone()));
-                        Answer::Layout { version, layout }
+                        Answer::Layout {
+                            version,
+                            layout,
+                            problem,
+                        }
                     }
                     Err(message) => Answer::Error { version, message },
                 };

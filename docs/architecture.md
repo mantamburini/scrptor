@@ -30,6 +30,14 @@
 
 In an empty paragraph, or after a trailing space, Typst draws nothing: the caret would have no position. In these cases a non-breaking space is added **only to the copy of the text sent to the compiler**. It is never in the document or in the saved file. The same is done for the empty cells of simple tables, so that they can be clicked.
 
+## Code that does not work
+
+When Typst reports an error, `Engine::layout_anyway` finds the expression it comes from, puts `#("⚠")` in its place in the copy sent to the compiler and tries again, up to eight times. The sign is padded to the same length, so offsets on the page and in the document stay the same. The PDF is made from the real text and reports the error.
+
+## Empty lines, tabs, alignment
+
+Typst has no empty paragraphs: an empty line is a paragraph with only `~`, which the first letter typed replaces. A tab is `#h(1.25cm)`, deleted like a character. A new paragraph stays inside the same `#align(…)[…]`; giving another alignment to one of its paragraphs splits the command.
+
 ## Bold inside words
 
 In Typst `*` and `_` are not delimiters between two letters. When needed, the editor uses the long form: `br#strong[ea]d`. Underline and the other formats only exist as functions; if what follows could be read as more arguments, it is escaped: `#underline[word]\(s)`.

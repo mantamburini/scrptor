@@ -104,6 +104,7 @@ tip-strike = Strikethrough
 
 ## Status bar
 
+status-problem = The code marked ⚠ does not work: { $message }
 status-error = Typst reports an error: { $message }
 status-file = Text of the file { $file }: a double click opens it.
 status-is-code = This is Typst code: it can be edited in the code panel (Ctrl+Shift+K).
