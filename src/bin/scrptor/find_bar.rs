@@ -1,0 +1,126 @@
+//! The bar to find and replace text.
+
+use gtk::prelude::*;
+use scrptor::search::Query;
+
+use crate::i18n::tr;
+
+/// The widgets of the bar; what they do is in the window.
+pub struct FindBar {
+    pub root: gtk::Revealer,
+    pub find: gtk::SearchEntry,
+    pub replace: gtk::Entry,
+    pub count: gtk::Label,
+    pub case: gtk::ToggleButton,
+    pub words: gtk::ToggleButton,
+    replacing: gtk::Box,
+}
+
+fn action(label: &str, action: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .label(tr(label))
+        .action_name(action)
+        .build()
+}
+
+fn icon(name: &str, tooltip: &str, action: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(name)
+        .tooltip_text(tr(tooltip))
+        .action_name(action)
+        .css_classes(["flat"])
+        .build()
+}
+
+fn toggle(label: &str, tooltip: &str) -> gtk::ToggleButton {
+    gtk::ToggleButton::builder()
+        .label(label)
+        .tooltip_text(tr(tooltip))
+        .css_classes(["flat"])
+        .build()
+}
+
+impl FindBar {
+    pub fn new() -> Self {
+        let find = gtk::SearchEntry::builder()
+            .placeholder_text(tr("find-placeholder"))
+            .search_delay(100)
+            .width_chars(28)
+            .build();
+        let count = gtk::Label::builder()
+            .css_classes(["dim-label", "numeric"])
+            .width_chars(12)
+            .build();
+        let case = toggle("Aa", "find-case");
+        let words = toggle("“ab”", "find-words");
+        let replace = gtk::Entry::builder()
+            .placeholder_text(tr("replace-placeholder"))
+            .width_chars(24)
+            .build();
+
+        let replacing = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        replacing.append(&replace);
+        replacing.append(&action("replace-one", "win.replace-one"));
+        replacing.append(&action("replace-all", "win.replace-all"));
+
+        let first = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        first.append(&find);
+        first.append(&icon(
+            "go-up-symbolic",
+            "find-previous",
+            "win.find-previous",
+        ));
+        first.append(&icon("go-down-symbolic", "find-next", "win.find-next"));
+        first.append(&case);
+        first.append(&words);
+        first.append(&count);
+        let rows = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .hexpand(true)
+            .halign(gtk::Align::Center)
+            .build();
+        rows.append(&first);
+        rows.append(&replacing);
+        let content = gtk::Box::builder()
+            .margin_top(6)
+            .margin_bottom(6)
+            .margin_start(6)
+            .margin_end(6)
+            .build();
+        content.append(&rows);
+        let close = icon("window-close-symbolic", "find-close", "win.find-close");
+        close.set_valign(gtk::Align::Start);
+        content.append(&close);
+        let root = gtk::Revealer::builder().child(&content).build();
+        Self {
+            root,
+            find,
+            replace,
+            count,
+            case,
+            words,
+            replacing,
+        }
+    }
+
+    /// Shows the bar, with or without the part to replace.
+    pub fn open(&self, replacing: bool, text: Option<&str>) {
+        self.replacing.set_visible(replacing);
+        self.root.set_reveal_child(true);
+        if let Some(text) = text {
+            self.find.set_text(text);
+        }
+        self.find.grab_focus();
+        self.find.select_region(0, -1);
+    }
+
+    /// What to look for.
+    pub fn query(&self) -> Query {
+        Query {
+            text: self.find.text().into(),
+            match_case: self.case.is_active(),
+            whole_words: self.words.is_active(),
+        }
+    }
+}

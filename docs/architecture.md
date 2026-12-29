@@ -11,6 +11,7 @@
 | --- | --- |
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
+| `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |

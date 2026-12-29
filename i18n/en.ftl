@@ -23,6 +23,10 @@ menu-cut = Cu_t
 menu-copy = _Copy
 menu-paste = _Paste
 menu-select-all = Select _All
+menu-find = _Find…
+menu-replace = R_eplace…
+menu-find-next = Find _Next
+menu-find-previous = Find Pre_vious
 menu-format = F_ormat
 menu-bold = _Bold
 menu-italic = _Italic
@@ -117,3 +121,17 @@ setup-language = Language
 setup-language-use = For hyphenation, quotes and automatic titles
 setup-justify = Justified text
 setup-leading = Space between lines (em)
+
+## Find and replace
+
+find-placeholder = Find
+find-nothing = Not found
+find-case = Match case
+find-words = Whole words only
+find-previous = Previous (Ctrl+Shift+G)
+find-next = Next (Ctrl+G)
+find-close = Close (Esc)
+replace-placeholder = Replace with
+replace-one = Replace
+replace-all = Replace All
+status-replaced = Replaced: { $count }.

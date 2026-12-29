@@ -19,6 +19,10 @@ menu-cut = _Taglia
 menu-copy = _Copia
 menu-paste = _Incolla
 menu-select-all = _Seleziona tutto
+menu-find = _Trova…
+menu-replace = _Sostituisci…
+menu-find-next = Trova s_uccessivo
+menu-find-previous = Trova _precedente
 menu-format = F_ormato
 menu-bold = _Grassetto
 menu-italic = C_orsivo
@@ -113,3 +117,17 @@ setup-language = Lingua
 setup-language-use = Per sillabazione, virgolette e titoli automatici
 setup-justify = Testo giustificato
 setup-leading = Spazio tra le righe (em)
+
+## Find and replace
+
+find-placeholder = Trova
+find-nothing = Non trovato
+find-case = Maiuscole/minuscole
+find-words = Solo parole intere
+find-previous = Precedente (Ctrl+Maiusc+G)
+find-next = Successivo (Ctrl+G)
+find-close = Chiudi (Esc)
+replace-placeholder = Sostituisci con
+replace-one = Sostituisci
+replace-all = Sostituisci tutto
+status-replaced = Sostituiti: { $count }.

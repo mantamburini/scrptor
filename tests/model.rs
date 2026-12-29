@@ -2,6 +2,7 @@
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
 use scrptor::model::{Document, ListKind, Refusal};
+use scrptor::search::Query;
 use scrptor::syntax::Style;
 
 fn open(marked: &str) -> Document {
@@ -462,6 +463,7 @@ fn making_lists() {
     check("a|b\nc", list(Bulleted), "- a|b c");
     check("- a\n- b|", list(Numbered), "- a\n+ b|");
     check("1. a|", list(Bulleted), "- a|");
+    check("[[- - a\n-\n  - b]]", list(Numbered), "+ + a\n+ \n  + b|");
     check("#columns(2)[a|b]", list(Bulleted), "#columns(2)[- a|b]");
 }
 
@@ -503,6 +505,94 @@ fn list_kind_follows_the_caret() {
     ] {
         assert_eq!(open(text).list_kind(), kind, "{text:?}");
     }
+}
+
+fn query(text: &str) -> Query {
+    Query {
+        text: text.into(),
+        ..Query::default()
+    }
+}
+
+#[track_caller]
+fn found(text: &str, query: &Query, expected: &[&str]) {
+    let ranges = Document::new(text).find(query);
+    let found: Vec<_> = ranges.into_iter().map(|r| &text[r]).collect();
+    assert_eq!(found, expected, "{text:?}");
+}
+
+#[test]
+fn finding_what_is_seen() {
+    found("One two *One*", &query("one"), &["One", "One"]);
+    found("br*ea*d", &query("bread"), &[]);
+    found("br#strong[ea]d", &query("bread"), &["br#strong[ea]d"]);
+    found("a *b* c", &query("a b c"), &["a *b* c"]);
+    found("50\\$ l'altro ~x", &query("$ l’altro"), &["\\$ l'altro"]);
+    found("a\nb", &query("a b"), &["a\nb"]);
+    found("a\n\nb\n- c\n- d", &query("c d"), &[]);
+    found(
+        "#let x = \"word\"\n// word\n$word$ `word`",
+        &query("word"),
+        &[],
+    );
+    found(
+        "#table([word], [another word])",
+        &query("word"),
+        &["word", "word"],
+    );
+    found("aaaa", &query("aa"), &["aa", "aa"]);
+    found("Perché", &query("PERCHÉ"), &["Perché"]);
+    found("a", &query(""), &[]);
+}
+
+#[test]
+fn find_options() {
+    let exact = Query {
+        match_case: true,
+        ..query("One")
+    };
+    found("one One", &exact, &["One"]);
+    let whole = Query {
+        whole_words: true,
+        ..query("one")
+    };
+    found("one phone one's #strong[one]s", &whole, &["one", "one"]);
+}
+
+#[test]
+fn going_through_the_matches() {
+    let mut doc = open("|a b a *a*");
+    let mut go = |back| doc.find_next(&query("a"), back).unwrap().0;
+    assert_eq!([go(false), go(false), go(false), go(false)], [0, 1, 2, 0]);
+    assert_eq!([go(true), go(true)], [2, 1]);
+    assert_eq!(doc.find_next(&query("z"), false), None);
+}
+
+#[test]
+fn replacing() {
+    let one = |new: &'static str| {
+        move |d: &mut Document| {
+            d.find_next(&query("two"), false);
+            let _ = d.replace(&query("two"), new);
+        }
+    };
+    check("|one two two", one("x"), "one x| two");
+    check("|one *two* two", one("x"), "one *x|* two");
+    check("|one two.", one("50 #$"), "one 50 \\#\\$|.");
+    check("|one t#strong[w]o.", one("x"), "one x|.");
+    check("|*two* a", one(""), "| a");
+    check("|two", one("- a"), "\\- a|");
+    check("x| two", |d| _ = d.replace(&query("two"), "y"), "x| two");
+}
+
+#[test]
+fn replacing_everything_is_one_step() {
+    let mut doc = open("|a *a* b#emph[a]b\n\n- a");
+    assert_eq!(doc.replace_all(&query("a"), "aa"), Ok(4));
+    assert_eq!(doc.text(), "aa *aa* b#emph[aa]b\n\n- aa");
+    doc.undo();
+    assert_eq!(doc.text(), "a *a* b#emph[a]b\n\n- a");
+    assert_eq!(doc.replace_all(&query("z"), "y"), Err(Refusal::Nothing));
 }
 
 fn copied(from: &str) -> (String, String) {
@@ -630,7 +720,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(20);
+            let action = next(21);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -648,6 +738,10 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                20 => drop(doc.replace_all(
+                    &query(["a", "b", " "][next(3) as usize]),
+                    ["", "x", "1. "][next(3) as usize],
+                )),
                 19 => drop(doc.clear_styles()),
                 14 => drop(doc.paste_plain("x *y*\n- z")),
                 _ => {

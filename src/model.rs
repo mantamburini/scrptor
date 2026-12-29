@@ -8,9 +8,10 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
 use crate::syntax::{
-    Style, Wrapper, after, before, call_name, closed_at, code_around, ending_at, in_code,
+    Style, Wrapper, after, before, body, call_name, closed_at, code_around, ending_at, in_code,
     is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
     styles_at, wrapper, wrappers_at,
 };
@@ -948,6 +949,116 @@ impl Document {
         Ok(())
     }
 
+    // ------------------------------------------------------ find and replace
+
+    /// The places where the text looked for is.
+    pub fn find(&self, query: &Query) -> Vec<Range<usize>> {
+        search::find(&LinkedNode::new(self.source.root()), query)
+    }
+
+    /// Selects a range found by [`Document::find`].
+    pub fn select(&mut self, range: &Range<usize>) {
+        self.set_caret(range.start, false);
+        self.anchor = self.canonical(range.start);
+        self.caret = range.end;
+    }
+
+    /// Selects the next match after the selection, or the previous one, starting again
+    /// from the other end of the document if needed. Returns its position and how many
+    /// there are.
+    pub fn find_next(&mut self, query: &Query, back: bool) -> Option<(usize, usize)> {
+        let found = self.find(query);
+        let start = self.caret.min(self.anchor);
+        let current = self.current_match(&found);
+        let index = match (back, current) {
+            (false, Some(i)) => i + 1,
+            (true, Some(i)) => i.checked_sub(1).unwrap_or(found.len()),
+            (false, None) => found.partition_point(|r| r.start < start),
+            (true, None) => found
+                .partition_point(|r| r.start < start)
+                .checked_sub(1)
+                .unwrap_or(found.len()),
+        };
+        let index = match found.len().checked_sub(1)? {
+            last if index > last && back => last,
+            last if index > last => 0,
+            _ => index,
+        };
+        self.select(&found[index]);
+        Some((index, found.len()))
+    }
+
+    /// Which match is selected.
+    pub fn current_match(&self, found: &[Range<usize>]) -> Option<usize> {
+        let selection = self.selection()?;
+        found
+            .iter()
+            .position(|r| self.canonical(r.start) == selection.start && r.end == selection.end)
+    }
+
+    /// Replaces the selected match; if none is selected it does nothing.
+    pub fn replace(&mut self, query: &Query, new: &str) -> Outcome {
+        let found = self.find(query);
+        let index = self.current_match(&found).ok_or(Refusal::Nothing)?;
+        self.as_one_step(|d| d.replace_range(&found[index], new))
+    }
+
+    /// Replaces every match in one step and returns how many were replaced: those the
+    /// document would not survive are left as they are.
+    pub fn replace_all(&mut self, query: &Query, new: &str) -> Result<usize, Refusal> {
+        let found = self.find(query);
+        let mut done = 0;
+        self.as_one_step(|d| {
+            // From the last, so that the others stay where they are.
+            for range in found.iter().rev() {
+                done += usize::from(d.replace_range(range, new).is_ok());
+            }
+            if done == 0 {
+                Err(Refusal::Nothing)
+            } else {
+                Ok(())
+            }
+        })?;
+        Ok(done)
+    }
+
+    /// Writes `new` in place of a visible text, with the format of its first letter.
+    fn replace_range(&mut self, range: &Range<usize>, new: &str) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let leaves = text_leaves(&root, range);
+        let first = leaves.first().ok_or(Refusal::Nothing)?;
+        let written = range.start..range.end.min(first.end);
+        self.as_one_step(|d| {
+            if written.end < range.end || new.is_empty() {
+                // The rest first: it comes later in the text.
+                let rest = if new.is_empty() {
+                    range.start
+                } else {
+                    written.end
+                };
+                (d.anchor, d.caret) = (rest, range.end);
+                d.delete_selection()?;
+            }
+            if new.is_empty() {
+                return Ok(());
+            }
+            let root = LinkedNode::new(d.source.root());
+            let left = before(&root, written.start);
+            let mut out = String::new();
+            for ch in new.chars().filter(|c| !c.is_control()) {
+                if out.is_empty() {
+                    out.push_str(&d.escaped(ch, written.start, left.as_ref()));
+                } else {
+                    let head = &d.text()[..written.start];
+                    let line = &head[head.rfind(['\n', '[']).map_or(0, |i| i + 1)..];
+                    out.push_str(&escape(ch, &format!("{line}{out}"), false, false));
+                }
+            }
+            let caret = written.start + out.len();
+            d.commit(vec![Edit::new(written, out)], Some(caret), false)
+        })
+    }
+
     // ---------------------------------------------------- document settings
 
     /// The settings of the whole document.
@@ -1671,8 +1782,10 @@ fn units(
         let nested = content
             .children()
             .find(|c| ListKind::of(c.kind()).is_some());
-        let end = nested.map_or(block.end, |n| n.offset());
-        let end = block.body + text[block.body..end.max(block.body)].trim_end().len();
+        let limit = nested.map_or(block.end, |n| n.offset());
+        // An empty item may have another one right after its marker.
+        let start_of_text = block.body.min(limit);
+        let end = start_of_text + text[start_of_text..limit].trim_end().len();
         let touched = if range.is_empty() {
             range.start <= end
         } else {
@@ -1681,7 +1794,7 @@ fn units(
         if touched {
             out.push(Unit {
                 start: block.start,
-                body: block.body,
+                body: start_of_text,
                 end,
                 kind,
             });
@@ -2082,19 +2195,6 @@ fn first_text(node: &LinkedNode) -> Option<usize> {
         }
     }
     None
-}
-
-/// The markup directly inside a wrapper or block.
-fn body<'a>(node: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
-    if node.kind() == SyntaxKind::Markup {
-        return Some(node.clone());
-    }
-    if node.kind() == SyntaxKind::FuncCall {
-        let args = node.children().last()?;
-        let block = args.children().last()?;
-        return block.children().find(|c| c.kind() == SyntaxKind::Markup);
-    }
-    node.children().find(|c| c.kind() == SyntaxKind::Markup)
 }
 
 /// The editable content inside a code expression, such as the cells of a table.

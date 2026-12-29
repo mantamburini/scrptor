@@ -6,6 +6,7 @@
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
 - [Document settings](#document-settings)
 - [PDF and printing](#pdf-and-printing)
+- [Find and replace](#find-and-replace)
 - [Lists](#lists)
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
@@ -60,6 +61,14 @@ The language is the one of the document, not of the program: Typst uses it for h
 
 **File > Export as PDF** proposes the name and the folder of the document. **File > Print** opens the print window of the system. Both use the document as it is on the page, even if it is not saved.
 
+## Find and replace
+
+**Edit > Find** opens a bar above the page. The text is looked for while it is typed, starting from the caret; **Enter** goes to the next match and the bar shows which one it is and how many there are. **Aa** tells capitals from small letters, **“ab”** only finds whole words. **Esc** closes the bar and leaves the last match selected.
+
+It finds the text as it is seen on the page: a word half in bold is found, Typst code is not. Straight and curly quotes are the same.
+
+**Edit > Replace** adds the new text. **Replace** changes the selected match and goes to the next one; **Replace All** changes all of them, and a single Undo brings them back. The new text takes the format of the first letter of the old one.
+
 ## Lists
 
 The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
@@ -107,6 +116,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+., Ctrl+, | superscript, subscript |
 | Ctrl+\\ | clear formatting |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
+| Ctrl+F, Ctrl+H | find, replace |
+| Ctrl+G, Ctrl+Shift+G | next match, previous match |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |
 | Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |

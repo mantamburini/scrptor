@@ -334,6 +334,40 @@ def export(session: Session) -> None:
         program.wait(5)
 
 
+def find(session: Session) -> None:
+    """Find and replace, all from the keyboard."""
+    document = OUT / "find.typ"
+    document.write_text("One *two*\n\ntwo three")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "h")
+        time.sleep(0.5)
+        session.type("two")
+        time.sleep(0.5)
+        session.picture(program, "14-find.png")
+        # Next match, then to the replacement: past two arrows and two options.
+        session.key("Return")
+        for _ in range(5):
+            session.key("Tab")
+        session.type("2")
+        session.key("Return")
+        session.key("Escape")
+        text = saved()
+        assert text == "One *two*\n\n2 three", repr(text)
+        session.key("Control_L", "z")
+        text = saved()
+        assert text == "One *two*\n\ntwo three", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -367,7 +401,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, export, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

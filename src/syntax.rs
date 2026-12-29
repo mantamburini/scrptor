@@ -358,3 +358,16 @@ pub fn in_code(root: &LinkedNode, pos: usize) -> bool {
 pub fn marker_before<'a>(root: &LinkedNode<'a>, leaf: &LinkedNode) -> Option<LinkedNode<'a>> {
     before(root, leaf.offset()).filter(|l| is_marker(l.kind()))
 }
+
+/// The markup directly inside a wrapper or block.
+pub fn body<'a>(node: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
+    if node.kind() == SyntaxKind::Markup {
+        return Some(node.clone());
+    }
+    if node.kind() == SyntaxKind::FuncCall {
+        let args = node.children().last()?;
+        let block = args.children().last()?;
+        return block.children().find(|c| c.kind() == SyntaxKind::Markup);
+    }
+    node.children().find(|c| c.kind() == SyntaxKind::Markup)
+}

@@ -69,6 +69,13 @@ pub fn bar() -> gio::Menu {
     edit.append_section(None, &history);
     edit.append_section(None, &clipboard());
     edit.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
+    let search = section(&[
+        ("menu-find", "win.find"),
+        ("menu-replace", "win.replace"),
+        ("menu-find-next", "win.find-next"),
+        ("menu-find-previous", "win.find-previous"),
+    ]);
+    edit.append_section(None, &search);
 
     let format = gio::Menu::new();
     let more = section(&[

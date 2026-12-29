@@ -11,6 +11,7 @@ use scrptor::map::Hit;
 use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::syntax::Style;
 
+use crate::find_bar::FindBar;
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
 use crate::page_view::PageView;
@@ -49,6 +50,9 @@ struct Editor {
     view: PageView,
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
+    find_bar: FindBar,
+    /// Where the caret was when the search began.
+    search_from: Cell<usize>,
     formats: Vec<(Style, gtk::ToggleButton)>,
     bulleted: gtk::ToggleButton,
     numbered: gtk::ToggleButton,
@@ -189,6 +193,8 @@ impl Editor {
         content.add_top_bar(&header);
         content.add_top_bar(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
         content.add_top_bar(&tools);
+        let find_bar = FindBar::new();
+        content.add_top_bar(&find_bar.root);
         content.set_content(Some(&scroller));
         content.add_bottom_bar(&status);
         let window = adw::ApplicationWindow::builder()
@@ -205,6 +211,8 @@ impl Editor {
             view,
             scroller,
             status,
+            find_bar,
+            search_from: Cell::new(0),
             formats,
             bulleted,
             numbered,
@@ -229,6 +237,7 @@ impl Editor {
         editor.connect_commands();
         editor.connect_keyboard();
         editor.connect_mouse();
+        editor.connect_find();
         editor.connect_window();
         editor
     }
@@ -715,6 +724,28 @@ impl Editor {
             glib::spawn_future_local(async move { editor.save(true).await });
         });
         add("setup", |e| e.open_setup());
+        add("find", |e| e.open_find(false));
+        add("replace", |e| e.open_find(true));
+        add("find-next", |e| e.find_next(false));
+        add("find-previous", |e| e.find_next(true));
+        add("find-close", |e| e.close_find());
+        add("replace-one", |e| {
+            let (query, new) = (e.find_bar.query(), e.find_bar.replace.text());
+            let replaced = e.document.borrow_mut().replace(&query, &new);
+            if replaced.is_ok() {
+                e.refresh();
+            }
+            e.find_next(false);
+        });
+        add("replace-all", |e| {
+            let (query, new) = (e.find_bar.query(), e.find_bar.replace.text());
+            let replaced = e.document.borrow_mut().replace_all(&query, &new);
+            e.refresh();
+            let count = replaced.unwrap_or(0).to_string();
+            e.find_bar.count.set_text("");
+            e.status
+                .set_text(&tr_with("status-replaced", "count", &count));
+        });
         add("export", |e| {
             let e = e.clone();
             glib::spawn_future_local(async move { e.export().await });
@@ -806,6 +837,82 @@ impl Editor {
                 let _ = b.activate_action(action, None);
             });
         }
+    }
+
+    // --------------------------------------------------------------- search
+
+    fn connect_find(self: &Rc<Self>) {
+        let bar = &self.find_bar;
+        let on = |action: fn(&Self)| {
+            let editor = Rc::downgrade(self);
+            move || {
+                if let Some(editor) = editor.upgrade() {
+                    action(&editor);
+                }
+            }
+        };
+        let changed = on(Self::search_again);
+        bar.find.connect_search_changed(move |_| changed());
+        for toggle in [&bar.case, &bar.words] {
+            let changed = on(Self::search_again);
+            toggle.connect_toggled(move |_| changed());
+        }
+        let next = on(|e| e.find_next(false));
+        bar.find.connect_activate(move |_| next());
+        let close = on(Self::close_find);
+        bar.find.connect_stop_search(move |_| close());
+        bar.replace.connect_activate(|entry| {
+            let _ = entry.activate_action("win.replace-one", None);
+        });
+        let keys = gtk::EventControllerKey::new();
+        let close = on(Self::close_find);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            close();
+            glib::Propagation::Stop
+        });
+        bar.root.add_controller(keys);
+    }
+
+    fn open_find(&self, replacing: bool) {
+        let selected = {
+            let doc = self.document.borrow();
+            self.search_from
+                .set(doc.selection().map_or(doc.caret(), |s| s.start));
+            doc.copy().map(|c| c.plain).filter(|t| !t.contains('\n'))
+        };
+        self.find_bar.open(replacing, selected.as_deref());
+    }
+
+    fn close_find(&self) {
+        self.find_bar.root.set_reveal_child(false);
+        self.view.grab_focus();
+    }
+
+    /// What to look for has changed: search from where the search began.
+    fn search_again(&self) {
+        if !self.find_bar.root.reveals_child() {
+            return;
+        }
+        self.navigate(|d| d.set_caret(self.search_from.get(), false));
+        self.find_next(false);
+    }
+
+    fn find_next(&self, back: bool) {
+        let query = self.find_bar.query();
+        if query.text.is_empty() {
+            self.find_bar.count.set_text("");
+            return;
+        }
+        let mut found = None;
+        self.navigate(|d| found = d.find_next(&query, back));
+        let text = match found {
+            Some((index, count)) => format!("{} / {count}", index + 1),
+            None => tr("find-nothing"),
+        };
+        self.find_bar.count.set_text(&text);
     }
 
     /// The settings of the document: changes are seen at once, and undone together.
