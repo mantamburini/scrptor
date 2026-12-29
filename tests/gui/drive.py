@@ -625,6 +625,37 @@ def links(session: Session) -> None:
         program.wait(5)
 
 
+def notes_and_blocks(session: Session) -> None:
+    """Footnotes, page breaks, table of contents and quotes from the keyboard."""
+    document = OUT / "notes.typ"
+    document.write_text("Text")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Alt_L", "f")
+        session.type("Note.")
+        session.picture(program, "25-note.png")
+        session.key("Escape")
+        session.type(" on")
+        session.key("Control_L", "Return")
+        session.type("New")
+        session.key("Control_L", "Shift_L", "q")
+        session.key("Return")
+        session.key("Return")
+        session.type("after")
+        session.picture(program, "26-blocks.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == (
+            "Text#footnote[Note.] on\n\n#pagebreak()\n\n"
+            "#quote(block: true)[New]\n\nafter"
+        ), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -658,7 +689,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

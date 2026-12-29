@@ -48,6 +48,7 @@ fn lists() -> gio::Menu {
         ("menu-numbered", "win.numbered"),
         ("menu-deeper", "win.deeper"),
         ("menu-shallower", "win.shallower"),
+        ("menu-quote", "win.quote"),
     ])
 }
 
@@ -89,11 +90,21 @@ pub fn bar() -> gio::Menu {
     format.append_section(None, &more);
     format.append_section(None, &lists());
 
-    let insert = section(&[
+    let insert = gio::Menu::new();
+    insert.append_section(
+        None,
+        &section(&[
+            ("menu-footnote", "win.footnote"),
+            ("menu-page-break", "win.page-break"),
+            ("menu-contents", "win.contents"),
+        ]),
+    );
+    let links = section(&[
         ("menu-link", "win.link"),
         ("menu-open-link", "win.open-link"),
         ("menu-remove-link", "win.remove-link"),
     ]);
+    insert.append_section(None, &links);
 
     let view = section(&[
         ("menu-zoom-in", "win.zoom-in"),

@@ -11,6 +11,7 @@
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
+- [Notes, page breaks, contents](#notes-page-breaks-contents)
 - [Links](#links)
 - [Typst code](#typst-code)
 - [Language](#language)
@@ -97,6 +98,18 @@ Formatting is kept between documents open in the same program. From other progra
 
 It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
+## Notes, page breaks, contents
+
+All in the **Insert** menu.
+
+- **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, or the same command, goes back to the text. An empty note is removed.
+- **Page Break** (Ctrl+Enter) starts a new page.
+- **Table of Contents** adds the list of the headings, always up to date.
+
+**Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
+
+To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted.
+
 ## Links
 
 **Insert > Link** (Ctrl+K) makes a link of the selected text; without a selection it asks for the text too. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing.
@@ -134,6 +147,9 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Ctrl+Alt+F | footnote, and back to the text |
+| Ctrl+Enter | page break |
+| Ctrl+Shift+Q | block quote |
 | Ctrl+K | link |
 | Ctrl+E | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |

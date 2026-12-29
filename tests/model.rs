@@ -90,7 +90,7 @@ fn typing_is_literal() {
 #[test]
 fn spaces_do_not_pile_up() {
     check("a |", typed(" "), "a |");
-    check("a| b", typed(" "), "a |b");
+    check("a| b", typed(" "), "a | b");
 }
 
 #[test]
@@ -130,6 +130,12 @@ fn enter_in_lists() {
 }
 
 #[test]
+fn words_added_in_the_middle_keep_their_spaces() {
+    check("one| two", typed(" and a half"), "one and a half| two");
+    check("one |two", typed("and "), "one and |two");
+}
+
+#[test]
 fn backspace_works_on_what_is_seen() {
     check("ab|", backspace, "a|");
     check("e\u{301}|", backspace, "|");
@@ -151,10 +157,12 @@ fn code_is_never_damaged() {
         "$x$\n\n|a",
     ] {
         let mut doc = open(text);
-        assert_eq!(doc.backspace(), Err(Refusal::Code), "{text}");
-        assert_eq!(show(&doc), text);
+        // At most it is selected: only a second key would delete it.
+        let selected = doc.backspace().is_ok();
+        assert_eq!(selected, !text.starts_with("#set"), "{text}");
+        assert_eq!(format!("{}|a", doc.text().trim_end_matches('a')), text);
     }
-    check("a|#footnote[n] b", delete, "a|#footnote[n] b");
+    check("a|#footnote[n] b", delete, "a#footnote[n]| b");
     check(
         "a[[b\n\n#set text(red)\n\nc]]d",
         backspace,
@@ -691,6 +699,80 @@ fn changing_links() {
     assert_eq!(doc.link(), None);
 }
 
+fn insert(code: &'static str) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.insert_block(code)
+}
+
+fn quote(d: &mut Document) {
+    let _ = d.toggle_quote();
+}
+
+#[test]
+fn footnotes() {
+    let note = |d: &mut Document| _ = d.footnote();
+    check("a| b", note, "a#footnote[|] b");
+    check("[[a]](b)", note, "a#footnote[|]\\(b)");
+    check("a#footnote[n|] b", note, "a#footnote[n]| b");
+    check("a#footnote[|] b", note, "a| b");
+    check(
+        "a| b",
+        |d| {
+            note(d);
+            typed("n.")(d);
+            note(d);
+            typed(", c")(d)
+        },
+        "a#footnote[n.], c| b",
+    );
+}
+
+#[test]
+fn deleting_code_takes_two_keys() {
+    let mut doc = open("a#footnote[n]| b");
+    doc.backspace().unwrap();
+    assert_eq!(doc.selection(), Some(1..13));
+    doc.backspace().unwrap();
+    assert_eq!(show(&doc), "a| b");
+    check("#set page()\n\n|a", backspace, "#set page()\n\n|a");
+    check(
+        "a $x$ b|",
+        |d| {
+            left(d);
+            left(d);
+            backspace(d);
+            backspace(d)
+        },
+        "a | b",
+    );
+}
+
+#[test]
+fn separate_blocks() {
+    check("a|", insert("#x()"), "a\n\n#x()\n\n|");
+    check("|", insert("#x()"), "#x()\n\n|");
+    check("a b|c d", insert("#x()"), "a b\n\n#x()\n\n|c d");
+    check("|a", insert("#x()"), "#x()\n\n|a");
+    check("*a b|c d*", insert("#x()"), "*a b*\n\n#x()\n\n*|c d*");
+    check("- a|b\n\nc", insert("#x()"), "- ab\n\n#x()\n\n|\n\nc");
+}
+
+#[test]
+fn quotes() {
+    check("a\n\nb|c\n\nd", quote, "a\n\n#quote(block: true)[b|c]\n\nd");
+    check("[[a\n\nb]]", quote, "#quote(block: true)[a\n\nb|]");
+    check("#quote(block: true)[\n  b|c\n]\n\nd", quote, "b|c\n\nd");
+    check("|", quote, "#quote(block: true)[|]");
+    check(
+        "#quote(block: true)[a|]",
+        |d| {
+            enter(d);
+            enter(d);
+            typed("b")(d)
+        },
+        "#quote(block: true)[a]\n\nb|",
+    );
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)
@@ -816,7 +898,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(23);
+            let action = next(26);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -834,6 +916,9 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                23 => drop(doc.footnote()),
+                24 => drop(doc.insert_block("#pagebreak()")),
+                25 => drop(doc.toggle_quote()),
                 21 => drop(doc.set_link("x.y", "a/b")),
                 22 => drop(doc.remove_link()),
                 20 => drop(doc.replace_all(

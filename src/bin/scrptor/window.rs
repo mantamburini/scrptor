@@ -666,6 +666,9 @@ impl Editor {
             gdk::Key::Tab | gdk::Key::ISO_Left_Tab if !ctrl => {
                 self.edit(|d| d.change_level(key == gdk::Key::Tab && !extend));
             }
+            gdk::Key::Escape if self.document.borrow().in_footnote() => {
+                self.edit(Document::footnote);
+            }
             gdk::Key::BackSpace => self.edit(Document::backspace),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
             gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
@@ -865,6 +868,12 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.open_link().await });
         });
+        add("footnote", |e| e.edit(Document::footnote));
+        add("quote", |e| e.edit(Document::toggle_quote));
+        add("page-break", |e| {
+            e.edit(|d| d.insert_block("#pagebreak()"));
+        });
+        add("contents", |e| e.edit(|d| d.insert_block("#outline()")));
         add("code", |e| e.open_code());
         add("code-close", |e| e.close_code());
         add("find", |e| e.open_find(false));

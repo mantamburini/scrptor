@@ -147,3 +147,32 @@ fn pdf_has_the_pages_of_the_editor() {
     );
     assert!(engine.pdf("#nothing").is_err());
 }
+
+#[test]
+fn an_empty_footnote_has_a_caret_at_the_bottom() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("Text");
+    doc.set_caret(4, false);
+    let above = spot(&mut engine, &doc);
+    doc.footnote().unwrap();
+    let note = spot(&mut engine, &doc);
+    assert!(note.top > above.top + 300.0, "{note:?}");
+    doc.insert("n").unwrap();
+    doc.footnote().unwrap();
+    let back = spot(&mut engine, &doc);
+    assert!(
+        (back.top - above.top).abs() < 5.0 && back.x > above.x,
+        "{back:?}"
+    );
+}
+
+#[test]
+fn an_empty_quote_and_the_place_after_a_block_have_a_caret() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("Text");
+    doc.set_caret(4, false);
+    doc.insert_block("#pagebreak()").unwrap();
+    assert_eq!(spot(&mut engine, &doc).page, 1);
+    doc.toggle_quote().unwrap();
+    assert_eq!(spot(&mut engine, &doc).page, 1);
+}

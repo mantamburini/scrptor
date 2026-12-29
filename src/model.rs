@@ -503,10 +503,7 @@ impl Document {
             if self.text()[..pos].ends_with([' ', '\t', '\n']) {
                 return Err(Refusal::Nothing);
             }
-            if self.text()[pos..].starts_with(' ') {
-                self.set_caret(pos + 1, false);
-                return Ok(());
-            }
+            // Before another space it is needed: a word may be about to follow.
         }
 
         let text = self.escaped(ch, pos, left.as_ref());
@@ -597,7 +594,7 @@ impl Document {
             l.kind() == SyntaxKind::Parbreak || l.kind() == SyntaxKind::LeftBracket
         });
         if blank_left && close.is_empty() {
-            return Err(Refusal::Nothing);
+            return self.leave_quote();
         }
         self.split(pos, &format!("{close}\n\n{open}"))
     }
@@ -711,11 +708,11 @@ impl Document {
                         || p.kind() == SyntaxKind::Linebreak
                 });
                 if !joins_text {
-                    return Err(if previous.is_some() {
-                        Refusal::Code
+                    return if previous.is_some() {
+                        self.select_code(start)
                     } else {
-                        Refusal::Nothing
-                    });
+                        Err(Refusal::Nothing)
+                    };
                 }
                 if let Some(p) = previous
                     && p.kind() == SyntaxKind::Linebreak
@@ -725,7 +722,28 @@ impl Document {
             }
             return self.remove(start..pos);
         }
-        Err(Refusal::Code)
+        self.select_code(pos)
+    }
+
+    /// Selects the code that touches `pos`, so that a second key deletes it knowingly.
+    /// Rules are not on the page: they cannot be seen, nor deleted by accident.
+    fn select_code(&mut self, pos: usize) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let code = [before(&root, pos), after(&root, pos)]
+            .into_iter()
+            .flatten()
+            .filter_map(|leaf| code_around(&leaf))
+            .find(|c| c.start == pos || c.end == pos)
+            .ok_or(Refusal::Code)?;
+        let hash = usize::from(self.text()[code.start..].starts_with('#'));
+        let rule = after(&root, code.start + hash)
+            .is_some_and(|leaf| ancestor(&leaf, is_statement).is_some());
+        if rule {
+            return Err(Refusal::Code);
+        }
+        self.anchor = code.start;
+        self.caret = code.end;
+        Ok(())
     }
 
     /// Delete key.
@@ -758,7 +776,7 @@ impl Document {
                 && !wrapping
                 && code_around(&l).is_some_and(|c| c.start >= origin)
             {
-                return Err(Refusal::Code);
+                return self.select_code(l.offset());
             }
             leaf = after(&root, l.range().end.max(l.offset() + 1));
         }
@@ -952,6 +970,153 @@ impl Document {
         }
         self.end_group(group);
         Ok(())
+    }
+
+    // --------------------------------------------- notes, quotes, separate blocks
+
+    /// The innermost call of `name` whose content contains the caret: all of it, and
+    /// its content.
+    fn call_around(&self, name: &str) -> Option<(Range<usize>, Range<usize>)> {
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.caret;
+        for leaf in [before(&root, pos), after(&root, pos)]
+            .into_iter()
+            .flatten()
+        {
+            let mut node = Some(leaf);
+            while let Some(call) = node {
+                node = call.parent().cloned();
+                if call.kind() == SyntaxKind::FuncCall
+                    && call_name(&call).as_deref() == Some(name)
+                    && let Some(content) = body(&call)
+                    && let Some(code) = code_around(&call)
+                    && content.offset() <= pos
+                    && pos <= content.range().end
+                {
+                    return Some((code, content.range()));
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether the caret is in a footnote.
+    pub fn in_footnote(&self) -> bool {
+        self.call_around("footnote").is_some()
+    }
+
+    /// Whether the caret is in a block quote.
+    pub fn in_quote(&self) -> bool {
+        self.call_around("quote").is_some()
+    }
+
+    /// Adds a footnote at the caret and moves into it; from a note, goes back to the
+    /// text right after its number.
+    pub fn footnote(&mut self) -> Outcome {
+        if let Some((note, content)) = self.call_around("footnote") {
+            if self.text()[content].trim().is_empty() {
+                return self.commit(vec![Edit::new(note.clone(), "")], Some(note.start), false);
+            }
+            self.caret = note.end;
+            self.anchor = note.end;
+            return Ok(());
+        }
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.selection().map_or(self.caret, |s| s.end);
+        if in_code(&root, pos) {
+            return Err(Refusal::Code);
+        }
+        let new = format!("#footnote[{}", close_call(self.text(), pos));
+        let caret = pos + "#footnote[".len();
+        self.anchor = self.caret;
+        self.commit(vec![Edit::new(pos..pos, new)], Some(caret), false)
+    }
+
+    /// Puts code that stands on its own, such as `#pagebreak()`, at the caret; the
+    /// paragraph is split if needed. The caret goes after it.
+    pub fn insert_block(&mut self, code: &str) -> Outcome {
+        self.as_one_step(|d| {
+            if d.selection().is_some() {
+                let end = d.caret.max(d.anchor);
+                d.set_caret(end, false);
+            }
+            let block = |d: &Self| {
+                let root = LinkedNode::new(d.source.root());
+                let markup = d.enclosing_markup(&root);
+                blocks(d.text(), &markup, &(d.caret..d.caret))
+                    .into_iter()
+                    .next()
+            };
+            if in_code(&LinkedNode::new(d.source.root()), d.caret) {
+                return Err(Refusal::Code);
+            }
+            let is_first =
+                |d: &Self, b: &Block| d.text()[b.start..d.caret].chars().all(|c| "*_".contains(c));
+            if let Some(b) = block(d)
+                && !b.marked
+                && !is_first(d, &b)
+                && !d.text()[d.caret..b.end].chars().all(|c| "*_] ".contains(c))
+            {
+                d.enter()?;
+            }
+            let (pos, before, after) = match block(d) {
+                Some(b) if !b.marked && is_first(d, &b) => (b.start, "", "\n\n"),
+                Some(b) => (b.end, "\n\n", "\n\n"),
+                None => (d.caret, "", "\n\n"),
+            };
+            let new = format!("{before}{code}{after}");
+            let caret = pos + new.len();
+            d.commit(vec![Edit::new(pos..pos, new)], Some(caret), false)
+        })
+    }
+
+    /// Makes a block quote of the selected paragraphs, or takes them out of it.
+    pub fn toggle_quote(&mut self) -> Outcome {
+        if let Some((quote, content)) = self.call_around("quote") {
+            let slice = &self.text()[content.clone()];
+            let start = content.start + slice.len() - slice.trim_start().len();
+            let end = content.end - (slice.len() - slice.trim_end().len());
+            let edits = vec![
+                Edit::new(quote.start..start.min(end), ""),
+                Edit::new(end.max(start.min(end))..quote.end, ""),
+            ];
+            return self.commit_blocks(edits);
+        }
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let open = "#quote(block: true)[";
+        let found = blocks(self.text(), &markup, &range);
+        let (Some(first), Some(last)) = (found.first(), found.last()) else {
+            let edit = Edit::new(self.caret..self.caret, format!("{open}]"));
+            return self.commit(vec![edit], Some(self.caret + open.len()), false);
+        };
+        let edits = vec![
+            Edit::new(first.start..first.start, open),
+            Edit::new(last.end..last.end, close_call(self.text(), last.end)),
+        ];
+        self.commit(edits, None, false)
+    }
+
+    /// Enter on an empty paragraph: at the end of a quote it goes on after it.
+    fn leave_quote(&mut self) -> Outcome {
+        let (quote, content) = self.call_around("quote").ok_or(Refusal::Nothing)?;
+        let text = self.text();
+        if !text[self.caret..content.end].trim().is_empty()
+            || text[content.clone()].trim().is_empty()
+        {
+            return Err(Refusal::Nothing);
+        }
+        let end = content.start + text[content.clone()].trim_end().len();
+        let edits = vec![
+            Edit::new(end..content.end, ""),
+            Edit::new(quote.end..quote.end, "\n\n"),
+        ];
+        let caret = shift_after(quote.end, &edits);
+        self.commit(edits, Some(caret), false)
     }
 
     // ---------------------------------------------------------------- links
