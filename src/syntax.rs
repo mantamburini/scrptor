@@ -156,7 +156,7 @@ pub fn wrapper(node: &LinkedNode) -> Option<Wrapper> {
     match node.kind() {
         SyntaxKind::Strong | SyntaxKind::Emph => {
             let range = node.range();
-            let last = node.children().last()?;
+            let last = node.children().next_back()?;
             let closed = matches!(last.kind(), SyntaxKind::Star | SyntaxKind::Underscore);
             if !closed || range.len() < 2 {
                 return None;
@@ -172,8 +172,8 @@ pub fn wrapper(node: &LinkedNode) -> Option<Wrapper> {
                 return None;
             }
             let hash = node.prev_sibling_kind_hash()?;
-            let args = node.children().last()?;
-            let body = args.children().last()?;
+            let args = node.children().next_back()?;
+            let body = args.children().next_back()?;
             if body.kind() != SyntaxKind::ContentBlock {
                 return None;
             }
@@ -366,8 +366,8 @@ pub fn body<'a>(node: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
         return Some(node.clone());
     }
     if node.kind() == SyntaxKind::FuncCall {
-        let args = node.children().last()?;
-        let block = args.children().last()?;
+        let args = node.children().next_back()?;
+        let block = args.children().next_back()?;
         return block.children().find(|c| c.kind() == SyntaxKind::Markup);
     }
     node.children().find(|c| c.kind() == SyntaxKind::Markup)

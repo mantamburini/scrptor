@@ -8,6 +8,7 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::references::{self, Place, PlaceKind};
 use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
 use crate::syntax::{
@@ -1136,8 +1137,15 @@ impl Document {
     // --------------------------------------------------------------- tables
 
     /// Adds a table and moves into its first cell.
-    pub fn insert_table(&mut self, rows: usize, columns: usize, header: bool) -> Outcome {
-        let code = new_table(rows.max(1), columns.max(1), header);
+    pub fn insert_table(
+        &mut self,
+        rows: usize,
+        columns: usize,
+        header: bool,
+        caption: &str,
+    ) -> Outcome {
+        let caption = escape_all(caption.trim());
+        let code = new_table(rows.max(1), columns.max(1), header, &caption);
         self.as_one_step(|d| {
             d.insert_block(&code)?;
             let start = d.caret - "\n\n".len() - code.len();
@@ -1254,7 +1262,7 @@ impl Document {
     /// is not set, or is of another kind.
     pub fn image_width(&self, code: &Range<usize>) -> Option<Option<f64>> {
         let root = LinkedNode::new(self.source.root());
-        let args = self.image_call(&root, code)?.children().last()?;
+        let args = self.image_call(&root, code)?.children().next_back()?;
         let width = named_argument(&args, "width")
             .and_then(|value| value.leaf_text().strip_suffix('%')?.parse().ok());
         Some(width)
@@ -1265,7 +1273,7 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let args = self
             .image_call(&root, code)
-            .and_then(|call| call.children().last())
+            .and_then(|call| call.children().next_back())
             .ok_or(Refusal::Nothing)?;
         let edit = match named_argument(&args, "width") {
             Some(value) => Edit::new(value.range(), format!("{width}%")),
@@ -1275,6 +1283,120 @@ impl Document {
             }
         };
         self.commit_blocks(vec![edit])
+    }
+
+    // ---------------------------------------- references, citations, formulas
+
+    /// The places of the document a reference can lead to.
+    pub fn places(&self) -> Vec<Place> {
+        references::places(&LinkedNode::new(self.source.root()), &|node| {
+            let mut text = String::new();
+            plain_text(node, &mut text);
+            text
+        })
+    }
+
+    /// Writes code at the caret, or after the selection, in the middle of the text.
+    fn insert_inline(&mut self, code: &str) -> Outcome {
+        let pos = self.selection().map_or(self.caret, |s| s.end);
+        if in_code(&LinkedNode::new(self.source.root()), pos) {
+            return Err(Refusal::Code);
+        }
+        let last = code.len() - code.chars().next_back().map_or(0, char::len_utf8);
+        let end = close_call(self.text(), pos).trim_start_matches(']');
+        let new = format!("{}{}{end}", &code[..last], &code[last..]);
+        let after = pos + code.len();
+        self.anchor = self.caret;
+        self.commit(vec![Edit::new(pos..pos, new)], Some(after), false)?;
+        // Outside of the code, whatever is typed next.
+        (self.caret, self.anchor) = (after, after);
+        if let Some(last) = self.undo.last_mut() {
+            last.after = (after, after);
+        }
+        Ok(())
+    }
+
+    /// Refers to a place returned by [`Document::places`], giving it a label if it has
+    /// none. Headings without numbers are referred to by their text.
+    pub fn insert_reference(&mut self, place: &Place) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.selection().map_or(self.caret, |s| s.end);
+        if in_code(&root, pos) {
+            return Err(Refusal::Code);
+        }
+        let numbered = references::numbered_headings(&root);
+        let label = match &place.label {
+            Some(label) => label.clone(),
+            None => references::new_label(&root, place),
+        };
+        let code = references::label_code(&label);
+        let link = if place.kind == PlaceKind::Heading && !numbered {
+            format!("#link({code})[{}]", escape_all(&place.text))
+        } else {
+            format!("#ref({code})")
+        };
+        self.as_one_step(|d| {
+            d.set_caret(pos, false);
+            d.caret = pos;
+            d.anchor = pos;
+            let length = d.text().len();
+            d.insert_inline(&link)?;
+            if place.label.is_none() {
+                let end = if pos < place.end {
+                    place.end + d.text().len() - length
+                } else {
+                    place.end
+                };
+                let edit = Edit::new(end..end, format!(" <{label}>"));
+                let caret = if end <= pos {
+                    d.caret + edit.text.len()
+                } else {
+                    d.caret
+                };
+                d.commit(vec![edit], Some(caret), false)?;
+                (d.caret, d.anchor) = (caret, caret);
+            }
+            Ok(())
+        })
+    }
+
+    /// The path of the bibliography, as written in the document.
+    pub fn bibliography(&self) -> Option<String> {
+        references::bibliography(&LinkedNode::new(self.source.root())).map(|(path, _)| path)
+    }
+
+    /// Adds the bibliography at the end of the document.
+    pub fn add_bibliography(&mut self, path: &str) -> Outcome {
+        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+        let text = self.text();
+        // The space before the caret is about to be followed by something.
+        let end = text.trim_end().len().max(self.caret).max(self.anchor);
+        let lead = if end == 0 { "" } else { "\n\n" };
+        let new = format!("{lead}#bibliography(\"{path}\")\n");
+        let selection = (self.caret, self.anchor);
+        let edit = Edit::new(end..text.len(), new);
+        self.commit(vec![edit], Some(selection.0), false)?;
+        (self.caret, self.anchor) = selection;
+        Ok(())
+    }
+
+    /// Cites an entry of the bibliography.
+    pub fn insert_citation(&mut self, key: &str) -> Outcome {
+        self.insert_inline(&format!("#cite({})", references::label_code(key)))
+    }
+
+    /// Adds a formula, in the line or on its own, and returns where it is.
+    pub fn insert_formula(&mut self, alone: bool) -> Result<Range<usize>, Refusal> {
+        if alone {
+            let code = "$ x $";
+            self.insert_block(code)?;
+            let start = self.caret - "\n\n".len() - code.len();
+            Ok(start..start + code.len())
+        } else {
+            let code = "$x$";
+            self.insert_inline(code)?;
+            Ok(self.caret - code.len()..self.caret)
+        }
     }
 
     // ---------------------------------------------------------------- links
@@ -1303,7 +1425,7 @@ impl Document {
                     && call_name(&call).as_deref() == Some("link")
                     && let Some(w) = wrapper(&call)
                     && w.outer.start < pos
-                    && let Some(args) = call.children().last()
+                    && let Some(args) = call.children().next_back()
                     && let Some(target) = args
                         .children()
                         .find(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::LeftParen)

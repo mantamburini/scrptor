@@ -5,6 +5,7 @@ mod find_bar;
 mod i18n;
 mod menus;
 mod page_view;
+mod picker;
 mod setup;
 mod window;
 mod worker;
@@ -39,6 +40,9 @@ fn main() -> glib::ExitCode {
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
             ("win.code", "<Ctrl>e"),
+            ("win.reference", "<Ctrl><Alt>r"),
+            ("win.citation", "<Ctrl><Alt>c"),
+            ("win.formula", "<Ctrl><Alt>m"),
             ("win.link", "<Ctrl>k"),
             ("win.table", "<Ctrl><Alt>t"),
             ("win.image", "<Ctrl><Alt>i"),

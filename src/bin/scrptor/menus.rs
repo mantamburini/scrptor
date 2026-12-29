@@ -123,7 +123,14 @@ pub fn bar() -> gio::Menu {
             ("menu-contents", "win.contents"),
         ]),
     );
+    let formulas = section(&[
+        ("menu-formula", "win.formula"),
+        ("menu-formula-alone", "win.formula-alone"),
+    ]);
+    insert.append_section(None, &formulas);
     let links = section(&[
+        ("menu-reference", "win.reference"),
+        ("menu-citation", "win.citation"),
         ("menu-link", "win.link"),
         ("menu-open-link", "win.open-link"),
         ("menu-remove-link", "win.remove-link"),

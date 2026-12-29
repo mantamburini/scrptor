@@ -37,6 +37,10 @@ menu-image = _Immagine…
 menu-footnote = _Nota a piè di pagina
 menu-page-break = _Interruzione di pagina
 menu-contents = _Sommario
+menu-reference = _Riferimento incrociato…
+menu-citation = _Citazione bibliografica…
+menu-formula = For_mula
+menu-formula-alone = F_ormula su una riga propria
 menu-link = Co_llegamento…
 menu-open-link = _Apri collegamento
 menu-remove-link = _Rimuovi collegamento
@@ -193,3 +197,18 @@ table-columns = Colonne
 table-header = Riga di intestazione
 table-header-use = Ripetuta in cima a ogni pagina
 table-none = Il cursore non è in una tabella semplice.
+
+## References, citations
+
+pick-search = Cerca
+pick-insert = Inserisci
+place-title = Riferimento a
+place-heading = Titolo
+place-figure = Figura
+place-table = Tabella
+place-none = Nulla a cui riferirsi
+place-none-body = I riferimenti portano a titoli, figure e tabelle con didascalia.
+citation-title = Cita
+citation-file = Scegli la bibliografia
+citation-type = Bibliografie (BibLaTeX, Hayagriva)
+citation-failed = Impossibile leggere la bibliografia

@@ -110,6 +110,7 @@ mod tests {
             include_str!("setup.rs"),
             include_str!("find_bar.rs"),
             include_str!("code_panel.rs"),
+            include_str!("picker.rs"),
         ]
         .concat();
         let words: BTreeSet<&str> = code.split('"').skip(1).step_by(1).collect();

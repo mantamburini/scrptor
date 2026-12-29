@@ -2,14 +2,49 @@
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
+use std::rc::Rc;
 
 use gtk::prelude::*;
 
 use crate::i18n::tr;
 
+/// Label and code of the pieces of formula; `|` is where the caret goes.
+const PIECES: [(&str, &str); 28] = [
+    ("a⁄b", "frac(|, )"),
+    ("√", "sqrt(|)"),
+    ("ⁿ√", "root(3, |)"),
+    ("x²", "^(|)"),
+    ("x₂", "_(|)"),
+    ("∑", "sum_(i=1)^n |"),
+    ("∏", "product_(i=1)^n |"),
+    ("∫", "integral_a^b | dif x"),
+    ("lim", "lim_(x -> oo) |"),
+    ("( )", "lr((|))"),
+    ("|x|", "abs(|)"),
+    ("[ ]", "mat(|, ; , )"),
+    ("{", "cases(|, )"),
+    ("v⃗", "arrow(|)"),
+    ("α", "alpha "),
+    ("β", "beta "),
+    ("γ", "gamma "),
+    ("Δ", "Delta "),
+    ("λ", "lambda "),
+    ("π", "pi "),
+    ("∞", "oo "),
+    ("±", "plus.minus "),
+    ("·", "dot "),
+    ("≤", "<= "),
+    ("≥", ">= "),
+    ("≠", "!= "),
+    ("→", "-> "),
+    ("∈", "in "),
+];
+
 /// The panel and the piece of document it shows.
 pub struct CodePanel {
     pub root: gtk::Box,
+    /// Pieces of formula, shown when the code is one.
+    pieces: gtk::FlowBox,
     pub view: gtk::TextView,
     pub wider: gtk::Button,
     error: gtk::Label,
@@ -76,17 +111,42 @@ impl CodePanel {
             .width_request(300)
             .visible(false)
             .build();
+        let pieces = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .max_children_per_line(12)
+            .visible(false)
+            .build();
         root.append(&head);
+        root.append(&pieces);
         root.append(&scroller);
         root.append(&error);
         Self {
             root,
+            pieces,
             view,
             wider,
             error,
             range: RefCell::default(),
             shown: RefCell::default(),
             loading: Cell::new(false),
+        }
+    }
+
+    /// Fills the palette of formulas; to call once.
+    pub fn connect_pieces(self: &Rc<Self>) {
+        for (label, piece) in PIECES {
+            let button = gtk::Button::builder()
+                .label(label)
+                .tooltip_text(piece.replace('|', ""))
+                .css_classes(["flat"])
+                .build();
+            let panel = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(panel) = panel.upgrade() {
+                    panel.insert(piece);
+                }
+            });
+            self.pieces.append(&button);
         }
     }
 
@@ -101,6 +161,7 @@ impl CodePanel {
     /// Shows a piece of the document.
     pub fn load(&self, text: &str, range: Range<usize>) {
         let code = text[range.clone()].to_owned();
+        self.pieces.set_visible(code.starts_with('$'));
         self.wider.set_sensitive(range != (0..text.len()));
         self.loading.set(true);
         self.view.buffer().set_text(&code);
@@ -142,6 +203,38 @@ impl CodePanel {
             }
         }
         false
+    }
+
+    /// Selects a formula without its delimiters, to write another in its place.
+    pub fn select_inside(&self) {
+        let buffer = self.view.buffer();
+        let code = self.shown.borrow();
+        let inner = code.trim_matches(['$', ' ']);
+        let start = code.find(inner).map_or(0, |at| code[..at].chars().count());
+        let end = start + inner.chars().count();
+        buffer.select_range(
+            &buffer.iter_at_offset(start as i32),
+            &buffer.iter_at_offset(end as i32),
+        );
+    }
+
+    /// Writes a piece of formula at the caret, around the selection if there is one:
+    /// `|` is where it goes, or where the caret stays.
+    fn insert(&self, piece: &str) {
+        let buffer = self.view.buffer();
+        let selected = match buffer.selection_bounds() {
+            Some((start, end)) => buffer.text(&start, &end, true).to_string(),
+            None => String::new(),
+        };
+        let (before, after) = piece.split_once('|').unwrap_or((piece, ""));
+        buffer.begin_user_action();
+        buffer.delete_selection(true, true);
+        buffer.insert_at_cursor(&format!("{before}{selected}{after}"));
+        buffer.end_user_action();
+        let mut place = buffer.iter_at_mark(&buffer.get_insert());
+        place.backward_chars(after.chars().count() as i32);
+        buffer.place_cursor(&place);
+        self.view.grab_focus();
     }
 
     pub fn show_error(&self, message: Option<&str>) {

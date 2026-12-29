@@ -5,6 +5,7 @@ pub mod images;
 pub mod map;
 pub mod model;
 pub mod recovery;
+pub mod references;
 pub mod search;
 pub mod settings;
 pub mod syntax;

@@ -182,7 +182,7 @@ fn empty_cells_can_be_clicked() {
     let mut engine = Engine::new(None);
     let mut doc = Document::new("Text");
     doc.set_caret(4, false);
-    doc.insert_table(2, 2, false).unwrap();
+    doc.insert_table(2, 2, false, "").unwrap();
     let first = spot(&mut engine, &doc);
     let start = doc.caret();
     doc.next_cell(false).unwrap();
@@ -196,4 +196,38 @@ fn empty_cells_can_be_clicked() {
     assert_eq!(hit(first.x + 1.0), Some(Hit::Text(start)));
     assert_eq!(hit(second.x - 1.0), Some(Hit::Text(start)));
     assert_eq!(hit(second.x + 1.0), Some(Hit::Text(doc.caret())));
+}
+
+#[test]
+fn references_and_citations_compile() {
+    let folder = std::env::temp_dir().join(format!("scrptor-refs-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("b.bib");
+    std::fs::write(
+        &file,
+        "@book{rossi, author = {Rossi, Anna and Bianchi, Ugo}, title = {A Title}, date = {1999}, publisher = {P}}",
+    )
+    .unwrap();
+    let entries = scrptor::references::read_bibliography(&file).unwrap();
+    assert_eq!(entries[0].key, "rossi");
+    assert_eq!(entries[0].title, "A Title");
+    assert!(
+        entries[0].about.contains("Rossi") && entries[0].about.ends_with("1999"),
+        "{entries:?}"
+    );
+
+    let mut engine = Engine::new(Some(&folder.join("a.typ")));
+    let mut doc = Document::new("= One\n\nText");
+    doc.set_caret(11, false);
+    doc.insert_table(1, 2, true, "Numbers").unwrap();
+    doc.set_caret(11, false);
+    for index in 0..doc.places().len() {
+        let place = doc.places().swap_remove(index);
+        doc.insert_reference(&place).unwrap();
+    }
+    doc.add_bibliography("b.bib").unwrap();
+    doc.insert_citation("rossi").unwrap();
+    let result = engine.layout(&doc).map(|_| ());
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(result, Ok(()), "{}", doc.text());
 }

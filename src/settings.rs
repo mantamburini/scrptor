@@ -116,7 +116,7 @@ pub(crate) fn named<'a>(
                 .next()
                 .is_some_and(|key| key.leaf_text() == name)
         })?;
-    let value = pair.children().last()?;
+    let value = pair.children().next_back()?;
     Some((pair, value))
 }
 
@@ -182,7 +182,7 @@ fn margins(node: &LinkedNode, automatic: f64) -> Option<Margins> {
     for pair in node.children().filter(|c| c.kind() == SyntaxKind::Named) {
         let key = pair.children().next()?;
         let index = NAMES.iter().position(|n| key.leaf_text() == *n)?;
-        sides[index] = Some(cm(&pair.children().last()?)?);
+        sides[index] = Some(cm(&pair.children().next_back()?)?);
     }
     let [top, bottom, left, right, x, y, rest] = sides;
     let rest = rest.unwrap_or(automatic);
@@ -349,12 +349,12 @@ pub(crate) fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize
 pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
     let close = args
         .children()
-        .last()
+        .next_back()
         .map_or(args.range().end, |c| c.offset());
     let last = args
         .children()
         .filter(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::RightParen)
-        .last();
+        .next_back();
     match last {
         Some(node) if node.kind() == SyntaxKind::LeftParen => (close..close, argument.to_owned()),
         Some(node) => {

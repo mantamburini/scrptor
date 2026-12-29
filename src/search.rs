@@ -98,11 +98,8 @@ fn collect(node: &LinkedNode, out: &mut Vec<Glyph>) {
             if let Some(inner) = body(&child) {
                 collect(&inner, out);
             }
-        } else if kind == SyntaxKind::Markup {
-            out.push(None);
-            collect(&child, out);
-            out.push(None);
-        } else if is_marked_block(kind) || kind == SyntaxKind::Parbreak {
+        } else if is_marked_block(kind) || matches!(kind, SyntaxKind::Markup | SyntaxKind::Parbreak)
+        {
             out.push(None);
             collect(&child, out);
             out.push(None);

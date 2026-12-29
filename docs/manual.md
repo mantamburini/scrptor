@@ -14,6 +14,7 @@
 - [Tables](#tables)
 - [Images](#images)
 - [Notes, page breaks, contents](#notes-page-breaks-contents)
+- [References, citations, formulas](#references-citations-formulas)
 - [Links](#links)
 - [Typst code](#typst-code)
 - [Language](#language)
@@ -102,7 +103,7 @@ It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If th
 
 ## Tables
 
-**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. A header row is repeated at the top of every page the table goes to.
+**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. With a caption it also gets a number. A header row is repeated at the top of every page the table goes to.
 
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row.
 - The **Table** menu, also under the right button, adds and deletes rows and columns around the caret.
@@ -129,6 +130,12 @@ All in the **Insert** menu.
 **Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
 
 To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted.
+
+## References, citations, formulas
+
+- **Insert > Cross-Reference** (Ctrl+Alt+R) lists headings, figures and tables: type part of the text and press Enter. Figures and tables are referred to by number, always up to date. Headings too, if they are numbered; otherwise by a link with their text, which does not follow later changes of the heading.
+- **Insert > Citation** (Ctrl+Alt+C) lists the entries of the bibliography by title, author, year and key. The first time it asks for the file, BibLaTeX (`.bib`) or Hayagriva (`.yml`), and adds the bibliography at the end of the document.
+- **Insert > Formula** (Ctrl+Alt+M), or **Formula on Its Own Line**, adds a formula and opens it in the code panel: the page shows it while it is written. The buttons above the code add fractions, roots, sums, Greek letters and more. Formulas follow the [syntax of Typst](https://typst.app/docs/reference/math/). **Esc** goes back to the text; a double click on a formula opens it again.
 
 ## Links
 
@@ -173,6 +180,9 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+F | footnote, and back to the text |
 | Ctrl+Enter | page break |
 | Ctrl+Shift+Q | block quote |
+| Ctrl+Alt+R | cross-reference |
+| Ctrl+Alt+C | citation |
+| Ctrl+Alt+M | formula |
 | Ctrl+K | link |
 | Ctrl+E | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |

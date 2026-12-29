@@ -1,5 +1,5 @@
-//! Image files: Typst only reads those in the folder of the document, so the others
-//! are copied there.
+//! Files used by the document, mostly images: Typst only reads those in the folder of
+//! the document, so the others are copied there.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 pub const EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"];
 
 /// The folder, next to the document, where images are copied.
-const FOLDER: &str = "images";
+pub const FOLDER: &str = "images";
 
 /// Whether the file looks like an image from its name.
 pub fn is_image(path: &Path) -> bool {
@@ -18,11 +18,11 @@ pub fn is_image(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// The path to write in the document at `document` to show `image`; the file is
-/// copied if it is outside of the document's folder.
-pub fn link(document: &Path, image: &Path) -> io::Result<String> {
+/// The path to write in the document at `document` to use `file`, which is copied to
+/// the folder `target`, next to the document, if it is outside of the document's folder.
+pub fn link(document: &Path, file: &Path, target: &str) -> io::Result<String> {
     let folder = document.parent().unwrap_or(Path::new("."));
-    let inside = image
+    let inside = file
         .canonicalize()?
         .strip_prefix(folder.canonicalize()?)
         .ok()
@@ -30,17 +30,14 @@ pub fn link(document: &Path, image: &Path) -> io::Result<String> {
     if let Some(path) = inside {
         return Ok(path);
     }
-    let name = image
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("image");
-    store(document, name, &fs::read(image)?)
+    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("image");
+    store(document, target, name, &fs::read(file)?)
 }
 
-/// Writes a new image next to the document and returns its path. An existing file is
+/// Writes a new file in the folder `target`, next to the document, and returns its path. An existing file is
 /// never overwritten: the name gets a number, unless the content is the same.
-pub fn store(document: &Path, name: &str, content: &[u8]) -> io::Result<String> {
-    let folder = document.parent().unwrap_or(Path::new(".")).join(FOLDER);
+pub fn store(document: &Path, target: &str, name: &str, content: &[u8]) -> io::Result<String> {
+    let folder = document.parent().unwrap_or(Path::new(".")).join(target);
     fs::create_dir_all(&folder)?;
     let (stem, extension) = name.rsplit_once('.').unwrap_or((name, "png"));
     for number in 1.. {
@@ -58,7 +55,11 @@ pub fn store(document: &Path, name: &str, content: &[u8]) -> io::Result<String> 
             }
             Err(error) => return Err(error),
         }
-        return Ok(format!("{FOLDER}/{name}"));
+        return Ok(if target.is_empty() {
+            name
+        } else {
+            format!("{target}/{name}")
+        });
     }
     unreachable!("there is always another number")
 }

@@ -41,6 +41,10 @@ menu-image = _Image…
 menu-footnote = _Footnote
 menu-page-break = Page _Break
 menu-contents = _Table of Contents
+menu-reference = Cross-_Reference…
+menu-citation = _Citation…
+menu-formula = For_mula
+menu-formula-alone = Formula on Its _Own Line
 menu-link = _Link…
 menu-open-link = _Open Link
 menu-remove-link = _Remove Link
@@ -197,3 +201,18 @@ table-columns = Columns
 table-header = Header row
 table-header-use = Repeated at the top of every page
 table-none = The caret is not in a simple table.
+
+## References, citations
+
+pick-search = Search
+pick-insert = Insert
+place-title = Refer To
+place-heading = Heading
+place-figure = Figure
+place-table = Table
+place-none = Nothing to refer to
+place-none-body = References lead to headings, figures and tables with a caption.
+citation-title = Cite
+citation-file = Choose the Bibliography
+citation-type = Bibliographies (BibLaTeX, Hayagriva)
+citation-failed = Cannot read the bibliography

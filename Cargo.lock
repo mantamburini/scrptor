@@ -2578,6 +2578,7 @@ dependencies = [
  "comemo",
  "fluent-bundle",
  "gtk4",
+ "hayagriva",
  "libadwaita",
  "typst",
  "typst-kit",

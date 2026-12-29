@@ -13,6 +13,7 @@
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
 | `src/tables.rs` | rows and columns of simple tables |
+| `src/references.rs` | places to refer to, labels, bibliography |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |

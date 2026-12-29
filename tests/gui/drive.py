@@ -750,6 +750,56 @@ def tables(session: Session) -> None:
         program.wait(5)
 
 
+def references(session: Session) -> None:
+    """Cross-reference, citation from a new bibliography and formula."""
+    folder = OUT / "references-test"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    (OUT / "books.bib").write_text(
+        "@book{rossi, author={Rossi, Anna}, title={First Title}, date={1999}, publisher={P}}\n"
+        "@book{verdi, author={Verdi, Ugo}, title={Second Title}, date={2001}, publisher={P}}\n"
+    )
+    document = folder / "references.typ"
+    document.write_text("= Apples\n\n= Pears\n\nText")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Alt_L", "r")
+        time.sleep(1.5)
+        session.type("pear")
+        time.sleep(0.5)
+        session.picture(program, "31-reference.png")
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "Alt_L", "c")
+        time.sleep(1.5)
+        session.type(str(OUT / "books.bib"))
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(2.5)
+        session.type("verdi")
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "Alt_L", "m")
+        time.sleep(0.8)
+        session.type("y^2")
+        time.sleep(0.8)
+        session.picture(program, "32-formula.png")
+        session.key("Escape")
+        session.type(" end")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == (
+            "= Apples\n\n= Pears <pears>\n\nText#link(<pears>)[Pears]#cite(<verdi>)$y^2$ end"
+            '\n\n#bibliography("books.bib")\n'
+        ), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -783,7 +833,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

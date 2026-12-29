@@ -35,13 +35,18 @@ pub enum TableChange {
     DeleteTable,
 }
 
-/// The text of a new table.
-pub fn new_table(rows: usize, columns: usize, header: bool) -> String {
+/// The text of a new table; `caption` is Typst text.
+pub fn new_table(rows: usize, columns: usize, header: bool, caption: &str) -> String {
     let line = vec!["[]"; columns].join(", ");
     // As wide as the text, all the same.
     let widths = vec!["1fr"; columns].join(", ");
     let one = if columns == 1 { "," } else { "" };
-    let mut out = format!("#table(\n  columns: ({widths}{one}),\n");
+    let start = if caption.is_empty() {
+        "#table"
+    } else {
+        "#figure(table"
+    };
+    let mut out = format!("{start}(\n  columns: ({widths}{one}),\n");
     for row in 0..rows {
         out += &if row == 0 && header {
             format!("  table.header({line}),\n")
@@ -49,7 +54,11 @@ pub fn new_table(rows: usize, columns: usize, header: bool) -> String {
             format!("  {line},\n")
         };
     }
-    out + ")"
+    if caption.is_empty() {
+        out + ")"
+    } else {
+        format!("{out}), caption: [{caption}])")
+    }
 }
 
 /// Reads a table; none if it is not a simple one.
@@ -57,7 +66,7 @@ pub(crate) fn read(call: &LinkedNode) -> Option<Table> {
     if call.kind() != SyntaxKind::FuncCall || call_name(call).as_deref() != Some("table") {
         return None;
     }
-    let args = call.children().last()?;
+    let args = call.children().next_back()?;
     let (_, widths) = named(&args, "columns")?;
     let width_items: Vec<_> = match widths.kind() {
         SyntaxKind::Int => Vec::new(),
@@ -85,12 +94,12 @@ pub(crate) fn read(call: &LinkedNode) -> Option<Table> {
             SyntaxKind::ContentBlock => cells.push(child.range()),
             SyntaxKind::FuncCall => {
                 let name = child.children().next()?;
-                let is_header = name.children().last()?.leaf_text() == "header"
+                let is_header = name.children().next_back()?.leaf_text() == "header"
                     && name.children().next()?.leaf_text() == "table";
                 if !is_header || !cells.is_empty() {
                     return None;
                 }
-                for cell in child.children().last()?.children() {
+                for cell in child.children().next_back()?.children() {
                     match cell.kind() {
                         SyntaxKind::ContentBlock => cells.push(cell.range()),
                         kind if is_glue(kind) || kind == SyntaxKind::Named => {}

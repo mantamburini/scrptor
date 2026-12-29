@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 2.7
+- **Next item:** 3.2
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -69,9 +69,9 @@ Leads to version 0.2: complete reports and articles.
 - [x] **2.4 Images.** From file, clipboard or drag and drop, with width and caption. *Done when:* the path written in the `.typ` is relative to the document.
 - [x] **2.5 Simple tables.** Create, write in the cells, move with Tab, add and remove rows and columns. *Done when:* it works on the tables created by the editor and leaves alone those it does not understand.
 - [x] **2.6 Table of contents, page break, block quote.**
-- [ ] **2.7 Cross-references.** Chosen from a list of headings, figures and tables.
-- [ ] **2.8 Bibliography.** Citations chosen from a BibLaTeX or Hayagriva file.
-- [ ] **2.9 Formulas.** Insertion and editing with preview; a complete visual editor is out of 1.0.
+- [x] **2.7 Cross-references.** Chosen from a list of headings, figures and tables.
+- [x] **2.8 Bibliography.** Citations chosen from a BibLaTeX or Hayagriva file.
+- [x] **2.9 Formulas.** Insertion and editing with preview; a complete visual editor is out of 1.0.
 
 ## Phase 3: look of the document
 
@@ -136,3 +136,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 2.3, 2.6 | Footnotes, page break, table of contents, block quote. Code next to the caret can be deleted with two keys. Fixed: a word typed before a space lost its own space. |
 | 2026-12-29 | 2.4 | Images from file, clipboard and drag and drop, with caption and width. |
 | 2026-12-29 | 2.5 | Simple tables: insert, move with Tab, add and delete rows and columns. Empty cells can be clicked. |
+| 2026-12-29 | 2.7, 2.8, 2.9 | Cross-references, citations from BibLaTeX and Hayagriva files, formulas with a palette and the page as preview. Phase 2 is complete. |

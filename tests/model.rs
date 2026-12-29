@@ -802,11 +802,11 @@ fn table(change: TableChange) -> impl FnOnce(&mut Document) {
 fn new_tables() {
     check(
         "a|",
-        |d| _ = d.insert_table(2, 2, true),
+        |d| _ = d.insert_table(2, 2, true, ""),
         "a\n\n#table(\n  columns: (1fr, 1fr),\n  table.header([|], []),\n  [], [],\n)\n\n",
     );
     let mut doc = open("|");
-    doc.insert_table(1, 2, false).unwrap();
+    doc.insert_table(1, 2, false, "").unwrap();
     let (text, places) = doc.layout_text();
     assert_eq!(places.len(), 2);
     assert_eq!(text.matches("[\u{a0}]").count(), 2);
@@ -912,6 +912,110 @@ fn other_tables_are_left_alone() {
     ] {
         check(text, table(TableChange::RowBelow), text);
     }
+}
+
+fn refer(index: usize) -> impl FnOnce(&mut Document) {
+    move |d| {
+        let places = d.places();
+        d.insert_reference(&places[index]).unwrap();
+    }
+}
+
+#[test]
+fn places_to_refer_to() {
+    use scrptor::references::PlaceKind::{Figure, Heading, Table};
+    let doc = Document::new(
+        "= One *two* <a>\n\n#figure(image(\"x\"), caption: [A _b_]) <f:x>\n\n#figure(table(columns: 1, [a]))\n\n== Three\n<b>\n#f(figure[a])",
+    );
+    let places: Vec<_> = doc
+        .places()
+        .into_iter()
+        .map(|p| (p.kind, p.text, p.label.unwrap_or_default()))
+        .collect();
+    let expected = [
+        (Heading, "One two", "a"),
+        (Figure, "A b", "f:x"),
+        (Table, "", ""),
+        (Heading, "Three", ""),
+    ];
+    assert_eq!(places.len(), expected.len(), "{places:?}");
+    for (found, (kind, text, label)) in places.iter().zip(expected) {
+        assert_eq!(
+            (found.0, found.1.as_str(), found.2.as_str()),
+            (kind, text, label)
+        );
+    }
+}
+
+#[test]
+fn cross_references() {
+    check(
+        "= Àb #1\n\nSee |.",
+        refer(0),
+        "= Àb #1 <àb-1>\n\nSee #link(<àb-1>)[Àb \\#1]|.",
+    );
+    check(
+        "See |\n\n= A <x>",
+        refer(0),
+        "See #link(<x>)[A]|\n\n= A <x>",
+    );
+    check(
+        "#set heading(numbering: \"1.\")\n\nSee |(b)\n\n= A",
+        refer(0),
+        "#set heading(numbering: \"1.\")\n\nSee #ref(<a>)|\\(b)\n\n= A <a>",
+    );
+    check(
+        "#figure([x], caption: [Cat])\n\n<fig-cat>\n\nSee |",
+        refer(0),
+        "#figure([x], caption: [Cat]) <fig-cat-2>\n\n<fig-cat>\n\nSee #ref(<fig-cat-2>)|",
+    );
+}
+
+#[test]
+fn citations() {
+    check(
+        "a |",
+        |d| {
+            d.add_bibliography("b.bib").unwrap();
+            d.insert_citation("x1").unwrap();
+            typed(".")(d)
+        },
+        "a #cite(<x1>)\\.|\n\n#bibliography(\"b.bib\")\n",
+    );
+    check(
+        "a |",
+        |d| d.insert_citation("a/b").unwrap(),
+        "a #cite(label(\"a/b\"))|",
+    );
+    assert_eq!(
+        open("|a #bibliography((\"x.bib\", \"y.bib\"))")
+            .bibliography()
+            .as_deref(),
+        Some("x.bib")
+    );
+    assert_eq!(open("|a").bibliography(), None);
+}
+
+#[test]
+fn formulas() {
+    check(
+        "a| b",
+        |d| assert_eq!(d.insert_formula(false), Ok(1..4)),
+        "a$x$| b",
+    );
+    check(
+        "a|",
+        |d| assert_eq!(d.insert_formula(true), Ok(3..8)),
+        "a\n\n$ x $\n\n|",
+    );
+    check(
+        "a| b",
+        |d| {
+            let _ = d.insert_formula(false);
+            typed("c")(d)
+        },
+        "a$x$c| b",
+    );
 }
 
 fn copied(from: &str) -> (String, String) {
@@ -1039,7 +1143,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(29);
+            let action = next(32);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -1057,7 +1161,15 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
-                26 => drop(doc.insert_table(1, 2, next(2) == 0)),
+                29 => drop(doc.insert_formula(next(2) == 0)),
+                30 => drop(doc.insert_citation("k")),
+                31 => {
+                    let places = doc.places();
+                    if !places.is_empty() {
+                        let _ = doc.insert_reference(&places[next(places.len() as u64) as usize]);
+                    }
+                }
+                26 => drop(doc.insert_table(1, 2, next(2) == 0, "c")),
                 27 => drop(doc.next_cell(next(2) == 0)),
                 28 => {
                     use TableChange::*;

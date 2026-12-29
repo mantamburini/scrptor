@@ -11,6 +11,7 @@ use scrptor::images;
 use scrptor::map::Hit;
 use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
+use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 
@@ -19,6 +20,7 @@ use crate::find_bar::FindBar;
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
 use crate::page_view::PageView;
+use crate::picker::pick;
 use crate::setup;
 use crate::worker::{self, Answer, Job};
 
@@ -58,7 +60,7 @@ struct Editor {
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
     find_bar: FindBar,
-    code: CodePanel,
+    code: Rc<CodePanel>,
     /// The code clicked last, until something else is.
     /// Length of the text when the panel last followed it.
     code_length: Cell<usize>,
@@ -281,7 +283,8 @@ impl Editor {
         content.add_top_bar(&tools);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
-        let code = CodePanel::new();
+        let code = Rc::new(CodePanel::new());
+        code.connect_pieces();
         let sides = gtk::Paned::builder()
             .start_child(&scroller)
             .end_child(&code.root)
@@ -917,6 +920,16 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_image().await });
         });
+        add("reference", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_place().await });
+        });
+        add("citation", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_citation().await });
+        });
+        add("formula", |e| e.new_formula(false));
+        add("formula-alone", |e| e.new_formula(true));
         add("footnote", |e| e.edit(Document::footnote));
         add("quote", |e| e.edit(Document::toggle_quote));
         add("page-break", |e| {
@@ -1059,6 +1072,102 @@ impl Editor {
         }
     }
 
+    // ------------------------------------------ references, citations, formulas
+
+    async fn choose_place(&self) {
+        let places = self.document.borrow().places();
+        if places.is_empty() {
+            return self.alert(&tr("place-none"), &tr("place-none-body"));
+        }
+        let items: Vec<_> = places
+            .iter()
+            .map(|place| {
+                let kind = tr(match place.kind {
+                    PlaceKind::Heading => "place-heading",
+                    PlaceKind::Figure => "place-figure",
+                    PlaceKind::Table => "place-table",
+                });
+                if place.text.is_empty() {
+                    (kind, String::new())
+                } else {
+                    (place.text.clone(), kind)
+                }
+            })
+            .collect();
+        if let Some(index) = pick(&self.window, &tr("place-title"), &items).await {
+            self.edit(|d| d.insert_reference(&places[index]));
+        }
+        self.view.grab_focus();
+    }
+
+    async fn choose_citation(&self) {
+        let Some(document) = self.need_file().await else {
+            return;
+        };
+        let known = self.document.borrow().bibliography();
+        let is_new = known.is_none();
+        let path = match known {
+            Some(path) => path,
+            None => match self.choose_bibliography(&document).await {
+                Some(path) => path,
+                None => return,
+            },
+        };
+        let folder = document.parent().unwrap_or(std::path::Path::new("."));
+        let entries = match read_bibliography(&folder.join(path.trim_start_matches('/'))) {
+            Ok(entries) => entries,
+            Err(error) => return self.alert(&tr("citation-failed"), &error),
+        };
+        let items: Vec<_> = entries
+            .iter()
+            .map(|e| (e.title.clone(), format!("{} [{}]", e.about, e.key)))
+            .collect();
+        if let Some(index) = pick(&self.window, &tr("citation-title"), &items).await {
+            let group = self.document.borrow_mut().start_group();
+            if is_new {
+                self.edit(|d| d.add_bibliography(&path));
+            }
+            self.edit(|d| d.insert_citation(&entries[index].key));
+            self.document.borrow_mut().end_group(group);
+        }
+        self.view.grab_focus();
+    }
+
+    /// Asks for the file of the bibliography, copied next to the document if needed.
+    async fn choose_bibliography(&self, document: &std::path::Path) -> Option<String> {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(&tr("citation-type")));
+        for extension in ["bib", "yml", "yaml"] {
+            filter.add_suffix(extension);
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("citation-file"))
+            .filters(&filters)
+            .build();
+        dialog.set_initial_folder(document.parent().map(gio::File::for_path).as_ref());
+        let file = dialog.open_future(Some(&self.window)).await.ok()?;
+        match images::link(document, &file.path()?, "") {
+            Ok(path) => Some(path),
+            Err(error) => {
+                self.alert(&tr("citation-failed"), &error.to_string());
+                None
+            }
+        }
+    }
+
+    /// Adds a formula and opens it in the panel: the page is its preview.
+    fn new_formula(&self, alone: bool) {
+        let mut formula = None;
+        self.edit(|d| d.insert_formula(alone).map(|range| formula = Some(range)));
+        if let Some(range) = formula {
+            self.clicked_code.replace(Some(range));
+            self.open_code();
+            self.code.select_inside();
+        }
+    }
+
     // --------------------------------------------------------------- tables
 
     async fn new_table(&self) {
@@ -1074,6 +1183,8 @@ impl Editor {
         group.add(&columns);
         group.add(&rows);
         group.add(&header);
+        let caption = adw::EntryRow::builder().title(tr("image-caption")).build();
+        group.add(&caption);
         let dialog = adw::AlertDialog::new(Some(&tr("table-new")), None);
         dialog.set_extra_child(Some(&group));
         dialog.add_responses(&[
@@ -1087,7 +1198,7 @@ impl Editor {
             rows.update();
             columns.update();
             let size = (rows.value() as usize, columns.value() as usize);
-            self.edit(|d| d.insert_table(size.0, size.1, header.is_active()));
+            self.edit(|d| d.insert_table(size.0, size.1, header.is_active(), &caption.text()));
         }
         self.view.grab_focus();
     }
@@ -1165,7 +1276,7 @@ impl Editor {
         let Some(width) = self.ask_width("image-new", 80.0, Some(&caption)).await else {
             return;
         };
-        match images::link(&document, image) {
+        match images::link(&document, image, images::FOLDER) {
             Ok(path) => self.edit(|d| d.insert_image(&path, width, &caption.text())),
             Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
         }
@@ -1176,7 +1287,12 @@ impl Editor {
         let Some(document) = self.need_file().await else {
             return;
         };
-        match images::store(&document, "image.png", &texture.save_to_png_bytes()) {
+        match images::store(
+            &document,
+            images::FOLDER,
+            "image.png",
+            &texture.save_to_png_bytes(),
+        ) {
             Ok(path) => self.edit(|d| d.insert_image(&path, 80.0, "")),
             Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
         }
