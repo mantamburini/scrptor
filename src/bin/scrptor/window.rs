@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -65,6 +66,8 @@ struct Editor {
     status: gtk::Label,
     /// Page and words, at the bottom right.
     counts: gtk::Label,
+    /// How large the page is shown, between the buttons that change it.
+    zoom_label: gtk::Button,
     counting: Cell<bool>,
     outline: Outline,
     spelling: Cell<bool>,
@@ -213,6 +216,30 @@ fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
         .build()
 }
 
+/// The names of the paragraph styles in the list, each a little like its style.
+fn style_names() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let name = item.item().and_downcast::<gtk::StringObject>();
+        let class = match item.position() {
+            1 => "title-1",
+            2 => "title-2",
+            3 => "title-3",
+            _ => "body",
+        };
+        let label = gtk::Label::builder()
+            .label(name.map_or_else(String::new, |n| n.string().into()))
+            .xalign(0.0)
+            .css_classes([class])
+            .build();
+        item.set_child(Some(&label));
+    });
+    factory
+}
+
 fn style_button(icon: &str, tooltip: &str) -> gtk::ToggleButton {
     gtk::ToggleButton::builder()
         .icon_name(icon)
@@ -248,6 +275,25 @@ impl Editor {
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         bottom.append(&status);
         bottom.append(&counts);
+        let zoom_label = gtk::Button::builder()
+            .label("100%")
+            .tooltip_text(tr("tip-zoom-reset"))
+            .action_name("win.zoom-reset")
+            .focus_on_click(false)
+            .width_request(56)
+            .css_classes(["flat", "caption", "numeric"])
+            .build();
+        let zoom = gtk::Box::builder()
+            .margin_end(6)
+            .css_classes(["zoom"])
+            .build();
+        let smaller = button("zoom-out-symbolic", &tr("tip-zoom-out"), "win.zoom-out");
+        let larger = button("zoom-in-symbolic", &tr("tip-zoom-in"), "win.zoom-in");
+        for button in [&smaller, &zoom_label, &larger] {
+            button.add_css_class("flat");
+            zoom.append(button);
+        }
+        bottom.append(&zoom);
         let formats: Vec<_> = [
             (Style::Bold, "format-text-bold-symbolic", "tip-bold"),
             (Style::Italic, "format-text-italic-symbolic", "tip-italic"),
@@ -288,6 +334,7 @@ impl Editor {
             gtk::DropDown::from_strings(&names.each_ref().map(String::as_str))
         };
         styles.set_tooltip_text(Some(&tr("tip-style")));
+        styles.set_list_factory(Some(&style_names()));
         let size = gtk::Entry::builder()
             .width_chars(4)
             .max_width_chars(4)
@@ -313,6 +360,7 @@ impl Editor {
         context_menu.set_parent(&view);
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
+        header.pack_start(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
         let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
         // In a narrow window the buttons scroll instead of holding it wide.
         let toolbar = gtk::ScrolledWindow::builder()
@@ -338,6 +386,7 @@ impl Editor {
         tools.append(&separator());
         tools.append(&styles);
         tools.append(&size_box);
+        tools.append(&separator());
         for (_, button) in &formats {
             tools.append(button);
         }
@@ -370,7 +419,6 @@ impl Editor {
 
         let content = adw::ToolbarView::new();
         content.add_top_bar(&header);
-        content.add_top_bar(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
         content.add_top_bar(&toolbar);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
@@ -409,6 +457,7 @@ impl Editor {
             scroller,
             status,
             counts,
+            zoom_label,
             counting: Cell::new(false),
             outline,
             spelling: Cell::new(true),
@@ -623,6 +672,18 @@ impl Editor {
             .map_or(tr("untitled"), |n| n.to_string_lossy().into_owned());
         let mark = if doc.is_modified() { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
+        let folder = self
+            .file
+            .borrow()
+            .as_ref()
+            .and_then(|f| f.path()?.parent().map(PathBuf::from));
+        self.title
+            .set_subtitle(&folder.map_or_else(String::new, |folder| {
+                match folder.strip_prefix(glib::home_dir()) {
+                    Ok(inside) => Path::new("~").join(inside).display().to_string(),
+                    Err(_) => folder.display().to_string(),
+                }
+            }));
         self.window.set_title(Some(&name));
     }
 
@@ -2215,6 +2276,8 @@ impl Editor {
 
     fn zoom(&self, factor: f64) {
         self.view.set_zoom(self.view.zoom() * factor);
+        let percent = (self.view.zoom() * 100.0).round();
+        self.zoom_label.set_label(&format!("{percent}%"));
         self.update_view();
     }
 

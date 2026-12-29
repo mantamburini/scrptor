@@ -90,7 +90,7 @@ mod imp {
             let (top, bottom) = self.visible.get();
             // Neutral grey desk, readable with both light and dark themes.
             let desk = graphene::Rect::new(0.0, 0.0, view.width() as f32, view.height() as f32);
-            snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.2), &desk);
+            snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.16), &desk);
             let textures = self.textures.borrow();
             let layout = self.layout.borrow();
             let selection = self.selection.borrow();
@@ -99,8 +99,11 @@ mod imp {
                     continue;
                 }
                 let outline = gsk::RoundedRect::from_rect(rect, 0.0);
-                let shadow = gdk::RGBA::new(0.0, 0.0, 0.0, 0.35);
-                snapshot.append_outset_shadow(&outline, &shadow, 0.0, 1.0, 0.0, 6.0);
+                // A thin edge and a soft shadow, as of a sheet on a desk.
+                let edge = gdk::RGBA::new(0.0, 0.0, 0.0, 0.12);
+                snapshot.append_outset_shadow(&outline, &edge, 0.0, 0.0, 1.0, 0.0);
+                let shadow = gdk::RGBA::new(0.0, 0.0, 0.0, 0.18);
+                snapshot.append_outset_shadow(&outline, &shadow, 0.0, 3.0, 0.0, 14.0);
                 match textures.get(&page) {
                     Some(texture) => snapshot.append_texture(texture, &rect),
                     None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),

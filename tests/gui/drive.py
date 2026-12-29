@@ -159,7 +159,7 @@ def basics(session: Session) -> None:
         )
         assert document.read_text() == expected, "unexpected text"
         session.key("Control_L", "Home")
-        session.click(300, 366)
+        session.click(300, 340)
         session.type("X")
         session.picture(program, "4-click.png")
         session.key("Control_L", "s")
@@ -571,7 +571,7 @@ def code_panel(session: Session) -> None:
     try:
         # Six steps right: before the formula. Ctrl+E would take the whole document,
         # so the formula is clicked twice.
-        session.double_click(292, 236)
+        session.double_click(292, 210)
         time.sleep(0.5)
         session.key("Control_L", "a")
         session.type("$a c$")
@@ -725,7 +725,7 @@ def images(session: Session) -> None:
         expected = '#figure(image("images/picture.svg", width: 80%), caption: [A box])'
         assert text == f"Text\n\n{expected}\n\n", repr(text)
         assert (folder / "images/picture.svg").exists()
-        session.double_click(550, 350)
+        session.double_click(550, 324)
         time.sleep(1)
         session.picture(program, "28-image-width.png")
         session.key("Control_L", "a")
@@ -877,7 +877,7 @@ def under_a_table(session: Session) -> None:
         return document.read_text()
 
     try:
-        session.click(400, 600)
+        session.click(400, 574)
         session.type("one")
         session.key("Return")
         session.key("Control_L", "Shift_L", "k")
@@ -887,13 +887,13 @@ def under_a_table(session: Session) -> None:
         session.key("Control_L", "Shift_L", "k")
         time.sleep(0.6)
         # Back to the page, with the panel open.
-        session.click(400, 700)
+        session.click(400, 674)
         session.key("Control_L", "End")
         session.type("three")
         time.sleep(0.6)
         session.picture(program, "50-live-code.png")
         # What was written on the page is in the panel too: nothing gets lost.
-        session.click(950, 600)
+        session.click(950, 574)
         session.key("Control_L", "End")
         session.type("4")
         time.sleep(0.6)
@@ -918,15 +918,15 @@ def sizes(session: Session) -> None:
         return document.read_text()
 
     try:
-        session.double_click(258, 238)
+        session.double_click(258, 212)
         session.picture(program, "47-size.png")
-        session.click(334, 89)
+        session.click(334, 63)
         session.type("20")
         session.key("Return")
         time.sleep(0.5)
         text = saved()
         assert text == "#text(size: 20pt)[One] two", repr(text)
-        session.click(391, 89)
+        session.click(391, 63)
         time.sleep(0.6)
         session.picture(program, "48-size-list.png")
         session.key("Home")
@@ -955,7 +955,7 @@ def writing(session: Session) -> None:
         time.sleep(0.5)
         session.picture(program, "45-broken-code.png")
         # The rest of the page still answers to the mouse and the keyboard.
-        session.click(292, 280)
+        session.click(292, 254)
         session.key("Control_L", "End")
         session.key("Return")
         session.key("Return")
@@ -1008,7 +1008,7 @@ def outline(session: Session) -> None:
         session.key("F9")
         time.sleep(0.8)
         # The tenth row, then writing goes on in the heading.
-        session.click(110, 184 + 9 * 38)
+        session.click(110, 158 + 9 * 38)
         time.sleep(1)
         session.type("X")
         time.sleep(0.8)
@@ -1033,13 +1033,13 @@ def spelling(session: Session) -> None:
     program = session.start(document)
     try:
         time.sleep(1.5)
-        session.click(265, 236, 0x111)
+        session.click(265, 210, 0x111)
         time.sleep(0.8)
         session.picture(program, "37-spelling.png")
         session.key("Down")
         session.key("Return")
         time.sleep(0.8)
-        session.click(265, 262, 0x111)
+        session.click(265, 236, 0x111)
         time.sleep(0.8)
         # No suggestion here: the first item adds the word.
         session.key("Down")
@@ -1067,7 +1067,7 @@ def included(session: Session) -> None:
     document.write_text('Here\n\n#include "part.typ"')
     program = session.start(document)
     try:
-        session.double_click(265, 262)
+        session.double_click(265, 236)
         time.sleep(3)
         session.key("Control_L", "Home")
         session.type("New ")
@@ -1083,7 +1083,7 @@ def included(session: Session) -> None:
         program.wait(5)
 
 
-def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
+def caret_seen(session: Session, program, top: int = 225, bottom: int = 255) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for attempt in range(8):
         session.picture(program, "8-empty-paragraph.png")
@@ -1102,7 +1102,7 @@ def new_document(session: Session) -> None:
     program = session.start()
     try:
         session.picture(program, "7-new.png")
-        assert caret_seen(session, program, top=216, bottom=251), "no caret in a new document"
+        assert caret_seen(session, program, top=190, bottom=225), "no caret in a new document"
         session.type("List")
         session.key("Return")
         assert caret_seen(session, program), "no caret in the empty paragraph"
@@ -1114,9 +1114,16 @@ def new_document(session: Session) -> None:
 
 def readme_picture(session: Session) -> None:
     """The picture of the README: copy it to docs/images when the window changes."""
-    document = OUT / "path.typ"
+    # The title shows the folder: a neutral one.
+    home = OUT / "home"
+    document = home / "Documents" / "path.typ"
+    document.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(Path(__file__).parents[2] / "docs/images/window.typ", document)
+    before = dict(session.env)
+    session.env["HOME"] = str(home)
     program = session.start(document)
+    session.env.clear()
+    session.env.update(before)
     try:
         session.key("F9")
         time.sleep(1.2)

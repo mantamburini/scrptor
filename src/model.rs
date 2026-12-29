@@ -830,7 +830,13 @@ impl Document {
         // At the start of a format, which may become a function with its own lines.
         // An address goes on up to the next space, code included.
         let swallows = |c: char| "#*_[$`<@\\".contains(c);
-        if ch == '/' && line_before_address(head) && self.text()[pos..].starts_with(swallows) {
+        if ch == '/'
+            && line_before_address(head)
+            && self.text()[pos..]
+                .split(char::is_whitespace)
+                .next()
+                .is_some_and(|word| word.contains(swallows))
+        {
             return "\\/".into();
         }
         let line = if opened_at(&root, pos).is_some() {
