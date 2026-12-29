@@ -8,4 +8,5 @@ pub mod recovery;
 pub mod search;
 pub mod settings;
 pub mod syntax;
+pub mod tables;
 pub mod world;

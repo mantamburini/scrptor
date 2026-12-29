@@ -65,7 +65,7 @@ fn split(text: &str) {
             compile.push(t.elapsed());
         }
         let t = Instant::now();
-        PageMap::new(&document, world.main_source(), None);
+        PageMap::new(&document, world.main_source(), Vec::new());
         map.push(t.elapsed());
     }
     report("Typst alone", &mut compile);

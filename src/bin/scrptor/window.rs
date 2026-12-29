@@ -12,6 +12,7 @@ use scrptor::map::Hit;
 use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::syntax::Style;
+use scrptor::tables::TableChange;
 
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
@@ -84,7 +85,7 @@ struct Editor {
     shown: Cell<u64>,
     failed: Cell<bool>,
     /// Text and placeholder of the last layout request.
-    requested: RefCell<(String, Option<usize>)>,
+    requested: RefCell<(String, Vec<usize>)>,
     pending: RefCell<Vec<Move>>,
     /// Column kept while moving up and down.
     column: Cell<Option<f32>>,
@@ -393,12 +394,12 @@ impl Editor {
         let version = self.version.get() + 1;
         self.version.set(version);
         self.follow_code();
-        let (text, placeholder) = self.document.borrow().layout_text();
-        self.requested.replace((text.clone(), placeholder));
+        let (text, placeholders) = self.document.borrow().layout_text();
+        self.requested.replace((text.clone(), placeholders.clone()));
         let _ = self.jobs.send(Job::Layout {
             version,
             text,
-            placeholder,
+            placeholders,
         });
         self.update_state();
     }
@@ -674,7 +675,14 @@ impl Editor {
             gdk::Key::Return | gdk::Key::KP_Enter if extend => self.edit(Document::line_break),
             gdk::Key::Return | gdk::Key::KP_Enter => self.edit(Document::enter),
             gdk::Key::Tab | gdk::Key::ISO_Left_Tab if !ctrl => {
-                self.edit(|d| d.change_level(key == gdk::Key::Tab && !extend));
+                let forward = key == gdk::Key::Tab && !extend;
+                self.edit(|d| {
+                    if d.in_table() && d.list_kind().is_none() {
+                        d.next_cell(!forward)
+                    } else {
+                        d.change_level(forward)
+                    }
+                });
             }
             gdk::Key::Escape if self.document.borrow().in_footnote() => {
                 self.edit(Document::footnote);
@@ -890,6 +898,21 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.open_link().await });
         });
+        add("table", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.new_table().await });
+        });
+        add("row-above", |e| e.change_table(TableChange::RowAbove));
+        add("row-below", |e| e.change_table(TableChange::RowBelow));
+        add("column-before", |e| {
+            e.change_table(TableChange::ColumnBefore)
+        });
+        add("column-after", |e| e.change_table(TableChange::ColumnAfter));
+        add("delete-row", |e| e.change_table(TableChange::DeleteRow));
+        add("delete-column", |e| {
+            e.change_table(TableChange::DeleteColumn)
+        });
+        add("delete-table", |e| e.change_table(TableChange::DeleteTable));
         add("image", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_image().await });
@@ -1033,6 +1056,47 @@ impl Editor {
             button.connect_clicked(move |b| {
                 let _ = b.activate_action(action, None);
             });
+        }
+    }
+
+    // --------------------------------------------------------------- tables
+
+    async fn new_table(&self) {
+        let rows = adw::SpinRow::with_range(1.0, 200.0, 1.0);
+        rows.set_title(&tr("table-rows"));
+        rows.set_value(3.0);
+        let columns = adw::SpinRow::with_range(1.0, 30.0, 1.0);
+        columns.set_title(&tr("table-columns"));
+        columns.set_value(3.0);
+        let header = adw::SwitchRow::builder().title(tr("table-header")).build();
+        header.set_subtitle(&tr("table-header-use"));
+        let group = adw::PreferencesGroup::new();
+        group.add(&columns);
+        group.add(&rows);
+        group.add(&header);
+        let dialog = adw::AlertDialog::new(Some(&tr("table-new")), None);
+        dialog.set_extra_child(Some(&group));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("apply", &tr("table-insert")),
+        ]);
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        if dialog.choose_future(Some(&self.window)).await == "apply" {
+            rows.update();
+            columns.update();
+            let size = (rows.value() as usize, columns.value() as usize);
+            self.edit(|d| d.insert_table(size.0, size.1, header.is_active()));
+        }
+        self.view.grab_focus();
+    }
+
+    fn change_table(&self, change: TableChange) {
+        if self.document.borrow().in_table() {
+            self.edit(|d| d.change_table(change));
+        } else {
+            self.status.set_text(&tr("table-none"));
         }
     }
 

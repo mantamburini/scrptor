@@ -24,6 +24,15 @@ menu-replace = _Sostituisci…
 menu-find-next = Trova s_uccessivo
 menu-find-previous = Trova _precedente
 menu-insert = _Inserisci
+menu-table = _Tabella…
+menu-table-change = _Tabella
+menu-row-above = Inserisci riga _sopra
+menu-row-below = Inserisci riga s_otto
+menu-column-before = Inserisci colonna a s_inistra
+menu-column-after = Inserisci colonna a _destra
+menu-delete-row = Elimina _riga
+menu-delete-column = Elimina _colonna
+menu-delete-table = Elimina _tabella
 menu-image = _Immagine…
 menu-footnote = _Nota a piè di pagina
 menu-page-break = _Interruzione di pagina
@@ -174,3 +183,13 @@ image-width = Larghezza (% del testo)
 image-failed = Impossibile inserire l’immagine
 image-save-title = Salvare prima il documento
 image-save-body = Le immagini stanno accanto al documento, che quindi deve avere un posto.
+
+## Tables
+
+table-new = Inserisci tabella
+table-insert = Inserisci
+table-rows = Righe
+table-columns = Colonne
+table-header = Riga di intestazione
+table-header-use = Ripetuta in cima a ogni pagina
+table-none = Il cursore non è in una tabella semplice.

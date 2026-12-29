@@ -326,7 +326,7 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
 }
 
 /// An argument together with the comma and the space that follow or precede it.
-fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize> {
+pub(crate) fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize> {
     let children: Vec<_> = args.children().collect();
     let index = children
         .iter()

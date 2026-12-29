@@ -15,6 +15,7 @@ use crate::syntax::{
     is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
     styles_at, wrapper, wrappers_at,
 };
+use crate::tables::{self, TableChange, new_table};
 
 /// Stands in for "nothing" where the caret sits but Typst would draw no glyph.
 /// It only exists in the text sent to the compiler, never in the document.
@@ -143,17 +144,30 @@ impl Document {
         }
     }
 
-    /// The text for the compiler and, if one was needed, where the placeholder is.
-    pub fn layout_text(&self) -> (String, Option<usize>) {
+    /// The text to lay out. Where the caret would have no place on the page, and in
+    /// the empty cells of tables, it has a stand-in: their offsets in the document
+    /// follow, in order.
+    pub fn layout_text(&self) -> (String, Vec<usize>) {
         let text = self.text();
-        if !self.needs_placeholder() {
-            return (text.to_owned(), None);
+        let mut places = if text.contains("table(") {
+            tables::empty_cells(&LinkedNode::new(self.source.root()))
+        } else {
+            Vec::new()
+        };
+        if self.needs_placeholder()
+            && let Err(index) = places.binary_search(&self.caret)
+        {
+            places.insert(index, self.caret);
         }
-        let mut out = String::with_capacity(text.len() + 2);
-        out.push_str(&text[..self.caret]);
-        out.push(PLACEHOLDER);
-        out.push_str(&text[self.caret..]);
-        (out, Some(self.caret))
+        let mut out = String::with_capacity(text.len() + 2 * places.len());
+        let mut done = 0;
+        for place in &places {
+            out.push_str(&text[done..*place]);
+            out.push(PLACEHOLDER);
+            done = *place;
+        }
+        out.push_str(&text[done..]);
+        (out, places)
     }
 
     fn needs_placeholder(&self) -> bool {
@@ -1117,6 +1131,88 @@ impl Document {
         ];
         let caret = shift_after(quote.end, &edits);
         self.commit(edits, Some(caret), false)
+    }
+
+    // --------------------------------------------------------------- tables
+
+    /// Adds a table and moves into its first cell.
+    pub fn insert_table(&mut self, rows: usize, columns: usize, header: bool) -> Outcome {
+        let code = new_table(rows.max(1), columns.max(1), header);
+        self.as_one_step(|d| {
+            d.insert_block(&code)?;
+            let start = d.caret - "\n\n".len() - code.len();
+            d.caret = start + code.find('[').map_or(0, |i| i + 1);
+            d.anchor = d.caret;
+            Ok(())
+        })
+    }
+
+    /// Whether the caret is in a table that can be changed.
+    pub fn in_table(&self) -> bool {
+        tables::at(&LinkedNode::new(self.source.root()), self.caret).is_some()
+    }
+
+    /// Moves to the next cell or to the previous one; after the last one there is a
+    /// new row.
+    pub fn next_cell(&mut self, back: bool) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let target = if back {
+            cell.checked_sub(1)
+        } else {
+            Some(cell + 1)
+        };
+        let target = target.ok_or(Refusal::Nothing)?;
+        if target == table.cells.len() {
+            return self.change_table(TableChange::RowBelow);
+        }
+        self.set_caret(table.cells[target].end - 1, false);
+        Ok(())
+    }
+
+    /// Adds or deletes rows and columns around the caret.
+    pub fn change_table(&mut self, change: TableChange) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let Some(edits) = table.change(&root, cell, change) else {
+            // Nothing would be left: the table goes, with the figure around it if any.
+            let call = after(&root, table.range.start).ok_or(Refusal::Nothing)?;
+            let code = code_around(&call).ok_or(Refusal::Code)?;
+            (self.anchor, self.caret) = (code.start, code.end);
+            return self.delete_selection();
+        };
+        let edits: Vec<_> = edits
+            .into_iter()
+            .map(|(range, new)| Edit::new(range, new))
+            .collect();
+        let (row, column) = (cell / table.columns, cell % table.columns);
+        let caret = shift(self.caret, &edits);
+        self.commit(edits, Some(caret), false)?;
+
+        // The caret goes to the new cell, or to the one that took the place of its own.
+        let root = LinkedNode::new(self.source.root());
+        let mut node = after(&root, table.range.start);
+        let changed = loop {
+            let Some(n) = node else { return Ok(()) };
+            if let Some(table) = tables::read(&n) {
+                break table;
+            }
+            node = n.parent().cloned();
+        };
+        let (row, column) = match change {
+            TableChange::RowBelow if cell + 1 == table.cells.len() => (row + 1, 0),
+            TableChange::RowBelow => (row + 1, column),
+            TableChange::ColumnAfter => (row, column + 1),
+            _ => (row, column),
+        };
+        let rows = changed.cells.len() / changed.columns;
+        let cell = row.min(rows - 1) * changed.columns + column.min(changed.columns - 1);
+        self.caret = changed.cells[cell].end - 1;
+        self.anchor = self.caret;
+        if let Some(last) = self.undo.last_mut() {
+            last.after = (self.caret, self.anchor);
+        }
+        Ok(())
     }
 
     // --------------------------------------------------------------- images

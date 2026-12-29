@@ -718,6 +718,38 @@ def images(session: Session) -> None:
         program.wait(5)
 
 
+def tables(session: Session) -> None:
+    """A table filled with Tab, then with one more row and one column less."""
+    document = OUT / "table.typ"
+    document.write_text("Text")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Alt_L", "t")
+        time.sleep(1.5)
+        session.key("Return")
+        time.sleep(1)
+        for i, word in enumerate(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]):
+            if i:
+                session.key("Tab")
+            session.type(word)
+        session.picture(program, "29-table.png")
+        session.key("Shift_L", "F10")
+        time.sleep(0.5)
+        session.picture(program, "30-table-menu.png")
+        session.key("Escape")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == (
+            "Text\n\n#table(\n  columns: (1fr, 1fr, 1fr),\n  [a], [b], [c],\n  [d], [e], [f],\n"
+            "  [g], [h], [i],\n  [j], [], [],\n)\n\n"
+        ), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -751,7 +783,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

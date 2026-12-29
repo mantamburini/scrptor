@@ -46,7 +46,7 @@ pub struct PageMap {
 
 struct Builder {
     index: HashMap<Span, Target>,
-    placeholder: Option<usize>,
+    placeholders: Vec<usize>,
     cells: Vec<Cell>,
     /// The last node looked up: consecutive glyphs share it.
     last: Option<(Span, Option<Target>)>,
@@ -60,13 +60,14 @@ struct Target {
 }
 
 impl PageMap {
-    /// Builds the map. Offsets refer to the document without the placeholder.
-    pub fn new(document: &PagedDocument, source: &Source, placeholder: Option<usize>) -> Self {
+    /// Builds the map. Offsets refer to the document without the
+    /// placeholders, which are at the given ones.
+    pub fn new(document: &PagedDocument, source: &Source, placeholders: Vec<usize>) -> Self {
         let mut index = HashMap::new();
         index_nodes(source.root(), 0, None, false, &mut index);
         let mut builder = Builder {
             index,
-            placeholder,
+            placeholders,
             cells: Vec::new(),
             last: None,
         };
@@ -128,8 +129,11 @@ impl PageMap {
         }
         let distance = |c: &Cell| {
             let dy = (c.top - y).max(y - c.bottom).max(0.0);
+            // On the same line the text on the left wins: in a table it is the one of
+            // the cell under the pointer.
+            let right = c.x0 > x;
             let dx = (c.x0 - x).max(x - c.x1).max(0.0);
-            (dy, dx)
+            (dy, right, dx)
         };
         let cell = cells
             .iter()
@@ -297,15 +301,21 @@ impl Builder {
 
     /// Converts a range of the compiled text to the document's text.
     fn without_placeholder(&self, range: Range<usize>) -> Option<Range<usize>> {
-        let Some(at) = self.placeholder else {
-            return Some(range);
-        };
         let len = crate::model::PLACEHOLDER.len_utf8();
         let back = |pos: usize| {
-            if pos <= at {
-                pos
-            } else {
-                at.max(pos.saturating_sub(len))
+            // How many are before `pos`: every one moves those that follow.
+            let (mut low, mut high) = (0, self.placeholders.len());
+            while low < high {
+                let middle = low.midpoint(high);
+                if self.placeholders[middle] + middle * len < pos {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            match low.checked_sub(1) {
+                Some(last) => self.placeholders[last].max(pos.saturating_sub(low * len)),
+                None => pos,
             }
         };
         Some(back(range.start)..back(range.end))

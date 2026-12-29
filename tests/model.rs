@@ -4,6 +4,7 @@
 use scrptor::model::{Document, ListKind, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
+use scrptor::tables::TableChange;
 
 fn open(marked: &str) -> Document {
     if let Some(a) = marked.find("[[") {
@@ -793,6 +794,126 @@ fn images() {
     assert_eq!(doc.image_width(&(2..31)), Some(Some(62.5)));
 }
 
+fn table(change: TableChange) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.change_table(change)
+}
+
+#[test]
+fn new_tables() {
+    check(
+        "a|",
+        |d| _ = d.insert_table(2, 2, true),
+        "a\n\n#table(\n  columns: (1fr, 1fr),\n  table.header([|], []),\n  [], [],\n)\n\n",
+    );
+    let mut doc = open("|");
+    doc.insert_table(1, 2, false).unwrap();
+    let (text, places) = doc.layout_text();
+    assert_eq!(places.len(), 2);
+    assert_eq!(text.matches("[\u{a0}]").count(), 2);
+    assert!(
+        Document::new("a\n\n#table(columns: 1, [], ..x)")
+            .layout_text()
+            .1
+            .is_empty()
+    );
+}
+
+#[test]
+fn moving_between_cells() {
+    let next = |d: &mut Document| _ = d.next_cell(false);
+    let back = |d: &mut Document| _ = d.next_cell(true);
+    check(
+        "#table(columns: 2, [a|b], [c])",
+        next,
+        "#table(columns: 2, [ab], [c|])",
+    );
+    check(
+        "#table(columns: 2, [a], [c|])",
+        back,
+        "#table(columns: 2, [a|], [c])",
+    );
+    check(
+        "#table(columns: 2, [a|], [c])",
+        back,
+        "#table(columns: 2, [a|], [c])",
+    );
+    check(
+        "#table(columns: 2, [a], [c|])",
+        next,
+        "#table(columns: 2, [a], [c],\n  [|], [])",
+    );
+}
+
+#[test]
+fn rows_and_columns() {
+    use TableChange::*;
+    let t = "#table(columns: 2, [a], [b|], [c], [d])";
+    check(
+        t,
+        table(RowAbove),
+        "#table(columns: 2, [], [|],\n  [a], [b], [c], [d])",
+    );
+    check(
+        t,
+        table(RowBelow),
+        "#table(columns: 2, [a], [b],\n  [], [|], [c], [d])",
+    );
+    check(
+        t,
+        table(ColumnBefore),
+        "#table(columns: 3, [a], [|], [b], [c], [], [d])",
+    );
+    check(
+        t,
+        table(ColumnAfter),
+        "#table(columns: 3, [a], [b], [|], [c], [d], [])",
+    );
+    check(t, table(DeleteRow), "#table(columns: 2, [c], [d|])");
+    check(t, table(DeleteColumn), "#table(columns: 1, [a|], [c], )");
+    check(
+        "x\n\n#figure(table(columns: 1, [a|]), caption: [b])",
+        table(DeleteRow),
+        "x\n\n|",
+    );
+    let t = "#table(columns: (1fr, auto), [a|], [b])";
+    check(
+        t,
+        table(ColumnAfter),
+        "#table(columns: (1fr, 1fr, auto), [a], [|], [b])",
+    );
+    check(
+        t,
+        table(ColumnBefore),
+        "#table(columns: (1fr, 1fr, auto), [|], [a], [b])",
+    );
+    check(t, table(DeleteColumn), "#table(columns: (auto,), [b|])");
+}
+
+#[test]
+fn table_headers() {
+    use TableChange::*;
+    let t = "#table(columns: 1, table.header([a|]), [b])";
+    check(
+        t,
+        table(RowBelow),
+        "#table(columns: 1, table.header([a]),\n  [|], [b])",
+    );
+    check(t, table(DeleteRow), "#table(columns: 1, [b|])");
+}
+
+#[test]
+fn other_tables_are_left_alone() {
+    for text in [
+        "#table(columns: 2, [a|], ..rows)",
+        "#table(columns: 2, table.cell(colspan: 2)[a|])",
+        "#table(columns: 2, [a|])",
+        "#table(columns: n, [a|])",
+        "#grid(columns: 1, [a|])",
+    ] {
+        check(text, table(TableChange::RowBelow), text);
+    }
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)
@@ -918,7 +1039,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(26);
+            let action = next(29);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -936,6 +1057,20 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                26 => drop(doc.insert_table(1, 2, next(2) == 0)),
+                27 => drop(doc.next_cell(next(2) == 0)),
+                28 => {
+                    use TableChange::*;
+                    let changes = [
+                        RowAbove,
+                        RowBelow,
+                        ColumnBefore,
+                        ColumnAfter,
+                        DeleteRow,
+                        DeleteColumn,
+                    ];
+                    let _ = doc.change_table(changes[next(6) as usize]);
+                }
                 23 => drop(doc.footnote()),
                 24 => drop(doc.insert_block("#pagebreak()")),
                 25 => drop(doc.toggle_quote()),

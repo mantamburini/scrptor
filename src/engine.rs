@@ -58,22 +58,18 @@ impl Engine {
 
     /// Lays out the current state of a document.
     pub fn layout(&mut self, doc: &Document) -> Result<Layout, String> {
-        let (text, placeholder) = doc.layout_text();
-        self.layout_text(&text, placeholder)
+        let (text, placeholders) = doc.layout_text();
+        self.layout_text(&text, placeholders)
     }
 
-    /// Lays out a text; `placeholder` is the offset of the caret stand-in.
-    pub fn layout_text(
-        &mut self,
-        text: &str,
-        placeholder: Option<usize>,
-    ) -> Result<Layout, String> {
+    /// Lays out a text; `placeholders` are the offsets of the stand-ins.
+    pub fn layout_text(&mut self, text: &str, placeholders: Vec<usize>) -> Result<Layout, String> {
         self.world.set_text(text);
         let result = typst::compile::<PagedDocument>(&self.world).output;
         comemo::evict(CACHE_AGE);
         match result {
             Ok(document) => {
-                let map = PageMap::new(&document, self.world.main_source(), placeholder);
+                let map = PageMap::new(&document, self.world.main_source(), placeholders);
                 Ok(Layout { document, map })
             }
             Err(errors) => Err(messages(&errors)),

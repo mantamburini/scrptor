@@ -52,6 +52,28 @@ fn lists() -> gio::Menu {
     ])
 }
 
+fn table() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        &[
+            ("menu-row-above", "win.row-above"),
+            ("menu-row-below", "win.row-below"),
+        ][..],
+        &[
+            ("menu-column-before", "win.column-before"),
+            ("menu-column-after", "win.column-after"),
+        ],
+        &[
+            ("menu-delete-row", "win.delete-row"),
+            ("menu-delete-column", "win.delete-column"),
+            ("menu-delete-table", "win.delete-table"),
+        ],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
 /// The menu bar.
 pub fn bar() -> gio::Menu {
     let file = gio::Menu::new();
@@ -94,6 +116,7 @@ pub fn bar() -> gio::Menu {
     insert.append_section(
         None,
         &section(&[
+            ("menu-table", "win.table"),
             ("menu-image", "win.image"),
             ("menu-footnote", "win.footnote"),
             ("menu-page-break", "win.page-break"),
@@ -123,6 +146,7 @@ pub fn bar() -> gio::Menu {
     bar.append_submenu(Some(&tr("menu-edit")), &edit);
     bar.append_submenu(Some(&tr("menu-insert")), &insert);
     bar.append_submenu(Some(&tr("menu-format")), &format);
+    bar.append_submenu(Some(&tr("menu-table-change")), &table());
     bar.append_submenu(Some(&tr("menu-view")), &view);
     bar
 }
@@ -139,6 +163,9 @@ pub fn context() -> gio::Menu {
             ("menu-open-link", "win.open-link"),
         ]),
     );
+    let tables = gio::Menu::new();
+    tables.append_submenu(Some(&tr("menu-table-change")), &table());
+    menu.append_section(None, &tables);
     let last = section(&[
         ("menu-select-all", "win.select-all"),
         ("menu-code", "win.code"),

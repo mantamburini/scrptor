@@ -28,6 +28,15 @@ menu-replace = R_eplace…
 menu-find-next = Find _Next
 menu-find-previous = Find Pre_vious
 menu-insert = _Insert
+menu-table = _Table…
+menu-table-change = _Table
+menu-row-above = Insert Row _Above
+menu-row-below = Insert Row _Below
+menu-column-before = Insert Column to the _Left
+menu-column-after = Insert Column to the _Right
+menu-delete-row = _Delete Row
+menu-delete-column = Delete _Column
+menu-delete-table = Delete _Table
 menu-image = _Image…
 menu-footnote = _Footnote
 menu-page-break = Page _Break
@@ -178,3 +187,13 @@ image-width = Width (% of the text)
 image-failed = Cannot insert the image
 image-save-title = Save the document first
 image-save-body = Images are kept next to the document, so it needs a place.
+
+## Tables
+
+table-new = Insert Table
+table-insert = Insert
+table-rows = Rows
+table-columns = Columns
+table-header = Header row
+table-header-use = Repeated at the top of every page
+table-none = The caret is not in a simple table.

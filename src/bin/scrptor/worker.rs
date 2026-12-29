@@ -17,7 +17,7 @@ pub enum Job {
     Layout {
         version: u64,
         text: String,
-        placeholder: Option<usize>,
+        placeholders: Vec<usize>,
     },
     /// Make the PDF of this text.
     Pdf {
@@ -75,9 +75,9 @@ fn run(inbox: &Receiver<Job>, outbox: &async_channel::Sender<Answer>) {
                 Job::Layout {
                     version,
                     text,
-                    placeholder,
+                    placeholders,
                 } => {
-                    request = Some((version, text, placeholder));
+                    request = Some((version, text, placeholders));
                 }
                 Job::Pdf { text, reply } => {
                     let _ = reply.send_blocking(engine.pdf(&text));
@@ -86,8 +86,8 @@ fn run(inbox: &Receiver<Job>, outbox: &async_channel::Sender<Answer>) {
             }
         }
 
-        if let Some((version, text, placeholder)) = request {
-            let answer = match engine.layout_text(&text, placeholder) {
+        if let Some((version, text, placeholders)) = request {
+            let answer = match engine.layout_text(&text, placeholders) {
                 Ok(layout) => {
                     let layout = Arc::new(layout);
                     current = Some(layout.clone());

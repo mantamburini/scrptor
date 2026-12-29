@@ -176,3 +176,24 @@ fn an_empty_quote_and_the_place_after_a_block_have_a_caret() {
     doc.toggle_quote().unwrap();
     assert_eq!(spot(&mut engine, &doc).page, 1);
 }
+
+#[test]
+fn empty_cells_can_be_clicked() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("Text");
+    doc.set_caret(4, false);
+    doc.insert_table(2, 2, false).unwrap();
+    let first = spot(&mut engine, &doc);
+    let start = doc.caret();
+    doc.next_cell(false).unwrap();
+    let second = spot(&mut engine, &doc);
+    assert!(
+        second.x > first.x + 5.0 && second.top == first.top,
+        "{second:?}"
+    );
+    let layout = engine.layout(&doc).unwrap();
+    let hit = |x: f32| layout.map.hit(doc.text(), first.page, x, first.top + 3.0);
+    assert_eq!(hit(first.x + 1.0), Some(Hit::Text(start)));
+    assert_eq!(hit(second.x - 1.0), Some(Hit::Text(start)));
+    assert_eq!(hit(second.x + 1.0), Some(Hit::Text(doc.caret())));
+}

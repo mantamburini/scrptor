@@ -11,6 +11,7 @@
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
+- [Tables](#tables)
 - [Images](#images)
 - [Notes, page breaks, contents](#notes-page-breaks-contents)
 - [Links](#links)
@@ -99,6 +100,16 @@ Formatting is kept between documents open in the same program. From other progra
 
 It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
+## Tables
+
+**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. A header row is repeated at the top of every page the table goes to.
+
+- **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row.
+- The **Table** menu, also under the right button, adds and deletes rows and columns around the caret.
+- A cell holds any text: formats, lists, more paragraphs, images.
+
+Other tables, with merged cells or filled by code, can be written in but not changed in shape: that is done in the code panel.
+
 ## Images
 
 **Insert > Image** (Ctrl+Alt+I) asks for a file, a caption and a width. An image can also be dropped on the page from the file manager, or pasted from the clipboard, for example a screenshot.
@@ -156,6 +167,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Ctrl+Alt+T | table |
+| Tab, Shift+Tab in a table | next cell, previous cell |
 | Ctrl+Alt+I | image |
 | Ctrl+Alt+F | footnote, and back to the text |
 | Ctrl+Enter | page break |

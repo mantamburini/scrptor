@@ -12,6 +12,7 @@
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
+| `src/tables.rs` | rows and columns of simple tables |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |
@@ -22,7 +23,7 @@
 
 ## The placeholder
 
-In an empty paragraph, or after a trailing space, Typst draws nothing: the caret would have no position. In these cases a non-breaking space is added **only to the copy of the text sent to the compiler**. It is never in the document or in the saved file.
+In an empty paragraph, or after a trailing space, Typst draws nothing: the caret would have no position. In these cases a non-breaking space is added **only to the copy of the text sent to the compiler**. It is never in the document or in the saved file. The same is done for the empty cells of simple tables, so that they can be clicked.
 
 ## Bold inside words
 
