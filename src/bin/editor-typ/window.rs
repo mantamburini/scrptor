@@ -1,0 +1,827 @@
+//! The main window: commands, keyboard, mouse and files.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use adw::prelude::*;
+use editor_typ::map::Hit;
+use editor_typ::model::{Document, NEW_DOCUMENT, Refusal};
+use editor_typ::syntax::Style;
+use gtk::{gdk, gio, glib};
+
+use crate::page_view::PageView;
+use crate::worker::{self, Answer, Job};
+
+/// What needs an up to date layout; it waits if there is none yet.
+#[derive(Debug, Clone, Copy)]
+enum Move {
+    Point {
+        x: f64,
+        y: f64,
+        extend: bool,
+        clicks: i32,
+    },
+    Vertical {
+        down: bool,
+        lines: usize,
+        extend: bool,
+    },
+    Edge {
+        end: bool,
+        extend: bool,
+    },
+}
+
+struct Editor {
+    window: adw::ApplicationWindow,
+    title: adw::WindowTitle,
+    view: PageView,
+    scroller: gtk::ScrolledWindow,
+    status: gtk::Label,
+    bold: gtk::ToggleButton,
+    italic: gtk::ToggleButton,
+    im: gtk::IMMulticontext,
+    document: RefCell<Document>,
+    file: RefCell<Option<gio::File>>,
+    /// Identifies the version on disk, to notice changes made by other programs.
+    etag: RefCell<Option<glib::GString>>,
+    bom: Cell<bool>,
+    jobs: Sender<Job>,
+    version: Cell<u64>,
+    shown: Cell<u64>,
+    failed: Cell<bool>,
+    /// Text and placeholder of the last layout request.
+    requested: RefCell<(String, Option<usize>)>,
+    pending: RefCell<Vec<Move>>,
+    /// Column kept while moving up and down.
+    column: Cell<Option<f32>>,
+    last_view: RefCell<Option<(std::ops::Range<usize>, f64)>>,
+}
+
+/// Opens a window on a file, or on a new document.
+pub fn open(app: &adw::Application, file: Option<gio::File>) {
+    let editor = Editor::build(app);
+    editor.window.present();
+    #[cfg(debug_assertions)]
+    editor.connect_snapshot();
+    editor.view.grab_focus();
+    match file {
+        Some(file) => editor.load(&file),
+        None => editor.replace_document(NEW_DOCUMENT, None),
+    }
+}
+
+fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .action_name(action)
+        .focus_on_click(false)
+        .build()
+}
+
+fn style_button(icon: &str, tooltip: &str) -> gtk::ToggleButton {
+    gtk::ToggleButton::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .focus_on_click(false)
+        .build()
+}
+
+impl Editor {
+    fn build(app: &adw::Application) -> Rc<Self> {
+        let view = PageView::new();
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&view)
+            .vexpand(true)
+            .build();
+        if let Some(viewport) = scroller.child().and_downcast::<gtk::Viewport>() {
+            viewport.set_scroll_to_focus(false);
+        }
+        let status = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(4)
+            .margin_bottom(4)
+            .css_classes(["caption"])
+            .build();
+        let bold = style_button("format-text-bold-symbolic", "Grassetto (Ctrl+B)");
+        let italic = style_button("format-text-italic-symbolic", "Corsivo (Ctrl+I)");
+        let title = adw::WindowTitle::new("Senza titolo", "");
+
+        let header = adw::HeaderBar::builder().title_widget(&title).build();
+        header.pack_start(&button(
+            "document-new-symbolic",
+            "Nuovo (Ctrl+N)",
+            "win.new",
+        ));
+        header.pack_start(&button(
+            "document-open-symbolic",
+            "Apri (Ctrl+O)",
+            "win.open",
+        ));
+        header.pack_start(&button(
+            "document-save-symbolic",
+            "Salva (Ctrl+S)",
+            "win.save",
+        ));
+        header.pack_end(&italic);
+        header.pack_end(&bold);
+        header.pack_end(&button(
+            "edit-redo-symbolic",
+            "Ripeti (Ctrl+Maiusc+Z)",
+            "win.redo",
+        ));
+        header.pack_end(&button(
+            "edit-undo-symbolic",
+            "Annulla (Ctrl+Z)",
+            "win.undo",
+        ));
+
+        let content = adw::ToolbarView::new();
+        content.add_top_bar(&header);
+        content.set_content(Some(&scroller));
+        content.add_bottom_bar(&status);
+        let window = adw::ApplicationWindow::builder()
+            .application(app)
+            .default_width(1000)
+            .default_height(900)
+            .content(&content)
+            .build();
+
+        let (jobs, answers) = worker::start();
+        let editor = Rc::new(Self {
+            window,
+            title,
+            view,
+            scroller,
+            status,
+            bold,
+            italic,
+            im: gtk::IMMulticontext::new(),
+            document: RefCell::new(Document::new("")),
+            file: RefCell::default(),
+            etag: RefCell::default(),
+            bom: Cell::new(false),
+            jobs,
+            version: Cell::new(0),
+            shown: Cell::new(0),
+            failed: Cell::new(false),
+            requested: RefCell::default(),
+            pending: RefCell::default(),
+            column: Cell::new(None),
+            last_view: RefCell::default(),
+        });
+        editor.clone().listen(answers);
+        editor.connect_commands();
+        editor.connect_keyboard();
+        editor.connect_mouse();
+        editor.connect_window();
+        editor
+    }
+
+    // -------------------------------------------------------------- layout
+
+    fn listen(self: Rc<Self>, answers: async_channel::Receiver<Answer>) {
+        let editor = Rc::downgrade(&self);
+        glib::spawn_future_local(async move {
+            while let Ok(answer) = answers.recv().await {
+                let Some(editor) = editor.upgrade() else {
+                    return;
+                };
+                editor.receive(answer);
+            }
+        });
+    }
+
+    fn receive(&self, answer: Answer) {
+        match answer {
+            Answer::Layout { version, layout } => {
+                // Even if older than the text, it is the best view available.
+                self.view.set_layout(Some(layout));
+                self.shown.set(version);
+                self.failed.set(false);
+                if version == self.version.get() {
+                    self.status.set_text("");
+                    self.place_caret(true);
+                    for action in self.pending.take() {
+                        self.perform(action);
+                    }
+                }
+                self.update_view();
+            }
+            Answer::Error { version, message } => {
+                if version == self.version.get() {
+                    self.failed.set(true);
+                    self.pending.borrow_mut().clear();
+                    self.status
+                        .set_text(&format!("Typst segnala un errore: {message}"));
+                }
+            }
+            Answer::Pages { keep, images } => self.view.update_pages(&keep, images),
+        }
+    }
+
+    /// Asks for the layout of the current text.
+    fn refresh(&self) {
+        let version = self.version.get() + 1;
+        self.version.set(version);
+        let (text, placeholder) = self.document.borrow().layout_text();
+        self.requested.replace((text.clone(), placeholder));
+        let _ = self.jobs.send(Job::Layout {
+            version,
+            text,
+            placeholder,
+        });
+        self.update_state();
+    }
+
+    fn is_current(&self) -> bool {
+        self.shown.get() == self.version.get()
+    }
+
+    fn update_state(&self) {
+        let doc = self.document.borrow();
+        self.bold.set_active(doc.has_style(Style::Bold));
+        self.italic.set_active(doc.has_style(Style::Italic));
+        let name = self
+            .file
+            .borrow()
+            .as_ref()
+            .and_then(|f| f.basename())
+            .map_or("Senza titolo".into(), |n| n.to_string_lossy().into_owned());
+        let mark = if doc.is_modified() { "• " } else { "" };
+        self.title.set_title(&format!("{mark}{name}"));
+        self.window.set_title(Some(&name));
+    }
+
+    /// Draws the caret where the current layout says it is.
+    fn place_caret(&self, scroll: bool) {
+        let Some(layout) = self.view.layout() else {
+            return;
+        };
+        let doc = self.document.borrow();
+        let spot = layout
+            .map
+            .locate(doc.text(), doc.caret(), self.view.caret());
+        self.view.set_caret(spot, doc.selection());
+        drop(doc);
+        if let Some(rect) = self.view.caret_rect() {
+            let area =
+                gdk::Rectangle::new(rect.x() as i32, rect.y() as i32, 1, rect.height() as i32);
+            self.im.set_cursor_location(&area);
+            if scroll {
+                let adjustment = self.scroller.vadjustment();
+                let (top, bottom) = (f64::from(rect.y()), f64::from(rect.y() + rect.height()));
+                // Pages just added are not measured yet: allow for them.
+                adjustment.set_upper(adjustment.upper().max(bottom + 48.0));
+                adjustment.clamp_page((top - 48.0).max(0.0), bottom + 48.0);
+            }
+        }
+    }
+
+    fn update_view(&self) {
+        let adjustment = self.scroller.vadjustment();
+        let view = self
+            .view
+            .set_visible_area(adjustment.value(), adjustment.page_size());
+        if self.last_view.borrow().as_ref() != Some(&view) {
+            let (pages, scale) = view.clone();
+            let _ = self.jobs.send(Job::View { pages, scale });
+            self.last_view.replace(Some(view));
+        }
+    }
+
+    // -------------------------------------------------------------- editing
+
+    fn edit(&self, operation: impl FnOnce(&mut Document) -> Result<(), Refusal>) {
+        let result = operation(&mut self.document.borrow_mut());
+        self.column.set(None);
+        match result {
+            Ok(()) => self.refresh(),
+            Err(refusal) => {
+                self.status.set_text(match refusal {
+                    Refusal::Code => "Qui c'è codice Typst: non si modifica dalla pagina.",
+                    Refusal::Invalid => "Modifica annullata: avrebbe reso non valido il documento.",
+                    Refusal::Nothing => "",
+                });
+                // A selection may have been removed before the refusal.
+                self.after_move();
+            }
+        }
+    }
+
+    /// Moves inside the text, without needing the layout.
+    fn navigate(&self, movement: impl FnOnce(&mut Document)) {
+        movement(&mut self.document.borrow_mut());
+        self.column.set(None);
+        self.status.set_text("");
+        self.after_move();
+    }
+
+    fn after_move(&self) {
+        // The caret may need a placeholder, or leave one behind; leaving empty bold
+        // text also changes the document.
+        let wanted = self.document.borrow().layout_text();
+        if *self.requested.borrow() != wanted {
+            self.refresh();
+        } else {
+            self.update_state();
+            if self.is_current() {
+                self.place_caret(true);
+            }
+        }
+    }
+
+    fn request(&self, action: Move) {
+        if self.is_current() {
+            self.perform(action);
+        } else if !self.failed.get() {
+            self.pending.borrow_mut().push(action);
+        }
+    }
+
+    fn perform(&self, action: Move) {
+        let Some(layout) = self.view.layout() else {
+            return;
+        };
+        let mut doc = self.document.borrow_mut();
+        let mut message = String::new();
+        let mut column = None;
+        match action {
+            Move::Point {
+                x,
+                y,
+                extend,
+                clicks,
+            } => {
+                let Some((page, px, py)) = self.view.page_at(x, y) else {
+                    return;
+                };
+                match layout.map.hit(doc.text(), page, px, py) {
+                    Some(Hit::Text(offset)) => {
+                        // Remember where the click was: the text may be on more pages.
+                        let near = editor_typ::map::Spot {
+                            page,
+                            x: px,
+                            top: py,
+                            bottom: py,
+                        };
+                        self.view.set_caret(Some(near), None);
+                        doc.set_caret(offset, extend);
+                        if clicks == 2 {
+                            doc.select_word();
+                        }
+                    }
+                    Some(Hit::Code(range)) => {
+                        let code: String = doc.text()[range].chars().take(120).collect();
+                        message = format!(
+                            "Codice Typst, non modificabile dalla pagina: {}",
+                            code.replace('\n', " ")
+                        );
+                    }
+                    None => {}
+                }
+            }
+            Move::Vertical {
+                down,
+                lines,
+                extend,
+            } => {
+                let Some(mut spot) = self.view.caret() else {
+                    return;
+                };
+                let x = self.column.get().unwrap_or(spot.x);
+                column = Some(x);
+                let mut target = None;
+                for _ in 0..lines {
+                    let Some(next) = layout.map.vertical(doc.text(), spot, x, down) else {
+                        break;
+                    };
+                    let Some(at) = layout.map.locate(doc.text(), next, Some(spot)) else {
+                        break;
+                    };
+                    spot = at;
+                    target = Some(next);
+                }
+                if let Some(target) = target {
+                    doc.set_caret(target, extend);
+                }
+            }
+            Move::Edge { end, extend } => {
+                let Some(spot) = self.view.caret() else {
+                    return;
+                };
+                if let Some(target) = layout.map.line_edge(doc.text(), spot, end) {
+                    doc.set_caret(target, extend);
+                }
+            }
+        }
+        drop(doc);
+        self.column.set(column);
+        self.status.set_text(&message);
+        self.after_move();
+    }
+
+    // ---------------------------------------------------------------- input
+
+    fn connect_keyboard(self: &Rc<Self>) {
+        self.im.set_client_widget(Some(&self.view));
+        let editor = Rc::downgrade(self);
+        self.im.connect_commit(move |_, text| {
+            if let Some(editor) = editor.upgrade() {
+                editor.edit(|d| d.insert(text));
+            }
+        });
+
+        let focus = gtk::EventControllerFocus::new();
+        let im = self.im.clone();
+        focus.connect_enter(move |_| im.focus_in());
+        let im = self.im.clone();
+        focus.connect_leave(move |_| im.focus_out());
+        self.view.add_controller(focus);
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_im_context(Some(&self.im));
+        let editor = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, state| {
+            let Some(editor) = editor.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            editor.key(key, state)
+        });
+        self.view.add_controller(keys);
+
+        let editor = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(600), move || match editor.upgrade() {
+            Some(editor) => {
+                editor.view.blink();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+    }
+
+    fn key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+        let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
+        let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
+        match key {
+            gdk::Key::Return | gdk::Key::KP_Enter if extend => self.edit(Document::line_break),
+            gdk::Key::Return | gdk::Key::KP_Enter => self.edit(Document::enter),
+            gdk::Key::BackSpace => self.edit(Document::backspace),
+            gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
+            gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
+            gdk::Key::Right if ctrl => self.navigate(|d| d.move_word(true, extend)),
+            gdk::Key::Left => self.navigate(|d| d.move_by(false, extend)),
+            gdk::Key::Right => self.navigate(|d| d.move_by(true, extend)),
+            gdk::Key::Home if ctrl => self.navigate(|d| d.move_to_edge(false, extend)),
+            gdk::Key::End if ctrl => self.navigate(|d| d.move_to_edge(true, extend)),
+            gdk::Key::Home => self.request(Move::Edge { end: false, extend }),
+            gdk::Key::End => self.request(Move::Edge { end: true, extend }),
+            gdk::Key::Up => self.request(Move::Vertical {
+                down: false,
+                lines: 1,
+                extend,
+            }),
+            gdk::Key::Down => self.request(Move::Vertical {
+                down: true,
+                lines: 1,
+                extend,
+            }),
+            gdk::Key::Page_Up => self.request(Move::Vertical {
+                down: false,
+                lines: 30,
+                extend,
+            }),
+            gdk::Key::Page_Down => self.request(Move::Vertical {
+                down: true,
+                lines: 30,
+                extend,
+            }),
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    }
+
+    fn connect_mouse(self: &Rc<Self>) {
+        let drag = gtk::GestureDrag::new();
+        let editor = Rc::downgrade(self);
+        drag.connect_drag_update(move |gesture, dx, dy| {
+            if let Some(editor) = editor.upgrade()
+                && let Some((x, y)) = gesture.start_point()
+                && dx.hypot(dy) > 4.0
+                && editor.is_current()
+            {
+                editor.perform(Move::Point {
+                    x: x + dx,
+                    y: y + dy,
+                    extend: true,
+                    clicks: 1,
+                });
+            }
+        });
+        let click = gtk::GestureClick::new();
+        let editor = Rc::downgrade(self);
+        click.connect_pressed(move |gesture, clicks, x, y| {
+            if let Some(editor) = editor.upgrade() {
+                editor.view.grab_focus();
+                let extend = gesture
+                    .current_event_state()
+                    .contains(gdk::ModifierType::SHIFT_MASK);
+                editor.request(Move::Point {
+                    x,
+                    y,
+                    extend,
+                    clicks,
+                });
+            }
+        });
+        click.group_with(&drag);
+        self.view.add_controller(click);
+        self.view.add_controller(drag);
+
+        let adjustment = self.scroller.vadjustment();
+        for signal in ["value-changed", "changed"] {
+            let editor = Rc::downgrade(self);
+            adjustment.connect_local(signal, false, move |_| {
+                if let Some(editor) = editor.upgrade() {
+                    editor.update_view();
+                }
+                None
+            });
+        }
+    }
+
+    fn connect_commands(self: &Rc<Self>) {
+        let add = |name: &str, run: fn(&Rc<Self>)| {
+            let action = gio::SimpleAction::new(name, None);
+            let editor = Rc::downgrade(self);
+            action.connect_activate(move |_, _| {
+                if let Some(editor) = editor.upgrade() {
+                    run(&editor);
+                }
+            });
+            self.window.add_action(&action);
+        };
+        add("new", |e| {
+            if let Some(app) = e.window.application().and_downcast::<adw::Application>() {
+                open(&app, None);
+            }
+        });
+        add("open", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_and_open().await });
+        });
+        add("save", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.save(false).await });
+        });
+        add("save-as", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.save(true).await });
+        });
+        add("undo", |e| {
+            e.edit(|d| {
+                if d.undo() {
+                    Ok(())
+                } else {
+                    Err(Refusal::Nothing)
+                }
+            });
+        });
+        add("redo", |e| {
+            e.edit(|d| {
+                if d.redo() {
+                    Ok(())
+                } else {
+                    Err(Refusal::Nothing)
+                }
+            });
+        });
+        add("bold", |e| e.edit(|d| d.toggle(Style::Bold)));
+        add("italic", |e| e.edit(|d| d.toggle(Style::Italic)));
+        add("select-all", |e| e.navigate(Document::select_all));
+        add("zoom-in", |e| e.zoom(1.1));
+        add("zoom-out", |e| e.zoom(1.0 / 1.1));
+        for (button, action) in [(&self.bold, "win.bold"), (&self.italic, "win.italic")] {
+            button.connect_clicked(move |b| {
+                let _ = b.activate_action(action, None);
+            });
+        }
+    }
+
+    fn zoom(&self, factor: f64) {
+        self.view.set_zoom(self.view.zoom() * factor);
+        self.update_view();
+    }
+
+    fn connect_window(self: &Rc<Self>) {
+        // The window keeps the editor alive.
+        let editor = self.clone();
+        let sure = Cell::new(false);
+        let sure = Rc::new(sure);
+        self.window.connect_close_request(move |window| {
+            if sure.get() || !editor.document.borrow().is_modified() {
+                return glib::Propagation::Proceed;
+            }
+            let (editor, window, sure) = (editor.clone(), window.clone(), sure.clone());
+            glib::spawn_future_local(async move {
+                if editor.confirm_discard().await {
+                    sure.set(true);
+                    window.close();
+                }
+            });
+            glib::Propagation::Stop
+        });
+    }
+
+    /// For automatic tests: saves a picture of the window to the path in
+    /// `EDITOR_TYP_ISTANTANEA` whenever a file with the extension `.richiesta` appears.
+    #[cfg(debug_assertions)]
+    fn connect_snapshot(self: &Rc<Self>) {
+        let Some(path) = std::env::var_os("EDITOR_TYP_ISTANTANEA") else {
+            return;
+        };
+        let request = std::path::PathBuf::from(&path).with_extension("richiesta");
+        let editor = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(50), move || {
+            let Some(editor) = editor.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if std::fs::remove_file(&request).is_err() {
+                return glib::ControlFlow::Continue;
+            }
+            let paintable = gtk::WidgetPaintable::new(Some(&editor.window));
+            let snapshot = gtk::Snapshot::new();
+            let (width, height) = (editor.window.width(), editor.window.height());
+            paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+            if let (Some(node), Some(renderer)) = (snapshot.to_node(), editor.window.renderer()) {
+                let _ = renderer.render_texture(node, None).save_to_png(&path);
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    // ---------------------------------------------------------------- files
+
+    /// Asks what to do with unsaved changes; true if the document can be left.
+    async fn confirm_discard(&self) -> bool {
+        if !self.document.borrow().is_modified() {
+            return true;
+        }
+        let dialog = adw::AlertDialog::new(
+            Some("Salvare le modifiche?"),
+            Some("Le modifiche non salvate andranno perse."),
+        );
+        dialog.add_responses(&[
+            ("cancel", "Annulla"),
+            ("discard", "Non salvare"),
+            ("save", "Salva"),
+        ]);
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        match dialog.choose_future(Some(&self.window)).await.as_str() {
+            "save" => self.save(false).await,
+            "discard" => true,
+            _ => false,
+        }
+    }
+
+    fn dialog(&self, title: &str) -> gtk::FileDialog {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Documenti Typst"));
+        filter.add_pattern("*.typ");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        gtk::FileDialog::builder()
+            .title(title)
+            .filters(&filters)
+            .build()
+    }
+
+    async fn choose_and_open(&self) {
+        if !self.confirm_discard().await {
+            return;
+        }
+        if let Ok(file) = self.dialog("Apri").open_future(Some(&self.window)).await {
+            self.load(&file);
+        }
+    }
+
+    fn load(&self, file: &gio::File) {
+        let loaded = file.load_contents(gio::Cancellable::NONE);
+        let result = loaded.map_err(|e| e.to_string()).and_then(|(bytes, etag)| {
+            let text = std::str::from_utf8(&bytes).map_err(|_| "non è testo UTF-8".to_owned())?;
+            Ok((text.to_owned(), etag))
+        });
+        match result {
+            Ok((text, etag)) => {
+                let bare = text.strip_prefix('\u{feff}');
+                self.bom.set(bare.is_some());
+                self.etag.replace(etag);
+                self.replace_document(bare.unwrap_or(&text), Some(file.clone()));
+            }
+            Err(error) => {
+                if self.version.get() == 0 {
+                    self.replace_document(NEW_DOCUMENT, None);
+                }
+                self.alert("Impossibile aprire il file", &error);
+            }
+        }
+    }
+
+    fn replace_document(&self, text: &str, file: Option<gio::File>) {
+        self.document.replace(Document::new(text));
+        let _ = self
+            .jobs
+            .send(Job::Open(file.as_ref().and_then(|f| f.path())));
+        self.file.replace(file);
+        self.pending.borrow_mut().clear();
+        self.view.set_caret(None, None);
+        self.view.set_layout(None);
+        self.refresh();
+    }
+
+    /// Saves; true if the document is safely on disk.
+    async fn save(&self, choose: bool) -> bool {
+        let known = self.file.borrow().clone();
+        let (file, is_new) = match known {
+            Some(file) if !choose => (file, false),
+            _ => {
+                let dialog = self.dialog("Salva");
+                dialog.set_initial_name(Some("documento.typ"));
+                match dialog.save_future(Some(&self.window)).await {
+                    Ok(file) => (file, true),
+                    Err(_) => return false,
+                }
+            }
+        };
+        let bom = if self.bom.get() { "\u{feff}" } else { "" };
+        let content = format!("{bom}{}", self.document.borrow().text());
+        let etag = if is_new {
+            None
+        } else {
+            self.etag.borrow().clone()
+        };
+        let write = |etag: Option<&str>| {
+            file.replace_contents(
+                content.as_bytes(),
+                etag,
+                false,
+                gio::FileCreateFlags::NONE,
+                gio::Cancellable::NONE,
+            )
+        };
+        let mut result = write(etag.as_deref());
+        if let Err(error) = &result
+            && error.matches(gio::IOErrorEnum::WrongEtag)
+        {
+            let dialog = adw::AlertDialog::new(
+                Some("Il file è cambiato sul disco"),
+                Some(
+                    "Un altro programma lo ha modificato dopo l'apertura. Sovrascrivendolo si perdono quelle modifiche.",
+                ),
+            );
+            dialog.add_responses(&[("cancel", "Annulla"), ("overwrite", "Sovrascrivi")]);
+            dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
+            dialog.set_close_response("cancel");
+            if dialog.choose_future(Some(&self.window)).await != "overwrite" {
+                return false;
+            }
+            result = write(None);
+        }
+        match result {
+            Ok(etag) => {
+                self.etag.replace(etag);
+                // Something may have been typed while a dialog was open.
+                if self.document.borrow().text() == content.trim_start_matches('\u{feff}') {
+                    self.document.borrow_mut().mark_saved();
+                }
+                if is_new {
+                    let _ = self.jobs.send(Job::Open(file.path()));
+                    self.file.replace(Some(file));
+                    self.refresh();
+                }
+                self.update_state();
+                self.status.set_text("Salvato.");
+                true
+            }
+            Err(error) => {
+                self.alert("Impossibile salvare", error.message());
+                false
+            }
+        }
+    }
+
+    fn alert(&self, title: &str, body: &str) {
+        let dialog = adw::AlertDialog::new(Some(title), Some(body));
+        dialog.add_response("ok", "Chiudi");
+        dialog.present(Some(&self.window));
+    }
+}

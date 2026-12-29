@@ -1,0 +1,29 @@
+[package]
+name = "editor-typ"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92"
+description = "Prototipo di editor visuale che scrive direttamente file Typst"
+publish = false
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+async-channel = "2"
+comemo = "0.5"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+typst = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts", "system-files", "system-packages", "universe-packages", "system-downloader", "datetime"] }
+typst-layout = "0.15.1"
+typst-render = "0.15.1"
+unicode-segmentation = "1"
+
+[profile.dev]
+opt-level = 1
+
+# Typst e' troppo lento senza ottimizzazioni: anche in sviluppo le dipendenze sono ottimizzate.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+debug = false
+strip = true

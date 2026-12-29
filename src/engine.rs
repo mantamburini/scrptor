@@ -1,0 +1,88 @@
+//! Compilation and rendering, without any graphical interface.
+
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+use typst_kit::fonts::FontStore;
+use typst_layout::{Page, PagedDocument};
+use typst_render::RenderOptions;
+
+use crate::map::PageMap;
+use crate::model::Document;
+use crate::world::{EditorWorld, load_fonts};
+
+/// How many compilations a cached result survives without being used.
+const CACHE_AGE: usize = 10;
+
+/// A laid out document with its map to the text.
+pub struct Layout {
+    pub document: PagedDocument,
+    pub map: PageMap,
+}
+
+/// An RGBA image with premultiplied alpha.
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+/// Compiles the versions of one document.
+pub struct Engine {
+    world: EditorWorld,
+}
+
+fn shared_fonts() -> Arc<FontStore> {
+    static FONTS: OnceLock<Arc<FontStore>> = OnceLock::new();
+    FONTS.get_or_init(load_fonts).clone()
+}
+
+impl Engine {
+    /// An engine for the file at `path`: images and imports are relative to it.
+    pub fn new(path: Option<&Path>) -> Self {
+        Self {
+            world: EditorWorld::new(path, shared_fonts()),
+        }
+    }
+
+    /// Lays out the current state of a document.
+    pub fn layout(&mut self, doc: &Document) -> Result<Layout, String> {
+        let (text, placeholder) = doc.layout_text();
+        self.layout_text(&text, placeholder)
+    }
+
+    /// Lays out a text; `placeholder` is the offset of the caret stand-in.
+    pub fn layout_text(
+        &mut self,
+        text: &str,
+        placeholder: Option<usize>,
+    ) -> Result<Layout, String> {
+        self.world.set_text(text);
+        let result = typst::compile::<PagedDocument>(&self.world).output;
+        comemo::evict(CACHE_AGE);
+        match result {
+            Ok(document) => {
+                let map = PageMap::new(&document, self.world.main_source(), placeholder);
+                Ok(Layout { document, map })
+            }
+            Err(errors) => {
+                let messages: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
+                Err(messages.join("; "))
+            }
+        }
+    }
+}
+
+/// Renders a page at the given number of pixels per point.
+pub fn render(page: &Page, pixels_per_point: f64) -> Image {
+    let options = RenderOptions {
+        pixel_per_pt: pixels_per_point.into(),
+        ..RenderOptions::default()
+    };
+    let pixmap = typst_render::render(page, &options);
+    Image {
+        width: pixmap.width(),
+        height: pixmap.height(),
+        data: pixmap.take(),
+    }
+}

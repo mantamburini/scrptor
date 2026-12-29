@@ -1,0 +1,379 @@
+//! The map between the laid out pages and the Typst text.
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::syntax::{Source, Span, SyntaxKind, SyntaxNode};
+use typst_layout::PagedDocument;
+
+use crate::syntax::is_textual_kind;
+
+/// A glyph (or an object) on a page, in points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cell {
+    pub x0: f32,
+    pub x1: f32,
+    pub top: f32,
+    pub bottom: f32,
+    /// The text it stands for.
+    pub range: Range<usize>,
+    /// Whether it can be edited in place; otherwise `range` is a code expression.
+    pub editable: bool,
+}
+
+/// Where to draw the caret, in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    pub page: usize,
+    pub x: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+/// What is under a point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hit {
+    Text(usize),
+    Code(Range<usize>),
+}
+
+/// Glyph positions of a whole document.
+#[derive(Debug, Default)]
+pub struct PageMap {
+    pages: Vec<Vec<Cell>>,
+}
+
+struct Builder {
+    index: HashMap<Span, Target>,
+    placeholder: Option<usize>,
+    cells: Vec<Cell>,
+    /// The last node looked up: consecutive glyphs share it.
+    last: Option<(Span, Option<Target>)>,
+}
+
+#[derive(Debug, Clone)]
+struct Target {
+    range: Range<usize>,
+    editable: bool,
+    text: bool,
+}
+
+impl PageMap {
+    /// Builds the map. Offsets refer to the document without the placeholder.
+    pub fn new(document: &PagedDocument, source: &Source, placeholder: Option<usize>) -> Self {
+        let mut index = HashMap::new();
+        index_nodes(source.root(), 0, None, false, &mut index);
+        let mut builder = Builder {
+            index,
+            placeholder,
+            cells: Vec::new(),
+            last: None,
+        };
+        let pages = document
+            .pages()
+            .iter()
+            .map(|page| {
+                builder.walk(&page.frame, Transform::identity());
+                std::mem::take(&mut builder.cells)
+            })
+            .collect();
+        Self { pages }
+    }
+
+    /// The cells of a page.
+    pub fn cells(&self, page: usize) -> &[Cell] {
+        self.pages.get(page).map_or(&[], Vec::as_slice)
+    }
+
+    /// Where the caret goes for a text offset.
+    ///
+    /// The same text can be on several pages (a title and its table of contents):
+    /// the one closest to `near` wins.
+    pub fn locate(&self, text: &str, offset: usize, near: Option<Spot>) -> Option<Spot> {
+        let mut best: Option<((u8, f32), Spot)> = None;
+        for (page, cells) in self.pages.iter().enumerate() {
+            for cell in cells.iter().filter(|c| c.editable) {
+                let Range { start, end } = cell.range;
+                if offset < start || offset > end {
+                    continue;
+                }
+                // The glyph on the left decides, as in word processors.
+                let rank = if offset > start || start == end { 0 } else { 1 };
+                let spot = Spot {
+                    page,
+                    x: cell.x0 + (cell.x1 - cell.x0) * fraction(text, cell, offset),
+                    top: cell.top,
+                    bottom: cell.bottom,
+                };
+                let far = near.map_or(0.0, |n| {
+                    (page as f32 - n.page as f32).abs() * 10_000.0 + (spot.top - n.top).abs()
+                });
+                if best.as_ref().is_none_or(|(key, _)| (rank, far) < *key) {
+                    best = Some(((rank, far), spot));
+                }
+            }
+        }
+        best.map(|(_, spot)| spot)
+    }
+
+    /// What is at a point of a page; falls back to the closest text.
+    pub fn hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
+        let cells = self.pages.get(page)?;
+        let inside = |c: &&Cell| c.x0 <= x && x < c.x1 && c.top <= y && y < c.bottom;
+        if let Some(cell) = cells.iter().rev().filter(|c| !c.editable).find(inside)
+            && !cells.iter().filter(|c| c.editable).any(|c| inside(&c))
+        {
+            return Some(Hit::Code(cell.range.clone()));
+        }
+        let distance = |c: &Cell| {
+            let dy = (c.top - y).max(y - c.bottom).max(0.0);
+            let dx = (c.x0 - x).max(x - c.x1).max(0.0);
+            (dy, dx)
+        };
+        let cell = cells
+            .iter()
+            .filter(|c| c.editable)
+            .min_by(|a, b| distance(a).partial_cmp(&distance(b)).expect("finite"))?;
+        let ratio = ((x - cell.x0) / (cell.x1 - cell.x0).max(0.01)).clamp(0.0, 1.0);
+        let slice = text.get(cell.range.clone())?;
+        // A ligature stands for more characters; an escape only for one.
+        let stops: Vec<usize> = if slice.starts_with('\\') {
+            vec![0, slice.len()]
+        } else {
+            slice
+                .char_indices()
+                .map(|(i, _)| i)
+                .chain([slice.len()])
+                .collect()
+        };
+        let index = (ratio * (stops.len() - 1) as f32).round() as usize;
+        Some(Hit::Text(cell.range.start + stops[index]))
+    }
+
+    /// The offset one line above or below, keeping the column `x`.
+    pub fn vertical(&self, text: &str, from: Spot, x: f32, down: bool) -> Option<usize> {
+        let middle = (from.top + from.bottom) / 2.0;
+        let mut page = from.page;
+        let mut limit = Some(middle);
+        loop {
+            let line = self
+                .cells(page)
+                .iter()
+                .filter(|c| c.editable)
+                .map(|c| (c.top + c.bottom) / 2.0)
+                .filter(|m| match limit {
+                    Some(limit) if down => *m > limit + 3.0,
+                    Some(limit) => *m < limit - 3.0,
+                    None => true,
+                })
+                .reduce(|a, b| if down { a.min(b) } else { a.max(b) });
+            if let Some(line) = line {
+                return match self.hit(text, page, x, line)? {
+                    Hit::Text(offset) => Some(offset),
+                    Hit::Code(_) => self.nearest_on_line(page, x, line),
+                };
+            }
+            limit = None;
+            page = if down { page + 1 } else { page.checked_sub(1)? };
+            if page >= self.pages.len() {
+                return None;
+            }
+        }
+    }
+
+    fn nearest_on_line(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        self.cells(page)
+            .iter()
+            .filter(|c| c.editable && c.top <= y && y <= c.bottom)
+            .min_by(|a, b| (a.x0 - x).abs().total_cmp(&(b.x0 - x).abs()))
+            .map(|c| c.range.start)
+    }
+
+    /// The offset at the start or end of the visual line.
+    pub fn line_edge(&self, text: &str, from: Spot, end: bool) -> Option<usize> {
+        // Far off the page, but not so far that distances lose precision.
+        let x = if end { 1.0e5 } else { -1.0e5 };
+        match self.hit(text, from.page, x, (from.top + from.bottom) / 2.0)? {
+            Hit::Text(offset) => Some(offset),
+            Hit::Code(_) => None,
+        }
+    }
+
+    /// The rectangles that highlight a range on a page.
+    pub fn highlight(&self, page: usize, range: &Range<usize>) -> Vec<Cell> {
+        let mut merged: Vec<Cell> = Vec::new();
+        for cell in self.cells(page) {
+            let selected = cell.range.start < range.end && range.start < cell.range.end;
+            if !selected || (!cell.editable && cell.range.end > range.end) {
+                continue;
+            }
+            match merged.last_mut() {
+                Some(last) if last.top == cell.top && (last.x1 - cell.x0).abs() < 1.0 => {
+                    last.x1 = cell.x1;
+                }
+                _ => merged.push(cell.clone()),
+            }
+        }
+        merged
+    }
+}
+
+fn fraction(text: &str, cell: &Cell, offset: usize) -> f32 {
+    if offset <= cell.range.start {
+        return 0.0;
+    }
+    if offset >= cell.range.end {
+        return 1.0;
+    }
+    let count = |r: Range<usize>| text.get(r).map_or(1, |s| s.chars().count()) as f32;
+    count(cell.range.start..offset) / count(cell.range.clone()).max(1.0)
+}
+
+impl Builder {
+    fn walk(&mut self, frame: &Frame, ts: Transform) {
+        for (pos, item) in frame.items() {
+            let ts = ts.pre_concat(Transform::translate(pos.x, pos.y));
+            match item {
+                FrameItem::Group(group) => {
+                    self.walk(&group.frame, ts.pre_concat(group.transform));
+                }
+                FrameItem::Text(text) => {
+                    let size = text.size.to_pt();
+                    let mut x = 0.0;
+                    for glyph in &text.glyphs {
+                        let width = glyph.x_advance.at(text.size).to_pt();
+                        let start = x;
+                        x += width;
+                        let Some(target) = self.target(glyph.span.0) else {
+                            continue;
+                        };
+                        let range = if target.text {
+                            let len = glyph.range().len();
+                            let start = target.range.start + usize::from(glyph.span.1);
+                            start.min(target.range.end)..(start + len).min(target.range.end)
+                        } else {
+                            target.range.clone()
+                        };
+                        let Some(range) = self.without_placeholder(range) else {
+                            continue;
+                        };
+                        self.push(
+                            ts,
+                            [start, -0.8 * size, x, 0.25 * size],
+                            range,
+                            target.editable,
+                        );
+                    }
+                }
+                FrameItem::Image(_, size, span) => {
+                    if let Some(target) = self.target(*span)
+                        && let Some(range) = self.without_placeholder(target.range)
+                    {
+                        let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
+                        self.push(ts, bounds, range, false);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn push(&mut self, ts: Transform, b: [f64; 4], range: Range<usize>, editable: bool) {
+        use typst::layout::Abs;
+        let point = |x, y| Point::new(Abs::pt(x), Abs::pt(y)).transform(ts);
+        let (p, q) = (point(b[0], b[1]), point(b[2], b[3]));
+        let (px, py) = (p.x.to_pt() as f32, p.y.to_pt() as f32);
+        let (qx, qy) = (q.x.to_pt() as f32, q.y.to_pt() as f32);
+        self.cells.push(Cell {
+            x0: px.min(qx),
+            x1: px.max(qx),
+            top: py.min(qy),
+            bottom: py.max(qy),
+            range,
+            editable,
+        });
+    }
+
+    /// Converts a range of the compiled text to the document's text.
+    fn without_placeholder(&self, range: Range<usize>) -> Option<Range<usize>> {
+        let Some(at) = self.placeholder else {
+            return Some(range);
+        };
+        let len = crate::model::PLACEHOLDER.len_utf8();
+        let back = |pos: usize| {
+            if pos <= at {
+                pos
+            } else {
+                at.max(pos.saturating_sub(len))
+            }
+        };
+        Some(back(range.start)..back(range.end))
+    }
+
+    fn target(&mut self, span: Span) -> Option<Target> {
+        if let Some((last, target)) = &self.last
+            && *last == span
+        {
+            return target.clone();
+        }
+        let target = self.index.get(&span).cloned();
+        self.last = Some((span, target.clone()));
+        target
+    }
+}
+
+/// Classifies every node in one pass: searching them one by one gets slow on long
+/// documents. `code` is the outermost code expression around the node, if any.
+fn index_nodes(
+    node: &SyntaxNode,
+    offset: usize,
+    code: Option<&Range<usize>>,
+    in_raw: bool,
+    index: &mut HashMap<Span, Target>,
+) {
+    let kind = node.kind();
+    let range = offset..offset + node.len();
+    let visible = is_textual_kind(kind) || kind == SyntaxKind::Space;
+    let target = match code {
+        Some(code) => Target {
+            range: code.clone(),
+            editable: false,
+            text: false,
+        },
+        None if visible && !in_raw => Target {
+            range,
+            editable: true,
+            text: matches!(kind, SyntaxKind::Text | SyntaxKind::Link),
+        },
+        None => Target {
+            range,
+            editable: false,
+            text: false,
+        },
+    };
+    index.insert(node.span(), target);
+
+    let mut at = offset;
+    let mut hash = None;
+    for child in node.children() {
+        let end = at + child.len();
+        // Markup inside code (a footnote, a caption) can be edited again.
+        let own = if child.kind() == SyntaxKind::Markup {
+            None
+        } else if let Some(code) = code {
+            Some(code.clone())
+        } else if let Some(hash) = hash {
+            Some(hash..end)
+        } else {
+            matches!(
+                child.kind(),
+                SyntaxKind::Equation | SyntaxKind::Raw | SyntaxKind::Ref | SyntaxKind::Label
+            )
+            .then_some(at..end)
+        };
+        hash = (child.kind() == SyntaxKind::Hash).then_some(at);
+        index_nodes(child, at, own.as_ref(), kind == SyntaxKind::Raw, index);
+        at = end;
+    }
+}

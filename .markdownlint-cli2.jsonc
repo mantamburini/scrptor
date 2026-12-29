@@ -1,0 +1,6 @@
+// markdownlint-cli2: quali file controllare (le regole sono in .markdownlint.jsonc)
+// Uso: markdownlint-cli2 (senza argomenti, dalla cartella del repo)
+{
+  "globs": ["**/*.md"],
+  "gitignore": true
+}

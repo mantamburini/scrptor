@@ -1,0 +1,7 @@
+//! Core of the editor, independent of the graphical interface.
+
+pub mod engine;
+pub mod map;
+pub mod model;
+pub mod syntax;
+pub mod world;

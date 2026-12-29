@@ -1,0 +1,5 @@
+{
+  // Regole ufficiali di default, con una sola eccezione:
+  // Nessun limite di lunghezza: il Markdown non va a capo (mdformat --wrap no)
+  "MD013": false
+}

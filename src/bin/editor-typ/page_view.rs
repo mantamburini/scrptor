@@ -1,0 +1,261 @@
+//! The widget that shows the pages, the selection and the caret.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use adw::subclass::prelude::*;
+use editor_typ::engine::{Image, Layout};
+use editor_typ::map::Spot;
+use gtk::prelude::*;
+use gtk::{gdk, glib, graphene, gsk};
+
+/// Space around the pages, in pixels.
+const MARGIN: f32 = 24.0;
+/// Pixels per point at 100% (96 dpi).
+const FULL_SIZE: f64 = 96.0 / 72.0;
+
+mod imp {
+    use super::*;
+
+    pub struct PageView {
+        pub layout: RefCell<Option<Arc<Layout>>>,
+        pub textures: RefCell<HashMap<usize, gdk::MemoryTexture>>,
+        pub zoom: Cell<f64>,
+        pub caret: Cell<Option<Spot>>,
+        pub caret_on: Cell<bool>,
+        pub selection: RefCell<Option<Range<usize>>>,
+        /// Vertical part on screen.
+        pub visible: Cell<(f32, f32)>,
+    }
+
+    impl Default for PageView {
+        fn default() -> Self {
+            Self {
+                layout: RefCell::default(),
+                textures: RefCell::default(),
+                zoom: Cell::new(FULL_SIZE),
+                caret: Cell::new(None),
+                caret_on: Cell::new(true),
+                selection: RefCell::default(),
+                visible: Cell::new((0.0, 2000.0)),
+            }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PageView {
+        const NAME: &'static str = "EditorTypPageView";
+        type Type = super::PageView;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for PageView {}
+
+    impl WidgetImpl for PageView {
+        fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
+            let sizes = self.obj().page_sizes();
+            let size = if orientation == gtk::Orientation::Horizontal {
+                sizes.iter().map(|s| s.0).fold(0.0, f32::max) + 2.0 * MARGIN
+            } else {
+                sizes.iter().map(|s| s.1 + MARGIN).sum::<f32>() + MARGIN
+            };
+            (size.ceil() as i32, size.ceil() as i32, -1, -1)
+        }
+
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let view = self.obj();
+            let zoom = self.zoom.get() as f32;
+            let (top, bottom) = self.visible.get();
+            // Neutral grey desk, readable with both light and dark themes.
+            let desk = graphene::Rect::new(0.0, 0.0, view.width() as f32, view.height() as f32);
+            snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.2), &desk);
+            let textures = self.textures.borrow();
+            let layout = self.layout.borrow();
+            let selection = self.selection.borrow();
+            for (page, rect) in view.page_rects().into_iter().enumerate() {
+                if rect.y() + rect.height() < top || rect.y() > bottom {
+                    continue;
+                }
+                let outline = gsk::RoundedRect::from_rect(rect, 0.0);
+                let shadow = gdk::RGBA::new(0.0, 0.0, 0.0, 0.35);
+                snapshot.append_outset_shadow(&outline, &shadow, 0.0, 1.0, 0.0, 6.0);
+                match textures.get(&page) {
+                    Some(texture) => snapshot.append_texture(texture, &rect),
+                    None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),
+                }
+                if let (Some(range), Some(layout)) = (&*selection, &*layout) {
+                    let color = gdk::RGBA::new(0.21, 0.52, 0.89, 0.30);
+                    for cell in layout.map.highlight(page, range) {
+                        let area = graphene::Rect::new(
+                            rect.x() + cell.x0 * zoom,
+                            rect.y() + cell.top * zoom,
+                            (cell.x1 - cell.x0) * zoom,
+                            (cell.bottom - cell.top) * zoom,
+                        );
+                        snapshot.append_color(&color, &area);
+                    }
+                }
+                if let Some(spot) = self.caret.get()
+                    && spot.page == page
+                    && self.caret_on.get()
+                    && view.has_focus()
+                {
+                    snapshot.append_color(&gdk::RGBA::BLACK, &view.spot_rect(rect, spot));
+                }
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct PageView(ObjectSubclass<imp::PageView>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl PageView {
+    pub fn new() -> Self {
+        let view: Self = glib::Object::builder().property("focusable", true).build();
+        view.set_cursor_from_name(Some("text"));
+        view
+    }
+
+    fn page_sizes(&self) -> Vec<(f32, f32)> {
+        let zoom = self.imp().zoom.get();
+        let size = |w: f64, h: f64| ((w * zoom) as f32, (h * zoom) as f32);
+        match &*self.imp().layout.borrow() {
+            Some(layout) => layout
+                .document
+                .pages()
+                .iter()
+                .map(|p| size(p.frame.width().to_pt(), p.frame.height().to_pt()))
+                .collect(),
+            None => vec![size(595.28, 841.89)],
+        }
+    }
+
+    fn page_rects(&self) -> Vec<graphene::Rect> {
+        let width = self.width() as f32;
+        let mut y = MARGIN;
+        self.page_sizes()
+            .into_iter()
+            .map(|(w, h)| {
+                let x = ((width - w) / 2.0).round().max(MARGIN);
+                let rect = graphene::Rect::new(x, y, w, h);
+                y += h + MARGIN;
+                rect
+            })
+            .collect()
+    }
+
+    fn spot_rect(&self, page: graphene::Rect, spot: Spot) -> graphene::Rect {
+        let zoom = self.imp().zoom.get() as f32;
+        graphene::Rect::new(
+            page.x() + (spot.x * zoom).round() - 0.5,
+            page.y() + spot.top * zoom,
+            1.5,
+            (spot.bottom - spot.top) * zoom,
+        )
+    }
+
+    /// The caret area in widget coordinates.
+    pub fn caret_rect(&self) -> Option<graphene::Rect> {
+        let spot = self.imp().caret.get()?;
+        let page = *self.page_rects().get(spot.page)?;
+        Some(self.spot_rect(page, spot))
+    }
+
+    pub fn layout(&self) -> Option<Arc<Layout>> {
+        self.imp().layout.borrow().clone()
+    }
+
+    pub fn set_layout(&self, layout: Option<Arc<Layout>>) {
+        let old = self.page_sizes();
+        if layout.is_none() {
+            self.imp().textures.borrow_mut().clear();
+        }
+        self.imp().layout.replace(layout);
+        if self.page_sizes() != old {
+            self.queue_resize();
+        }
+        self.queue_draw();
+    }
+
+    pub fn update_pages(&self, keep: &Range<usize>, images: Vec<(usize, Image)>) {
+        let mut textures = self.imp().textures.borrow_mut();
+        textures.retain(|page, _| keep.contains(page));
+        for (page, image) in images {
+            let texture = gdk::MemoryTexture::new(
+                image.width as i32,
+                image.height as i32,
+                gdk::MemoryFormat::R8g8b8a8Premultiplied,
+                &glib::Bytes::from_owned(image.data),
+                image.width as usize * 4,
+            );
+            textures.insert(page, texture);
+        }
+        self.queue_draw();
+    }
+
+    pub fn caret(&self) -> Option<Spot> {
+        self.imp().caret.get()
+    }
+
+    pub fn set_caret(&self, spot: Option<Spot>, selection: Option<Range<usize>>) {
+        self.imp().caret.set(spot);
+        self.imp().selection.replace(selection);
+        self.imp().caret_on.set(true);
+        self.queue_draw();
+    }
+
+    pub fn blink(&self) {
+        self.imp().caret_on.set(!self.imp().caret_on.get());
+        self.queue_draw();
+    }
+
+    pub fn zoom(&self) -> f64 {
+        self.imp().zoom.get() / FULL_SIZE
+    }
+
+    pub fn set_zoom(&self, zoom: f64) {
+        self.imp().zoom.set(zoom.clamp(0.4, 4.0) * FULL_SIZE);
+        self.queue_resize();
+        self.queue_draw();
+    }
+
+    /// Records what is on screen; returns the pages and their resolution.
+    pub fn set_visible_area(&self, top: f64, height: f64) -> (Range<usize>, f64) {
+        let (top, bottom) = (top as f32, (top + height) as f32);
+        self.imp().visible.set((top, bottom));
+        self.queue_draw();
+        let shown: Vec<usize> = self
+            .page_rects()
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.y() + r.height() >= top && r.y() <= bottom)
+            .map(|(i, _)| i)
+            .collect();
+        let pages = shown
+            .first()
+            .map_or(0..1, |first| *first..shown[shown.len() - 1] + 1);
+        (
+            pages,
+            self.imp().zoom.get() * f64::from(self.scale_factor()),
+        )
+    }
+
+    /// The page under a point (or the closest one) and the point on it, in points.
+    pub fn page_at(&self, x: f64, y: f64) -> Option<(usize, f32, f32)> {
+        let zoom = self.imp().zoom.get() as f32;
+        let (x, y) = (x as f32, y as f32);
+        let distance = |r: &graphene::Rect| (r.y() - y).max(y - r.y() - r.height()).max(0.0);
+        let (page, rect) = self
+            .page_rects()
+            .into_iter()
+            .enumerate()
+            .min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1)))?;
+        Some((page, (x - rect.x()) / zoom, (y - rect.y()) / zoom))
+    }
+}
