@@ -144,7 +144,9 @@ fn backspace_works_on_what_is_seen() {
     check("a\n\n|b", backspace, "a|b");
     check("= |T", backspace, "|T");
     check("a\n- |b", backspace, "a\n\n|b");
-    check("a *b|* c", backspace, "a | c");
+    // The format stays on for the next letter.
+    check("a *b|* c", backspace, "a *|* c");
+    check("a *|* c", backspace, "a| c");
     check("a *bc|* c", backspace, "a *b|* c");
     check("#strong[ab]|c", backspace, "#strong[a|]c");
     check("*b* |c", backspace, "#strong[b|]c");
@@ -175,7 +177,7 @@ fn code_is_never_damaged() {
 fn delete_forward() {
     check("a|bc", delete, "a|c");
     check("a|\n\nb", delete, "a|b");
-    check("a |*b* c", delete, "a | c");
+    check("a |*b* c", delete, "a *|* c");
 }
 
 #[test]
@@ -908,6 +910,7 @@ fn page_breaks_and_contents_are_not_inside_other_things() {
 
 #[test]
 fn joining_aligned_paragraphs() {
+    check("*a|*\n\n#align(center)[b]", delete, "#strong[a|]b");
     check("a\n\n#align(center)[|b]\n\nc", backspace, "a|b\n\nc");
     check(
         "a\n\n#align(center)[|b\n\nc]",
@@ -961,6 +964,70 @@ fn arrows_go_through_quotes_and_captions() {
         "#figure(table([a]), caption: [|b])\n\nc",
     );
     check("#quote[|b]", backspace, "|b");
+}
+
+#[test]
+fn what_replaces_a_selection_has_its_format() {
+    check("a *[[b]]* c", typed("x"), "a *x|* c");
+    check("[[a]]", |d| _ = d.enter(), "~\n\n|");
+    let mut doc = open("a [[b]] c");
+    doc.enter().unwrap();
+    doc.undo();
+    assert_eq!(doc.text(), "a b c");
+}
+
+#[test]
+fn signs_of_typst_are_words() {
+    check("- |", typed("= a"), "- \\= a|");
+    check("- |", typed("/ a"), "- \\/ a|");
+    check("*|*b", typed("= a"), "#strong[\\= a|]b");
+    check("*|*", typed("http://a.b"), "#strong[http:\\/\\/a.b|]");
+    // Without its start an address is a comment.
+    check("h|ttp://a.b", backspace, "|ttp:/\\/a.b");
+}
+
+#[test]
+fn moving_paragraphs() {
+    let mut doc = open("[[a\n\n]]b\n\nc");
+    let copied = doc.cut().unwrap();
+    doc.move_to_edge(true, false);
+    doc.paste(&copied).unwrap();
+    assert_eq!(doc.text(), "b\n\nca");
+    let mut doc = open("a\n\n[[b\n\n]]c");
+    let copied = doc.cut().unwrap();
+    doc.set_caret(0, false);
+    doc.paste(&copied).unwrap();
+    assert_eq!(show(&doc), "b\n\n|a\n\nc");
+}
+
+#[test]
+fn everything_is_selected_and_moved_whole() {
+    let text = "= T\n\n#pagebreak()\n\na\n\n#table(columns: 1, [b])";
+    let mut doc = open(&format!("#set text(lang: \"en\")\n\n|{text}"));
+    doc.select_all();
+    let copied = doc.cut().unwrap();
+    assert_eq!(doc.text(), "#set text(lang: \"en\")\n\n");
+    doc.paste(&copied).unwrap();
+    assert_eq!(doc.text(), format!("#set text(lang: \"en\")\n\n{text}"));
+}
+
+#[test]
+fn words_do_not_stick_to_blocks() {
+    check(
+        "|#table(columns: 1, [a])",
+        typed("x"),
+        "x|\n\n#table(columns: 1, [a])",
+    );
+    check(
+        "#quote(block: true)[a]|",
+        typed("x"),
+        "#quote(block: true)[a]\n\nx|",
+    );
+    check(
+        "a\n\n|#quote(block: true)[b]",
+        backspace,
+        "a|\n\n#quote(block: true)[b]",
+    );
 }
 
 #[test]

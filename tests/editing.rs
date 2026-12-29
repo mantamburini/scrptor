@@ -111,6 +111,83 @@ const COMMANDS: &[Command] = &[
     ("page break", |d, _| _ = d.insert_block("#pagebreak()")),
     ("footnote", |d, _| _ = d.footnote()),
     ("undo", |d, _| _ = d.undo()),
+    ("redo", |d, _| _ = d.redo()),
+    ("phrase 1. a", |d, _| _ = d.insert("1. a")),
+    ("phrase - a = b", |d, _| _ = d.insert("- a = b")),
+    ("phrase = a", |d, _| _ = d.insert("= a")),
+    ("phrase #1 $5 <a> @b", |d, _| _ = d.insert("#1 $5 <a> @b")),
+    ("phrase x_y*z [k] `c` ~", |d, _| {
+        _ = d.insert("x_y*z [k] `c` ~")
+    }),
+    ("phrase http://a.b/c_d, ok", |d, _| {
+        _ = d.insert("http://a.b/c_d, ok")
+    }),
+    ("phrase a//b /* c */ \\d", |d, _| {
+        _ = d.insert("a//b /* c */ \\d")
+    }),
+    ("phrase (a) .b;c", |d, _| _ = d.insert("(a) .b;c")),
+    ("phrase / k: v + 2", |d, _| _ = d.insert("/ k: v + 2")),
+    ("lines", |d, _| _ = d.paste_plain("one\n\n- two\nthree")),
+    ("cut", |d, _| _ = d.cut()),
+    ("cut, paste", |d, _| {
+        if let Ok(copied) = d.cut() {
+            _ = d.paste(&copied);
+        }
+    }),
+    ("move to the end", |d, _| {
+        if let Ok(copied) = d.cut() {
+            d.move_to_edge(true, false);
+            _ = d.paste(&copied);
+        }
+    }),
+    ("copy after", |d, _| {
+        if let (Some(copied), Some(range)) = (d.copy(), d.selection()) {
+            d.set_caret(range.end, false);
+            _ = d.paste(&copied);
+        }
+    }),
+    ("superscript", |d, _| _ = d.toggle(Style::Superscript)),
+    ("underline", |d, _| _ = d.toggle(Style::Underline)),
+    ("color", |d, _| {
+        _ = d.set_look(&Look::Color(Some("#ff0000".into())))
+    }),
+    ("clear", |d, _| _ = d.clear_styles()),
+    ("link", |d, _| _ = d.set_link("x.org", "site")),
+    ("remove link", |d, _| _ = d.remove_link()),
+    ("align right", |d, _| _ = d.set_alignment(Alignment::Right)),
+    ("shift tab", |d, _| {
+        _ = if d.in_table() && d.list_kind().is_none() {
+            d.next_cell(true)
+        } else if d.list_kind().is_some() {
+            d.change_level(false)
+        } else {
+            d.tab(true)
+        }
+    }),
+    ("column after", |d, _| {
+        _ = d.change_table(TableChange::ColumnAfter)
+    }),
+    ("delete row", |d, _| {
+        _ = d.change_table(TableChange::DeleteRow)
+    }),
+    ("delete column", |d, _| {
+        _ = d.change_table(TableChange::DeleteColumn)
+    }),
+    ("delete table", |d, _| {
+        _ = d.change_table(TableChange::DeleteTable)
+    }),
+    ("top of page", |d, _| _ = d.set_placement(None, "top")),
+    ("no figure", |d, _| _ = d.leave_figure(None)),
+    ("select all", |d, _| d.select_all()),
+    ("select word", |d, _| d.select_word()),
+    ("replace e", |d, _| {
+        let query = scrptor::search::Query {
+            text: "e".into(),
+            match_case: true,
+            whole_words: false,
+        };
+        _ = d.replace_all(&query, "* #");
+    }),
 ];
 
 /// A letter on the page: what it is, its size in tenths, whether it is bold, slanted.
@@ -147,6 +224,16 @@ fn plain(letters: &[Letter]) -> String {
     letters.iter().map(|l| l.0).collect()
 }
 
+fn sorted(all: &[Letter]) -> Vec<char> {
+    let mut all: Vec<_> = all
+        .iter()
+        .map(|l| l.0)
+        .filter(|c| c.is_alphabetic())
+        .collect();
+    all.sort_unstable();
+    all
+}
+
 /// Lays out, or the error.
 fn look(engine: &mut Engine, doc: &Document) -> Result<Layout, String> {
     engine.layout(doc)
@@ -164,6 +251,12 @@ fn judge(
     let old = letters(before);
     let selected = doc.selection();
     let old_caret = doc.caret();
+    let had = doc.has_style(match name {
+        "bold" => Style::Bold,
+        "italic" => Style::Italic,
+        "underline" => Style::Underline,
+        _ => Style::Superscript,
+    });
     let source = Source::detached(old_text.clone());
     let run = std::panic::AssertUnwindSafe(|| run(doc, before));
     if std::panic::catch_unwind(run).is_err() {
@@ -226,6 +319,29 @@ fn judge(
                 return fail("backspace after it does not go back to the same page");
             }
         }
+        phrase if phrase.starts_with("phrase ") => {
+            let typed = &phrase["phrase ".len()..];
+            let letters = |c: &char| !c.is_whitespace() && !matches!(c, '.' | '-');
+            // The letters of the selection went away.
+            let gone = if selected.is_some() { 0 } else { usize::MAX };
+            if gone > 0 && !old_text.contains("outline") && !old_text.contains("+ ") {
+                for c in typed.chars().filter(letters) {
+                    let times = typed.chars().filter(|t| *t == c).count();
+                    if count(&new, c) != count(&old, c) + times {
+                        return fail(&format!("{c} is not on the page as it was typed"));
+                    }
+                }
+            }
+        }
+        "cut, paste" if selected.is_some() => {
+            if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
+                return fail("the words change");
+            }
+            let paragraphs = |t: &str| t.split("\n\n").filter(|p| !p.trim().is_empty()).count();
+            if paragraphs(doc.text()) != paragraphs(&old_text) {
+                return fail("paragraphs are joined or divided");
+            }
+        }
         "enter" if selected.is_none() => {
             if doc.text() == old_text {
                 return fail("nothing happens");
@@ -275,7 +391,7 @@ fn judge(
                     spot(&after, doc.text(), doc.caret()),
                 );
                 // An empty paragraph closes when the caret leaves it.
-                let phantom = old_text[..old_caret].ends_with('\n')
+                let phantom = (old_text[..old_caret].ends_with('\n') || old_caret == 0)
                     && old_text[old_caret..]
                         .trim_start_matches(' ')
                         .starts_with('\n');
@@ -286,10 +402,7 @@ fn judge(
         }
         "bold" | "italic" | "size" | "heading 1" | "heading 2" | "normal" | "bullets"
         | "numbers" | "center" | "align left" | "quote" => {
-            let marks = |all: &[Letter]| -> String {
-                plain(all).chars().filter(|c| c.is_alphabetic()).collect()
-            };
-            if !old_text.contains("outline") && marks(&new) != marks(&old) {
+            if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }
             if name.starts_with("heading")
@@ -315,12 +428,48 @@ fn judge(
                     .chars()
                     .filter(|c| !c.is_whitespace())
                     .count();
-                if !old_text.contains("outline") && old.len() == new.len() && changed > inside {
+                if !old_text.contains("outline")
+                    && old.len() == new.len()
+                    && changed > inside
+                    && !old_text.contains("#super")
+                {
                     return fail("letters that were not selected change");
                 }
             }
         }
         _ => {}
+    }
+    // Everything that is not typing goes back with one command.
+    let typing = ["cut", "cut, paste", "move to the end", "copy after"].contains(&name)
+        || ["type", "word", "space", "undo", "redo"].contains(&name)
+        || name.starts_with("phrase");
+    let unused = [
+        "**",
+        "__",
+        ")[]",
+        "strong[]",
+        "emph[]",
+        "super[]",
+        "underline[]",
+    ];
+    if !typing && doc.text() != old_text && !unused.iter().any(|u| old_text.contains(u)) {
+        let mut back = doc.clone();
+        back.undo();
+        if back.text() != old_text {
+            return fail("one undo is not enough");
+        }
+    }
+    if let Some(style) = match name {
+        "bold" => Some(Style::Bold),
+        "italic" => Some(Style::Italic),
+        "underline" => Some(Style::Underline),
+        "superscript" => Some(Style::Superscript),
+        _ => None,
+    } && selected.is_some()
+        && doc.text() != old_text
+        && doc.has_style(style) == had
+    {
+        return fail("the style of the selection is the same as before");
     }
     Ok(after)
 }

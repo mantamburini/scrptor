@@ -341,7 +341,18 @@ const BLOCK_CALLS: &[&str] = &[
 /// Whether the expression is a table, a figure or another block with no text around.
 pub fn is_block_call(node: &LinkedNode) -> bool {
     node.kind() == SyntaxKind::FuncCall
-        && call_name(node).is_some_and(|name| BLOCK_CALLS.contains(&name.as_str()))
+        && call_name(node).is_some_and(|name| {
+            BLOCK_CALLS.contains(&name.as_str()) || (name == "quote" && has_argument(node, "block"))
+        })
+}
+
+fn has_argument(call: &LinkedNode, name: &str) -> bool {
+    call.children().next_back().is_some_and(|args| {
+        args.children().any(|arg| {
+            arg.kind() == SyntaxKind::Named
+                && arg.children().next().is_some_and(|n| n.leaf_text() == name)
+        })
+    })
 }
 
 /// Whether a table, a figure or the like ends right before `pos`, its label included.
