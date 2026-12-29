@@ -35,13 +35,14 @@ pub enum TableChange {
     DeleteTable,
 }
 
-/// The text of a new table; `caption` is Typst text.
-pub fn new_table(rows: usize, columns: usize, header: bool, caption: &str) -> String {
+/// The text of a new table. With a caption, even an empty one, it is in a figure; the
+/// caption is Typst text.
+pub fn new_table(rows: usize, columns: usize, header: bool, caption: Option<&str>) -> String {
     let line = vec!["[]"; columns].join(", ");
     // As wide as the text, all the same.
     let widths = vec!["1fr"; columns].join(", ");
     let one = if columns == 1 { "," } else { "" };
-    let start = if caption.is_empty() {
+    let start = if caption.is_none() {
         "#table"
     } else {
         "#figure(table"
@@ -54,10 +55,10 @@ pub fn new_table(rows: usize, columns: usize, header: bool, caption: &str) -> St
             format!("  {line},\n")
         };
     }
-    if caption.is_empty() {
-        out + ")"
-    } else {
-        format!("{out}), caption: [{caption}])")
+    match caption {
+        None => out + ")",
+        Some("") => out + "))",
+        Some(caption) => format!("{out}), caption: [{caption}])"),
     }
 }
 

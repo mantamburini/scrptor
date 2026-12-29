@@ -72,6 +72,7 @@ Leads to version 0.2: complete reports and articles.
 - [x] **2.7 Cross-references.** Chosen from a list of headings, figures and tables.
 - [x] **2.8 Bibliography.** Citations chosen from a BibLaTeX or Hayagriva file.
 - [x] **2.9 Formulas.** Insertion and editing with preview; a complete visual editor is out of 1.0.
+- [ ] **2.10 Packages from Typst Universe.** A window to search the packages of [Typst Universe](https://typst.app/universe), read what they do and add one to the document: the `#import` line and an example to start from. *Done when:* a package can be found, added and used without leaving the editor.
 
 ## Phase 3: look of the document
 
@@ -156,3 +157,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 5.5 | Every command of the menus is in the manual, checked by a test; the picture of the README is made by the graphical tests. |
 | 2026-12-29 | 1.1, 5.1 | Text under a table or a figure is a paragraph of its own, and its style does not change the table; arrows and clicks lead out of a table that ends the document; the code panel stays up to date while writing. Icon approved. |
 | 2026-12-29 | 1.1 | What is inserted on an empty line takes its place; no more `~` left at the end of written lines, and those already there go away with the style; View menu after Edit. |
+| 2026-12-29 | 1.1, 2.4, 2.5, 2.6 | Tables are inserted in a figure; caption, position on the page and removal of the figure from the menus, for tables and images; list of tables and list of figures. Long tables in figures go on to the next page. |

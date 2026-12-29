@@ -463,6 +463,17 @@ pub(crate) fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize
         }
         range.end = next.range().end;
     }
+    if !comma {
+        // The last one: the comma before it has nothing to divide any more.
+        range.end = pair.range().end;
+        for previous in children[..index].iter().rev() {
+            match previous.kind() {
+                SyntaxKind::Space => {}
+                SyntaxKind::Comma => range.start = previous.offset(),
+                _ => break,
+            }
+        }
+    }
     range
 }
 
@@ -488,6 +499,28 @@ pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
         }
         None => (close..close, argument.to_owned()),
     }
+}
+
+/// The rule that lets tables in figures go on to the next page, if the document does
+/// not say anything about it: Typst would cut them at the end of the page.
+pub(crate) fn tables_across_pages(root: &LinkedNode) -> Option<Replacement> {
+    let preamble = preamble(root);
+    let known = preamble
+        .rules
+        .iter()
+        .any(|rule| rule.kind() == SyntaxKind::ShowRule && mentions(rule, "breakable"));
+    if known {
+        return None;
+    }
+    let rule = "#show figure.where(kind: table): set block(breakable: true)";
+    Some(match preamble.end {
+        Some(end) => (end..end, format!("\n{rule}")),
+        None => (0..0, format!("{rule}\n\n")),
+    })
+}
+
+fn mentions(node: &LinkedNode, name: &str) -> bool {
+    node.leaf_text() == name || node.children().any(|child| mentions(&child, name))
 }
 
 /// A colour given as `#rrggbb`.

@@ -129,16 +129,26 @@ Formatting is kept between documents open in the same program. From other progra
 
 ## Right button
 
-It opens a menu with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 ## Tables
 
-**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. With a caption it also gets a number. A header row is repeated at the top of every page the table goes to.
+**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. It is put **in a figure**, unless the switch is turned off: a figure has a number and a caption, can be referred to and is in the [list of tables](#notes-page-breaks-contents). A header row is repeated at the top of every page the table goes to.
 
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
 - To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.
 - The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
 - A cell holds any text: formats, lists, more paragraphs, images.
+
+### Figures
+
+**Format > Figure**, also in the **Table** menu and under the right button, works on the table with the caret and on the image just clicked.
+
+- **Caption** moves to the caption, to write it on the page; if there is none it is added, and a table or an image that was not in a figure is put in one. **Enter** at the end of the caption goes on under the figure.
+- **Position on the Page** is where the figure goes: **Here in the Text**, where it is written; **Top of the Page** or **Bottom of the Page**; **Automatic, Top or Bottom**, whichever is closer. Outside of the text a figure must fit in one page.
+- **Take Out of the Figure** leaves the table or the image alone, without caption, number and label.
+
+Typst does not divide a figure between two pages. With the first table in a figure the editor adds a rule at the top of the document that lets tables go on: `#show figure.where(kind: table): set block(breakable: true)`.
 
 Other tables, with merged cells or filled by code, can be written in but not changed in shape: that is done in the code panel.
 
@@ -157,6 +167,7 @@ All in the **Insert** menu.
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, or the same command, goes back to the text. An empty note is removed.
 - **Page Break** (Ctrl+Enter) starts a new page.
 - **Table of Contents** adds the list of the headings, always up to date.
+- **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
 
 **Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
 
@@ -240,6 +251,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | F9 | document outline |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |
+| Menu, Shift+F10 | menu of the right button |
 | Ctrl+K | link |
 | Ctrl+Shift+K | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |

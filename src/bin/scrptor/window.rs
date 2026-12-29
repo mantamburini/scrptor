@@ -19,7 +19,7 @@ use scrptor::templates::{Template, from_universe};
 
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
-use crate::i18n::{document_language, tr, tr_with};
+use crate::i18n::{document_language, tr, tr_in, tr_with};
 use crate::menus;
 use crate::outline::Outline;
 use crate::page_view::PageView;
@@ -598,6 +598,14 @@ impl Editor {
         });
         self.updating.set(false);
         self.show_size(&doc);
+        if let Some(placement) = self
+            .window
+            .lookup_action("placement")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            let place = doc.placement(self.clicked_code.borrow().clone());
+            placement.set_state(&place.unwrap_or_default().to_variant());
+        }
         for name in ["cut", "copy"] {
             if let Some(action) = self
                 .window
@@ -1035,6 +1043,13 @@ impl Editor {
             };
             editor.key(key, state)
         });
+        // The menu is a child of the page: its keys would also be typed in the text.
+        let typing = keys.clone();
+        self.context_menu
+            .connect_map(move |_| typing.set_im_context(gtk::IMContext::NONE));
+        let (typing, im) = (keys.clone(), self.im.clone());
+        self.context_menu
+            .connect_unmap(move |_| typing.set_im_context(Some(&im)));
         self.view.add_controller(keys);
 
         let editor = Rc::downgrade(self);
@@ -1048,6 +1063,9 @@ impl Editor {
     }
 
     fn key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+        if self.context_menu.is_mapped() {
+            return glib::Propagation::Proceed;
+        }
         let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
         let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
         match key {
@@ -1068,6 +1086,8 @@ impl Editor {
             gdk::Key::Escape if self.document.borrow().in_footnote() => {
                 self.edit(Document::footnote);
             }
+            gdk::Key::Menu => self.open_menu_at_caret(),
+            gdk::Key::F10 if extend => self.open_menu_at_caret(),
             gdk::Key::BackSpace => self.edit(Document::backspace),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
             gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
@@ -1168,6 +1188,16 @@ impl Editor {
         }
     }
 
+    /// The same menu from the keyboard.
+    fn open_menu_at_caret(&self) {
+        if let Some(rect) = self.view.caret_rect() {
+            self.open_context_menu(
+                f64::from(rect.x()),
+                f64::from(rect.y() + rect.height() / 2.0),
+            );
+        }
+    }
+
     fn open_context_menu(&self, x: f64, y: f64) {
         self.view.grab_focus();
         if self.is_current() && !self.is_selected(x, y) {
@@ -1184,6 +1214,10 @@ impl Editor {
         self.context_menu
             .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         self.context_menu.popup();
+        if !self.context_menu.is_mapped() {
+            // The desktop may refuse it, for example if the key is already up.
+            self.context_menu.popdown();
+        }
     }
 
     /// Whether the point is on the selected text: then the menu is about all of it.
@@ -1342,6 +1376,26 @@ impl Editor {
             e.edit(|d| d.insert_block("#pagebreak()"));
         });
         add("contents", |e| e.edit(|d| d.insert_block("#outline()")));
+        add("tables-list", |e| e.insert_list("list-of-tables", "table"));
+        add("figures-list", |e| {
+            e.insert_list("list-of-figures", "image")
+        });
+        add("caption", |e| e.change_figure(Document::caption));
+        let placement = gio::SimpleAction::new_stateful(
+            "placement",
+            Some(glib::VariantTy::STRING),
+            &"none".to_variant(),
+        );
+        let editor = Rc::downgrade(self);
+        placement.connect_activate(move |_, place| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(place) = place.and_then(|p| p.get::<String>())
+            {
+                editor.change_figure(|d, code| d.set_placement(code, &place));
+            }
+        });
+        self.window.add_action(&placement);
+        add("no-figure", |e| e.change_figure(Document::leave_figure));
         add("code", |e| e.open_code());
         add("code-close", |e| e.close_code());
         add("find", |e| e.open_find(false));
@@ -1659,8 +1713,18 @@ impl Editor {
         group.add(&columns);
         group.add(&rows);
         group.add(&header);
+        let figure = adw::SwitchRow::builder()
+            .title(tr("table-figure"))
+            .subtitle(tr("table-figure-use"))
+            .active(true)
+            .build();
+        group.add(&figure);
         let caption = adw::EntryRow::builder().title(tr("image-caption")).build();
         group.add(&caption);
+        figure
+            .bind_property("active", &caption, "sensitive")
+            .sync_create()
+            .build();
         let dialog = adw::AlertDialog::new(Some(&tr("table-new")), None);
         dialog.set_extra_child(Some(&group));
         dialog.add_responses(&[
@@ -1674,9 +1738,36 @@ impl Editor {
             rows.update();
             columns.update();
             let size = (rows.value() as usize, columns.value() as usize);
-            self.edit(|d| d.insert_table(size.0, size.1, header.is_active(), &caption.text()));
+            let text = caption.text();
+            let caption = figure.is_active().then_some(text.as_str());
+            self.edit(|d| d.insert_table(size.0, size.1, header.is_active(), caption));
         }
         self.view.grab_focus();
+    }
+
+    /// A command on the figure clicked last or, without one, on the one of the caret.
+    fn change_figure(
+        &self,
+        change: impl FnOnce(&mut Document, Option<std::ops::Range<usize>>) -> Result<(), Refusal>,
+    ) {
+        let clicked = self.clicked_code.take();
+        let mut done = Ok(());
+        self.edit(|d| {
+            done = change(d, clicked);
+            done
+        });
+        if done == Err(Refusal::Nothing) {
+            self.status.set_text(&tr("figure-none"));
+        }
+        self.view.grab_focus();
+    }
+
+    /// The list of the figures of a kind, with the title in the language of the document.
+    fn insert_list(&self, title: &str, kind: &str) {
+        let language = self.document.borrow().settings().language;
+        let title = tr_in(language.as_deref().unwrap_or("en"), title);
+        let code = format!("#outline(title: [{title}], target: figure.where(kind: {kind}))");
+        self.edit(|d| d.insert_block(&code));
     }
 
     fn change_table(&self, change: TableChange) {

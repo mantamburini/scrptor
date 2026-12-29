@@ -677,6 +677,18 @@ impl Document {
             return Err(Refusal::Code);
         }
 
+        // After a caption the text goes on under the figure.
+        if let Some(end) = self.end_of_caption(&root) {
+            let mut end = end;
+            let rest = &self.text()[end..];
+            if let Some(label) = after(&root, end + rest.len() - rest.trim_start_matches(' ').len())
+                && label.kind() == SyntaxKind::Label
+            {
+                end = label.range().end;
+            }
+            return self.commit(vec![Edit::new(end..end, "\n\n")], Some(end + 2), false);
+        }
+
         // Leave the formatting we are at the edge of; split the one we are inside of.
         let mut pos = self.caret;
         let mut close = String::new();
@@ -1685,23 +1697,190 @@ impl Document {
 
     // --------------------------------------------------------------- tables
 
-    /// Adds a table and moves into its first cell.
+    /// Adds a table and moves into its first cell. With a caption, even an empty one,
+    /// the table is in a figure.
     pub fn insert_table(
         &mut self,
         rows: usize,
         columns: usize,
         header: bool,
-        caption: &str,
+        caption: Option<&str>,
     ) -> Outcome {
-        let caption = escape_all(caption.trim());
-        let code = new_table(rows.max(1), columns.max(1), header, &caption);
+        let caption = caption.map(|caption| escape_all(caption.trim()));
+        let code = new_table(rows.max(1), columns.max(1), header, caption.as_deref());
         self.as_one_step(|d| {
             d.insert_block(&code)?;
             let start = d.caret - "\n\n".len() - code.len();
             d.caret = start + code.find('[').map_or(0, |i| i + 1);
             d.anchor = d.caret;
+            if caption.is_some() {
+                d.break_tables()?;
+            }
             Ok(())
         })
+    }
+
+    /// Lets tables in figures go on to the next page.
+    fn break_tables(&mut self) -> Outcome {
+        let rule = settings::tables_across_pages(&LinkedNode::new(self.source.root()));
+        let Some((range, new)) = rule else {
+            return Ok(());
+        };
+        let edits = vec![Edit::new(range, new)];
+        let caret = shift(self.caret, &edits);
+        self.commit(edits, Some(caret), false)
+    }
+
+    /// The figure around `pos` or, without one, the table or image that could be in it.
+    fn figure_at<'a>(&self, root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
+        let mut node = after(root, pos);
+        while let Some(n) = node {
+            if n.kind() == SyntaxKind::FuncCall {
+                let name = call_name(&n).unwrap_or_default();
+                let alone = n.parent_kind() == Some(SyntaxKind::Markup);
+                if name == "figure" || (alone && matches!(&*name, "table" | "image" | "grid")) {
+                    return Some(n);
+                }
+            }
+            node = n.parent().cloned();
+        }
+        None
+    }
+
+    /// Moves to the caption of the table or image at the caret, or in `code` if given.
+    /// If there is none it is added, together with the figure around if needed.
+    pub fn caption(&mut self, code: Option<Range<usize>>) -> Outcome {
+        let pos = code.map_or(self.caret, |code| code.start + 1);
+        let root = LinkedNode::new(self.source.root());
+        let figure = self.figure_at(&root, pos).ok_or(Refusal::Nothing)?;
+        let start = figure.offset();
+        let args = figure.children().next_back().ok_or(Refusal::Nothing)?;
+        if call_name(&figure).as_deref() != Some("figure") {
+            let table = call_name(&figure).as_deref() == Some("table");
+            let end = figure.range().end;
+            return self.as_one_step(|d| {
+                let edits = vec![
+                    Edit::new(start..start, "figure("),
+                    Edit::new(end..end, ", caption: [])"),
+                ];
+                let caret = end + "figure(, caption: [".len();
+                d.commit(edits, Some(caret), false)?;
+                if table { d.break_tables() } else { Ok(()) }
+            });
+        }
+        match named_argument(&args, "caption") {
+            Some(caption) if caption.kind() == SyntaxKind::ContentBlock => {
+                let end = caption.range().end - 1;
+                self.set_caret(end, false);
+                Ok(())
+            }
+            Some(_) => Err(Refusal::Code),
+            None => {
+                let (range, new) = settings::added(&args, "caption: []");
+                let caret = range.start + new.len() - 1;
+                self.commit(vec![Edit::new(range, new)], Some(caret), false)
+            }
+        }
+    }
+
+    /// Where the figure at the caret, or in `code`, goes on the page: `auto`, `top`,
+    /// `bottom` or, in the text where it is written, `none`. Nothing if there is none.
+    pub fn placement(&self, code: Option<Range<usize>>) -> Option<String> {
+        let pos = code.map_or(self.caret, |code| code.start + 1);
+        let root = LinkedNode::new(self.source.root());
+        let figure = self.figure_at(&root, pos)?;
+        let args = figure.children().next_back()?;
+        let value = (call_name(&figure).as_deref() == Some("figure"))
+            .then(|| named_argument(&args, "placement"))
+            .flatten();
+        Some(value.map_or("none".into(), |v| v.leaf_text().to_string()))
+    }
+
+    /// Changes where the figure goes on the page. A table or an image that is not in a
+    /// figure is put in one.
+    pub fn set_placement(&mut self, code: Option<Range<usize>>, place: &str) -> Outcome {
+        let pos = code.map_or(self.caret, |code| code.start + 1);
+        let root = LinkedNode::new(self.source.root());
+        let figure = self.figure_at(&root, pos).ok_or(Refusal::Nothing)?;
+        let args = figure.children().next_back().ok_or(Refusal::Nothing)?;
+        let edits = if call_name(&figure).as_deref() != Some("figure") {
+            if place == "none" {
+                return Err(Refusal::Nothing);
+            }
+            let end = figure.range().end;
+            vec![
+                Edit::new(figure.offset()..figure.offset(), "figure("),
+                Edit::new(end..end, format!(", placement: {place})")),
+            ]
+        } else {
+            let old = settings::named(&args, "placement");
+            vec![match (old, place) {
+                (None, "none") => return Err(Refusal::Nothing),
+                (Some((pair, _)), "none") => Edit::new(settings::without_comma(&args, &pair), ""),
+                (Some((_, value)), _) => Edit::new(value.range(), place),
+                (None, _) => {
+                    let (range, new) = settings::added(&args, &format!("placement: {place}"));
+                    Edit::new(range, new)
+                }
+            }]
+        };
+        self.commit_blocks(edits)
+    }
+
+    /// Takes a table or an image out of its figure, with the caption and the label.
+    pub fn leave_figure(&mut self, code: Option<Range<usize>>) -> Outcome {
+        let pos = code.map_or(self.caret, |code| code.start + 1);
+        let root = LinkedNode::new(self.source.root());
+        let figure = self.figure_at(&root, pos).ok_or(Refusal::Nothing)?;
+        if call_name(&figure).as_deref() != Some("figure") {
+            return Err(Refusal::Nothing);
+        }
+        let args = figure.children().next_back().ok_or(Refusal::Nothing)?;
+        let mut content = None;
+        for part in args.children() {
+            match part.kind() {
+                SyntaxKind::FuncCall if content.is_none() => content = Some(part.range()),
+                SyntaxKind::Named
+                    if part.children().next().is_some_and(|n| {
+                        ["caption", "placement"].contains(&n.leaf_text().as_str())
+                    }) => {}
+                SyntaxKind::LeftParen | SyntaxKind::RightParen | SyntaxKind::Comma => {}
+                kind if kind.is_trivia() => {}
+                // Something else would be lost.
+                _ => return Err(Refusal::Code),
+            }
+        }
+        let content = content.ok_or(Refusal::Code)?;
+        let mut end = figure.range().end;
+        let label = after(&root, end).and_then(|l| match l.kind() {
+            SyntaxKind::Space => after(&root, l.range().end),
+            _ => Some(l),
+        });
+        if let Some(label) = label.filter(|l| l.kind() == SyntaxKind::Label) {
+            end = label.range().end;
+        }
+        let edits = vec![
+            Edit::new(figure.offset()..content.start, ""),
+            Edit::new(content.end..end, ""),
+        ];
+        let caret = shift(self.caret.min(content.end), &edits);
+        self.commit(edits, Some(caret), false)
+    }
+
+    /// The end of the figure, if the caret is at the end of its caption.
+    fn end_of_caption(&self, root: &LinkedNode) -> Option<usize> {
+        let block = before(root, self.caret)?;
+        let mut node = Some(block);
+        while let Some(n) = node {
+            if n.kind() == SyntaxKind::ContentBlock && n.range().end == self.caret + 1 {
+                let named = n.parent()?;
+                let is_caption = named.kind() == SyntaxKind::Named
+                    && named.children().next()?.leaf_text() == "caption";
+                return is_caption.then(|| code_around(&n)).flatten().map(|c| c.end);
+            }
+            node = n.parent().cloned();
+        }
+        None
     }
 
     /// Whether the caret is in a table that can be changed.

@@ -63,6 +63,14 @@ class Session:
             self.remote("NotifyKeyboardKeysym", GLib.Variant("(ub)", (v, False)))
         time.sleep(0.02)
 
+    def hold(self, *names: str) -> None:
+        """Like a finger: menus are refused if the key is already up."""
+        values = [Gdk.keyval_from_name(n) for n in names]
+        for down in (True, False):
+            for v in values if down else reversed(values):
+                self.remote("NotifyKeyboardKeysym", GLib.Variant("(ub)", (v, down)))
+            time.sleep(0.15)
+
     def type(self, text: str) -> None:
         for ch in text:
             self.key(Gdk.keyval_name(Gdk.unicode_to_keyval(ord(ch))))
@@ -747,7 +755,7 @@ def tables(session: Session) -> None:
                 session.key("Tab")
             session.type(word)
         session.picture(program, "29-table.png")
-        session.key("Shift_L", "F10")
+        session.hold("Shift_L", "F10")
         time.sleep(0.5)
         session.picture(program, "30-table-menu.png")
         session.key("Escape")
@@ -755,9 +763,27 @@ def tables(session: Session) -> None:
         time.sleep(0.6)
         text = document.read_text()
         assert text == (
-            "Text\n\n#table(\n  columns: (1fr, 1fr, 1fr),\n  [a], [b], [c],\n  [d], [e], [f],\n"
-            "  [g], [h], [i],\n  [j], [], [],\n)\n\n"
+            "#show figure.where(kind: table): set block(breakable: true)\n\n"
+            "Text\n\n#figure(table(\n  columns: (1fr, 1fr, 1fr),\n  [a], [b], [c],\n  [d], [e], [f],\n"
+            "  [g], [h], [i],\n  [j], [], [],\n))\n\n"
         ), repr(text)
+        # The caption from the right button menu, written on the page.
+        session.hold("Shift_L", "F10")
+        time.sleep(0.6)
+        for key in ("Up", "Up", "Up", "Return"):
+            session.key(key)
+            time.sleep(0.3)
+        time.sleep(0.5)
+        session.key("a")
+        time.sleep(0.8)
+        session.type("Cap")
+        session.picture(program, "31-caption.png")
+        session.key("Return")
+        session.type("under")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text.rstrip().endswith("  [j], [], [],\n), caption: [Cap])\n\nunder"), repr(text)
     finally:
         program.terminate()
         program.wait(5)

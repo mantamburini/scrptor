@@ -88,7 +88,24 @@ fn table() -> gio::Menu {
     ] {
         menu.append_section(None, &section(items));
     }
+    menu.append_section(None, &figure());
     menu
+}
+
+/// What can be done with the figure around a table or an image.
+fn figure() -> gio::Menu {
+    let place = section(&[
+        ("place-here", "win.placement::none"),
+        ("place-auto", "win.placement::auto"),
+        ("place-top", "win.placement::top"),
+        ("place-bottom", "win.placement::bottom"),
+    ]);
+    let menu = section(&[("menu-caption", "win.caption")]);
+    menu.append_submenu(Some(&tr("menu-placement")), &place);
+    menu.append(Some(&tr("menu-no-figure")), Some("win.no-figure"));
+    let whole = gio::Menu::new();
+    whole.append_submenu(Some(&tr("menu-figure")), &menu);
+    whole
 }
 
 /// The menu bar.
@@ -138,6 +155,7 @@ pub fn bar() -> gio::Menu {
     format.append_section(None, &more);
     format.append_section(None, &alignment);
     format.append_section(None, &lists());
+    format.append_section(None, &figure());
 
     let insert = gio::Menu::new();
     insert.append_section(
@@ -147,9 +165,14 @@ pub fn bar() -> gio::Menu {
             ("menu-image", "win.image"),
             ("menu-footnote", "win.footnote"),
             ("menu-page-break", "win.page-break"),
-            ("menu-contents", "win.contents"),
         ]),
     );
+    let lists = section(&[
+        ("menu-contents", "win.contents"),
+        ("menu-tables-list", "win.tables-list"),
+        ("menu-figures-list", "win.figures-list"),
+    ]);
+    insert.append_section(None, &lists);
     let formulas = section(&[
         ("menu-formula", "win.formula"),
         ("menu-formula-alone", "win.formula-alone"),
@@ -220,6 +243,7 @@ pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
     let tables = gio::Menu::new();
     tables.append_submenu(Some(&tr("menu-table-change")), &table());
     menu.append_section(None, &tables);
+    menu.append_section(None, &figure());
     let last = section(&[
         ("menu-select-all", "win.select-all"),
         ("menu-code", "win.code"),

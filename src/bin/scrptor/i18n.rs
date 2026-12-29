@@ -54,6 +54,11 @@ pub fn tr(key: &str) -> String {
     translate(key, None)
 }
 
+/// The label for `key` in the language of a document; in English if it is not there.
+pub fn tr_in(language: &str, key: &str) -> String {
+    format(&bundle(choose([language].into_iter())), key, None).unwrap_or_else(|| key.to_owned())
+}
+
 /// The label for `key`, with a value in it.
 pub fn tr_with(key: &str, name: &str, value: &str) -> String {
     let mut args = FluentArgs::new();

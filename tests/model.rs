@@ -804,11 +804,11 @@ fn table(change: TableChange) -> impl FnOnce(&mut Document) {
 fn new_tables() {
     check(
         "a|",
-        |d| _ = d.insert_table(2, 2, true, ""),
+        |d| _ = d.insert_table(2, 2, true, None),
         "a\n\n#table(\n  columns: (1fr, 1fr),\n  table.header([|], []),\n  [], [],\n)\n\n",
     );
     let mut doc = open("|");
-    doc.insert_table(1, 2, false, "").unwrap();
+    doc.insert_table(1, 2, false, None).unwrap();
     let (text, places) = doc.layout_text();
     assert_eq!(places.len(), 2);
     assert_eq!(text.matches("[\u{a0}]").count(), 2);
@@ -817,6 +817,98 @@ fn new_tables() {
             .layout_text()
             .1
             .is_empty()
+    );
+}
+
+#[test]
+fn tables_in_figures() {
+    const RULE: &str = "#show figure.where(kind: table): set block(breakable: true)";
+    let caption = |d: &mut Document| _ = d.caption(None);
+    let leave = |d: &mut Document| _ = d.leave_figure(None);
+    let mut doc = open("#set page(paper: \"a4\")\n\n|");
+    doc.insert_table(1, 1, false, Some("")).unwrap();
+    assert_eq!(
+        show(&doc),
+        format!(
+            "#set page(paper: \"a4\")\n{RULE}\n\n#figure(table(\n  columns: (1fr,),\n  [|],\n))\n\n"
+        )
+    );
+    // The rule is written once, and a single undo takes all away.
+    doc.insert_table(1, 1, false, Some("x")).unwrap();
+    assert_eq!(doc.text().matches("breakable").count(), 1);
+    assert!(doc.undo() && doc.undo() && !doc.undo());
+
+    // A table that is already there gets a caption to write in.
+    check(
+        "#table(columns: 1, [a|])\n\nb",
+        |d| {
+            caption(d);
+            typed("Cap")(d)
+        },
+        &format!("{RULE}\n\n#figure(table(columns: 1, [a]), caption: [Cap|])\n\nb"),
+    );
+    check(
+        "#figure(table(columns: 1, [a|]))",
+        caption,
+        "#figure(table(columns: 1, [a]), caption: [|])",
+    );
+    check(
+        "#figure(table(columns: 1, [a|]), caption: [*b* c]) <t>",
+        caption,
+        "#figure(table(columns: 1, [a]), caption: [*b* c|]) <t>",
+    );
+    check(
+        "#figure(table(columns: 1, [a|]), caption: [b]) <t>\n\nc",
+        leave,
+        "#table(columns: 1, [a|])\n\nc",
+    );
+    check(
+        "#figure(table(columns: 1, [a]), caption: [b|])\n\nc",
+        leave,
+        "#table(columns: 1, [a])|\n\nc",
+    );
+    // What is not known is not thrown away.
+    let mut doc = open("#figure(table(columns: 1, [a|]), kind: \"x\")");
+    assert_eq!(doc.leave_figure(None), Err(Refusal::Code));
+    // An image is not on the page as text: it is the code clicked.
+    let mut doc = open("a|\n\n#image(\"a.png\")");
+    doc.caption(Some(3..18)).unwrap();
+    assert_eq!(show(&doc), "a\n\n#figure(image(\"a.png\"), caption: [|])");
+    assert_eq!(open("a|").caption(None), Err(Refusal::Nothing));
+}
+
+#[test]
+fn placing_figures() {
+    let place = |to: &'static str| move |d: &mut Document| _ = d.set_placement(None, to);
+    let figure = "#figure(table(columns: 1, [a|]), caption: [b])";
+    let top = "#figure(table(columns: 1, [a|]), caption: [b], placement: top)";
+    check(figure, place("top"), top);
+    check(top, place("auto"), &top.replace("top", "auto"));
+    check(top, place("none"), figure);
+    check(
+        "#table(columns: 1, [a|])",
+        place("bottom"),
+        "#figure(table(columns: 1, [a|]), placement: bottom)",
+    );
+    assert_eq!(open(top).placement(None).as_deref(), Some("top"));
+    assert_eq!(open(figure).placement(None).as_deref(), Some("none"));
+    assert_eq!(open("a|").placement(None), None);
+}
+
+#[test]
+fn enter_after_a_caption() {
+    check(
+        "#figure([a], caption: [b|]) <f>\n\nc",
+        |d| {
+            enter(d);
+            typed("x")(d)
+        },
+        "#figure([a], caption: [b]) <f>\n\nx|\n\nc",
+    );
+    check(
+        "#figure([a], caption: [b|])",
+        enter,
+        "#figure([a], caption: [b])\n\n|",
     );
 }
 
@@ -1550,7 +1642,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(35);
+            let action = next(37);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -1574,6 +1666,8 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                     2 => Look::Font(Some("X".into())),
                     _ => Look::Color(Some("#ff0000".into())),
                 })),
+                35 => drop(doc.caption(None)),
+                36 => drop(doc.leave_figure(None)),
                 34 => drop(doc.tab(next(3) == 0)),
                 33 => drop(doc.set_alignment(
                     [Alignment::Left, Alignment::Center, Alignment::Right][next(3) as usize],
@@ -1586,7 +1680,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                         let _ = doc.insert_reference(&places[next(places.len() as u64) as usize]);
                     }
                 }
-                26 => drop(doc.insert_table(1, 2, next(2) == 0, "c")),
+                26 => drop(doc.insert_table(1, 2, next(2) == 0, Some("c"))),
                 27 => drop(doc.next_cell(next(2) == 0)),
                 28 => {
                     use TableChange::*;

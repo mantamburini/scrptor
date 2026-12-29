@@ -243,7 +243,7 @@ fn empty_cells_can_be_clicked() {
     let mut engine = Engine::new(None);
     let mut doc = Document::new("Text");
     doc.set_caret(4, false);
-    doc.insert_table(2, 2, false, "").unwrap();
+    doc.insert_table(2, 2, false, None).unwrap();
     let first = spot(&mut engine, &doc);
     let start = doc.caret();
     doc.next_cell(false).unwrap();
@@ -280,8 +280,8 @@ fn references_and_citations_compile() {
     let mut engine = Engine::new(Some(&folder.join("a.typ")));
     let mut doc = Document::new("= One\n\nText");
     doc.set_caret(11, false);
-    doc.insert_table(1, 2, true, "Numbers").unwrap();
-    doc.set_caret(11, false);
+    doc.insert_table(1, 2, true, Some("Numbers")).unwrap();
+    doc.set_caret(doc.text().find("Text").unwrap() + 4, false);
     for index in 0..doc.places().len() {
         let place = doc.places().swap_remove(index);
         doc.insert_reference(&place).unwrap();
@@ -291,6 +291,28 @@ fn references_and_citations_compile() {
     let result = engine.layout(&doc).map(|_| ());
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(result, Ok(()), "{}", doc.text());
+}
+
+#[test]
+fn figures_compile() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("");
+    doc.insert_table(80, 1, false, Some("Long")).unwrap();
+    for i in 0..79 {
+        doc.insert(&i.to_string()).unwrap();
+        doc.next_cell(false).unwrap();
+    }
+    // A long table goes on to the next pages, in a figure too.
+    let pages = engine.layout(&doc).unwrap().document.pages().len();
+    assert!(pages > 1, "{pages}");
+    let mut doc = Document::new("#table(columns: 1, [a])");
+    doc.set_caret(20, false);
+    for place in ["auto", "top", "bottom", "none"] {
+        doc.set_placement(None, place).unwrap();
+        engine.layout(&doc).unwrap();
+    }
+    doc.caption(None).unwrap();
+    spot(&mut engine, &doc);
 }
 
 #[test]
