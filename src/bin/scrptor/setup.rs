@@ -7,7 +7,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use scrptor::engine::font_families;
 use scrptor::model::{Look, Looks};
-use scrptor::settings::{Margins, Setting, Settings};
+use scrptor::settings::{Margins, NUMBER_PLACES, Setting, Settings};
 
 use crate::i18n::tr;
 
@@ -61,6 +61,28 @@ const NUMBERINGS: [(&str, &str); 4] = [
     ("— 1 —", "— 1 —"),
     ("i", "i, ii, iii"),
 ];
+
+const HEADING_NUMBERINGS: [(&str, &str); 5] = [
+    ("1.", "1. · 1.1."),
+    ("1.1", "1 · 1.1"),
+    ("1.a", "1 · 1.a"),
+    ("I.1", "I · I.1"),
+    ("A.1", "A · A.1"),
+];
+
+/// A row with a line of text.
+fn line(title: &str, current: Option<&str>, change: impl Fn(String) + 'static) -> adw::EntryRow {
+    let title = match current {
+        Some(_) => title.to_owned(),
+        None => format!("{title} ({})", tr("setup-by-code")),
+    };
+    let row = adw::EntryRow::builder()
+        .title(title)
+        .text(current.unwrap_or(""))
+        .build();
+    row.connect_changed(move |row| change(row.text().into()));
+    row
+}
 
 /// A row to choose one of `options`: pairs of a value and its label.
 ///
@@ -359,17 +381,87 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         (0.0, 3.0, 0.05),
         settings.leading,
         0.65,
-        move |em| apply(Setting::Leading(em)),
+        {
+            let apply = apply.clone();
+            move |em| apply(Setting::Leading(em))
+        },
+    );
+    let spacing = amount(
+        &tr("setup-spacing"),
+        (0.0, 6.0, 0.1),
+        settings.spacing,
+        1.2,
+        {
+            let apply = apply.clone();
+            move |em| apply(Setting::Spacing(em))
+        },
+    );
+    let indent = amount(
+        &tr("setup-indent"),
+        (0.0, 10.0, 0.5),
+        settings.indent,
+        0.0,
+        {
+            let apply = apply.clone();
+            move |em| apply(Setting::Indent(em))
+        },
+    );
+
+    let places = NUMBER_PLACES
+        .iter()
+        .zip([
+            "place-bottom-left",
+            "place-bottom",
+            "place-bottom-right",
+            "place-top-left",
+            "place-top",
+            "place-top-right",
+        ])
+        .map(|(value, label)| ((*value).to_owned(), tr(label)))
+        .collect();
+    let place = choice(
+        &tr("setup-number-place"),
+        places,
+        settings.number_place.as_deref(),
+        send(Setting::NumberPlace),
+    );
+    let header = line(
+        &tr("setup-header"),
+        settings.header.as_deref(),
+        send(Setting::Header),
+    );
+    let footer = line(
+        &tr("setup-footer"),
+        settings.footer.as_deref(),
+        send(Setting::Footer),
+    );
+
+    let mut patterns = vec![(String::new(), tr("setup-no-numbers"))];
+    patterns.extend(pairs(&HEADING_NUMBERINGS));
+    let heading_numbering = choice(
+        &tr("setup-heading-numbering"),
+        patterns,
+        settings.heading_numbering.as_deref(),
+        send(Setting::HeadingNumbering),
+    );
+    let mut heading_fonts = vec![(String::new(), tr("setup-heading-same"))];
+    heading_fonts.extend(fonts());
+    let heading_font = choice(
+        &tr("setup-font"),
+        heading_fonts,
+        settings.heading_font.as_deref(),
+        send(Setting::HeadingFont),
+    );
+    let heading_color = colour(
+        &tr("setup-colour"),
+        settings.heading_color.as_deref().unwrap_or("#000000"),
+        send(Setting::HeadingColor),
     );
 
     let page = adw::PreferencesPage::new();
     page.add(&group(
         &tr("setup-page"),
-        &[
-            paper.upcast_ref(),
-            landscape.upcast_ref(),
-            numbering.upcast_ref(),
-        ],
+        &[paper.upcast_ref(), landscape.upcast_ref()],
     ));
     page.add(&group(
         &tr("setup-margins"),
@@ -388,15 +480,36 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             language.upcast_ref(),
             justify.upcast_ref(),
             leading.upcast_ref(),
+            spacing.upcast_ref(),
+            indent.upcast_ref(),
         ],
     ));
+    page.add(&group(
+        &tr("setup-headings"),
+        &[
+            heading_numbering.upcast_ref(),
+            heading_font.upcast_ref(),
+            heading_color.upcast_ref(),
+        ],
+    ));
+    let edges = group(
+        &tr("setup-edges"),
+        &[
+            numbering.upcast_ref(),
+            place.upcast_ref(),
+            header.upcast_ref(),
+            footer.upcast_ref(),
+        ],
+    );
+    edges.set_description(Some(&tr("setup-edges-use")));
+    page.add(&edges);
     let dialog = adw::PreferencesDialog::builder()
         .title(tr("setup-title"))
         .content_width(520)
         .build();
     dialog.add(&page);
     // Numbers just typed count even without Enter.
-    let numbers = [top, bottom, left, right, size, leading];
+    let numbers = [top, bottom, left, right, size, leading, spacing, indent];
     dialog.connect_closed(move |_| numbers.iter().for_each(adw::SpinRow::update));
     dialog
 }

@@ -7,7 +7,8 @@ use std::ops::Range;
 
 use typst::syntax::{LinkedNode, SyntaxKind, ast};
 
-use crate::syntax::{call_name, is_statement};
+use crate::model::escape_all;
+use crate::syntax::{body, call_name, is_statement};
 
 /// Millimetres in a centimetre, points in a centimetre and so on.
 const POINTS_PER_CM: f64 = 72.0 / 2.54;
@@ -38,6 +39,21 @@ pub struct Settings {
     pub justify: Option<bool>,
     /// Space between lines, in `em`.
     pub leading: Option<f64>,
+    /// Space between paragraphs, in `em`.
+    pub spacing: Option<f64>,
+    /// Indentation of the first line, in `em`.
+    pub indent: Option<f64>,
+    /// Where page numbers are: `center`, `right + top`…
+    pub number_place: Option<String>,
+    /// The plain text of the header and of the footer; empty if there is none.
+    pub header: Option<String>,
+    pub footer: Option<String>,
+    /// The numbering pattern of headings; empty if they are not numbered.
+    pub heading_numbering: Option<String>,
+    /// Empty if it is the font of the text.
+    pub heading_font: Option<String>,
+    /// As `#rrggbb`.
+    pub heading_color: Option<String>,
 }
 
 /// A setting to change.
@@ -52,7 +68,28 @@ pub enum Setting {
     Language(String),
     Justify(bool),
     Leading(f64),
+    Spacing(f64),
+    Indent(f64),
+    NumberPlace(String),
+    Header(String),
+    Footer(String),
+    HeadingNumbering(String),
+    HeadingFont(String),
+    HeadingColor(String),
 }
+
+/// The places for page numbers that can be chosen.
+pub const NUMBER_PLACES: [&str; 6] = [
+    "left",
+    "center",
+    "right",
+    "left + top",
+    "center + top",
+    "right + top",
+];
+
+/// What `arguments` calls the rule `show heading: set text(…)`.
+const HEADING_TEXT: &str = "heading text";
 
 /// A replacement of a range of the document.
 pub(crate) type Replacement = (Range<usize>, String);
@@ -73,7 +110,7 @@ fn preamble<'a>(root: &LinkedNode<'a>) -> Preamble<'a> {
         let kind = child.kind();
         if is_statement(kind) {
             found.end = Some(child.range().end);
-            if kind == SyntaxKind::SetRule {
+            if matches!(kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
                 found.rules.push(child);
             }
         } else if kind == SyntaxKind::Semicolon {
@@ -91,13 +128,25 @@ fn arguments<'a>(preamble: &Preamble<'a>, function: &str) -> Vec<LinkedNode<'a>>
         .rules
         .iter()
         .rev()
+        .filter_map(|rule| {
+            if function != HEADING_TEXT {
+                return (rule.kind() == SyntaxKind::SetRule).then(|| rule.clone());
+            }
+            let mut parts = rule.children().filter(|c| !c.kind().is_trivia());
+            (rule.kind() == SyntaxKind::ShowRule
+                && parts.nth(1).is_some_and(|n| n.leaf_text() == "heading"))
+            .then(|| rule.children().find(|c| c.kind() == SyntaxKind::SetRule))
+            .flatten()
+        })
         .filter(|rule| {
             rule.cast::<ast::SetRule>()
                 .is_some_and(|r| r.condition().is_none())
                 && rule
                     .children()
                     .find(|c| c.kind() == SyntaxKind::Ident)
-                    .is_some_and(|name| name.leaf_text() == function)
+                    .is_some_and(|name| {
+                        name.leaf_text() == function.split(' ').next_back().unwrap_or(function)
+                    })
         })
         .filter_map(|rule| rule.children().find(|c| c.kind() == SyntaxKind::Args))
         .collect()
@@ -204,6 +253,8 @@ pub fn read(root: &LinkedNode) -> Settings {
     let page = arguments(&preamble, "page");
     let text = arguments(&preamble, "text");
     let par = arguments(&preamble, "par");
+    let heading = arguments(&preamble, "heading");
+    let heading_text = arguments(&preamble, HEADING_TEXT);
 
     let free = value(&page, "width").is_some() || value(&page, "height").is_some();
     let paper = value(&page, "paper").or_else(|| plain_paper(&page));
@@ -248,6 +299,21 @@ pub fn read(root: &LinkedNode) -> Settings {
         language: value(&text, "lang").map_or(Some("en".into()), |n| string(&n)),
         justify: value(&par, "justify").map_or(Some(false), |n| boolean(&n)),
         leading: value(&par, "leading").map_or(Some(0.65), |n| length(&n, true)),
+        spacing: value(&par, "spacing").map_or(Some(1.2), |n| length(&n, true)),
+        indent: value(&par, "first-line-indent").map_or(Some(0.0), |n| length(&n, true)),
+        number_place: value(&page, "number-align").map_or(Some("center".into()), |n| {
+            let place = source_text(&n).replace(" + bottom", "");
+            NUMBER_PLACES.contains(&place.as_str()).then_some(place)
+        }),
+        header: value(&page, "header").map_or(Some(String::new()), |n| plain(&n)),
+        footer: value(&page, "footer").map_or(Some(String::new()), |n| plain(&n)),
+        heading_numbering: match value(&heading, "numbering") {
+            Some(node) if node.kind() == SyntaxKind::None => Some(String::new()),
+            Some(node) => string(&node),
+            None => Some(String::new()),
+        },
+        heading_font: value(&heading_text, "font").map_or(Some(String::new()), |n| string(&n)),
+        heading_color: value(&heading_text, "fill").map_or(Some("#000000".into()), |n| color(&n)),
     }
 }
 
@@ -276,6 +342,38 @@ fn margins_value(m: &Margins) -> String {
     )
 }
 
+/// The code of a node.
+fn source_text(node: &LinkedNode) -> String {
+    node.get().full_text().to_string()
+}
+
+/// Plain text as content.
+fn content(text: &str) -> String {
+    if text.is_empty() {
+        "none".into()
+    } else {
+        format!("[{}]", escape_all(text))
+    }
+}
+
+/// The text of a content block, if there is nothing else in it.
+fn plain(node: &LinkedNode) -> Option<String> {
+    if node.kind() == SyntaxKind::None {
+        return Some(String::new());
+    }
+    let mut text = String::new();
+    for part in body(node)?.children() {
+        match part.kind() {
+            SyntaxKind::Text | SyntaxKind::Space | SyntaxKind::SmartQuote => {
+                text.push_str(part.leaf_text());
+            }
+            SyntaxKind::Escape => text.push(part.cast::<ast::Escape>()?.get()),
+            _ => return None,
+        }
+    }
+    Some(text)
+}
+
 /// The edits that change a setting.
 pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
     let (function, name, new) = match setting {
@@ -288,11 +386,30 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
         Setting::Size(points) => ("text", "size", format!("{}pt", number(*points))),
         Setting::Language(code) => ("text", "lang", quoted(code)),
         Setting::Justify(on) => ("par", "justify", on.to_string()),
+        Setting::Spacing(em) => ("par", "spacing", format!("{}em", number(*em))),
+        Setting::Indent(em) => ("par", "first-line-indent", format!("{}em", number(*em))),
+        Setting::NumberPlace(place) => ("page", "number-align", place.clone()),
+        Setting::Header(text) => ("page", "header", content(text)),
+        Setting::Footer(text) => ("page", "footer", content(text)),
+        Setting::HeadingNumbering(pattern) if pattern.is_empty() => {
+            ("heading", "numbering", "none".into())
+        }
+        Setting::HeadingNumbering(pattern) => ("heading", "numbering", quoted(pattern)),
+        Setting::HeadingFont(font) => (HEADING_TEXT, "font", quoted(font)),
+        Setting::HeadingColor(color) => (HEADING_TEXT, "fill", color_code(color)),
         Setting::Leading(em) => ("par", "leading", format!("{}em", number(*em))),
     };
     let preamble = preamble(root);
     let rules = arguments(&preamble, function);
     let mut edits = Vec::new();
+    if *setting == Setting::HeadingFont(String::new()) {
+        // The font of the text again.
+        return rules
+            .iter()
+            .filter_map(|args| Some((args, named(args, name)?.0)))
+            .map(|(args, pair)| (without_comma(args, &pair), String::new()))
+            .collect();
+    }
     if name == "paper" {
         // An explicit size would win over the paper.
         for args in &rules {
@@ -315,7 +432,11 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
     } else if let Some(args) = rules.first() {
         edits.push(added(args, &format!("{name}: {new}")));
     } else {
-        let rule = format!("#set {function}({name}: {new})");
+        let rule = if function == HEADING_TEXT {
+            format!("#show heading: set text({name}: {new})")
+        } else {
+            format!("#set {function}({name}: {new})")
+        };
         edits.push(match preamble.end {
             Some(end) => (end..end, format!("\n{rule}")),
             None => (0..0, format!("{rule}\n\n")),

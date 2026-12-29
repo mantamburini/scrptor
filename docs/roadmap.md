@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 3.2
+- **Next item:** 3.5
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -78,9 +78,9 @@ Leads to version 0.2: complete reports and articles.
 Leads to version 0.3: the document can be set up without knowing Typst.
 
 - [x] **3.1 Page setup.** Size, orientation, margins. *Done when:* it changes the existing `#set` rules without duplicating them.
-- [ ] **3.2 Font and paragraph.** Family, size, colour, alignment, line and paragraph spacing: for the whole document or for the selection. Done for the whole document: font, size, language, justified text, space between lines.
-- [ ] **3.3 Header, footer, page numbers.** Page numbers done.
-- [ ] **3.4 Document styles.** Look of headings and text, written as readable `#set` and `#show` rules.
+- [x] **3.2 Font and paragraph.** Family, size, colour, alignment, line and paragraph spacing: for the whole document or for the selection.
+- [x] **3.3 Header, footer, page numbers.**
+- [x] **3.4 Document styles.** Look of headings and text, written as readable `#set` and `#show` rules.
 - [ ] **3.5 Templates.** New document from a letter, report, article or a Typst Universe package.
 - [ ] **3.6 Final toolbar.** Menus and buttons rearranged now that the functions exist, with dark theme and shortcuts. *Done when:* a Word user finds the commands without instructions.
 
@@ -137,3 +137,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 2.4 | Images from file, clipboard and drag and drop, with caption and width. |
 | 2026-12-29 | 2.5 | Simple tables: insert, move with Tab, add and delete rows and columns. Empty cells can be clicked. |
 | 2026-12-29 | 2.7, 2.8, 2.9 | Cross-references, citations from BibLaTeX and Hayagriva files, formulas with a palette and the page as preview. Phase 2 is complete. |
+| 2026-12-29 | 3.2, 3.3, 3.4 | Font, size, colour and alignment of selected text; header, footer, position of page numbers, space between paragraphs, indentation and look of headings in the document settings. |

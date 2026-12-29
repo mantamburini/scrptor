@@ -150,6 +150,14 @@ fn everything_compiles_and_reads_back() {
         Setting::Language("la".into()),
         Setting::Justify(true),
         Setting::Leading(1.0),
+        Setting::Spacing(2.0),
+        Setting::Indent(1.5),
+        Setting::NumberPlace("right + top".into()),
+        Setting::Header("- A #1 [x] \"y\"".into()),
+        Setting::Footer("= $5*".into()),
+        Setting::HeadingNumbering("1.a".into()),
+        Setting::HeadingFont("Libertinus Serif".into()),
+        Setting::HeadingColor("#336699".into()),
     ];
     let group = doc.start_group();
     for change in &changes {
@@ -167,4 +175,23 @@ fn everything_compiles_and_reads_back() {
     assert!((size.x.to_pt() - 792.0).abs() < 1.0, "{size:?}");
     doc.undo();
     assert_eq!(doc.text(), new_document("it"));
+}
+
+#[test]
+fn styles_of_headings() {
+    check(
+        "#show heading: set text(font: \"A\", fill: red)\n\nx",
+        Setting::HeadingFont(String::new()),
+        "#show heading: set text(fill: red)\n\nx",
+    );
+    check(
+        "#show heading: set text(font: \"A\")\n\nx",
+        Setting::HeadingColor("#112233".into()),
+        "#show heading: set text(font: \"A\", fill: rgb(\"#112233\"))\n\nx",
+    );
+    check(
+        "#show emph: set text(red)\n\nx",
+        Setting::HeadingFont("B".into()),
+        "#show emph: set text(red)\n#show heading: set text(font: \"B\")\n\nx",
+    );
 }

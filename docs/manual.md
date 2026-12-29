@@ -55,9 +55,11 @@ The look of the headings depends on the document: the editor only writes the lev
 
 **File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document:
 
-- **Page**: paper, landscape, page numbers;
+- **Page**: paper, landscape;
 - **Margins**: in centimetres, one for each side;
-- **Text**: font, size, language, justified text, space between lines.
+- **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
+- **Headings**: numbers, font, colour;
+- **Header, Footer and Page Numbers**: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
 
 Every change is seen on the page at once. After closing the window, a single Undo cancels all of them.
 

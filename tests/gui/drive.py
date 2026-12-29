@@ -324,10 +324,10 @@ def settings(session: Session) -> None:
         text = saved()
         assert text == original, repr(text)
 
-        # A margin typed without Enter: it is the fourth row.
+        # A margin typed without Enter: it is the third row.
         session.key("Control_L", "Shift_L", "p")
         time.sleep(1)
-        for _ in range(3):
+        for _ in range(2):
             session.key("Tab")
         session.key("Control_L", "a")
         session.type("4")
@@ -336,6 +336,19 @@ def settings(session: Session) -> None:
         time.sleep(0.5)
         text = saved()
         assert "top: 4cm" in text, repr(text)
+
+        # The header, near the end of the window.
+        session.key("Control_L", "Shift_L", "p")
+        time.sleep(1)
+        for _ in range(19):
+            session.key("Tab")
+        session.type("My header")
+        time.sleep(0.5)
+        session.picture(program, "13-header.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        text = saved()
+        assert "header: [My header]" in text, repr(text)
     finally:
         program.terminate()
         program.wait(5)

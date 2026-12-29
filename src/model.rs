@@ -2571,7 +2571,7 @@ fn complete_address(address: &str) -> String {
 }
 
 /// Text written so that Typst shows it as it is, inside square brackets.
-fn escape_all(text: &str) -> String {
+pub(crate) fn escape_all(text: &str) -> String {
     let mut out = String::new();
     for ch in text.chars().filter(|c| !c.is_control()) {
         let new = escape(ch, &out, false, false);
