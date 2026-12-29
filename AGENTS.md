@@ -17,7 +17,7 @@ Scrptor is a native Rust editor (GTK 4, libadwaita) that shows the page typeset 
 
 ## Every change
 
-1. A test: `tests/model.rs` for commands on the text (`|` is the caret, `[[`..`]]` the selection), `tests/layout.rs` for the page, `tests/gui/drive.py` for the real program.
+1. A test: `tests/model.rs` for commands on the text (`|` is the caret, `[[`..`]]` the selection), `tests/layout.rs` for the page, `tests/editing.rs` for what a writer expects from any sequence of commands (a new command goes in its list), `tests/gui/drive.py` for the real program.
 2. Labels in both `i18n/en.ftl` and `i18n/it.ftl`, never in the code. A new file of the interface must be listed in `src/bin/scrptor/i18n.rs`, where a test looks for missing and unused labels.
 3. Documentation in the same commit: [docs/manual.md](docs/manual.md), [docs/limitations.md](docs/limitations.md) and a line in the Log of the roadmap. A test checks that every command of the menus is in the manual.
 4. If the window looks different, the picture of the README: run the graphical test `readme_picture` and copy `readme.png` to `docs/images/window.png`.
@@ -28,6 +28,7 @@ Scrptor is a native Rust editor (GTK 4, libadwaita) that shows the page typeset 
 cargo fmt --check
 cargo clippy --all-targets        # no warnings
 cargo test
+EDITING_SECONDS=30 EDITING_SEED=7 cargo test --test editing   # after changes to src/model.rs
 cargo build && tests/gui/run.sh OUTPUT_FOLDER [TEST...]
 markdownlint-cli2
 ```

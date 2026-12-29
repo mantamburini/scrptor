@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use typst::WorldExt;
 use typst::diag::SourceDiagnostic;
-use typst::syntax::{DiagSpan, LinkedNode, Side, Source};
+use typst::syntax::{DiagSpan, LinkedNode, Side, Source, SyntaxKind};
 use typst_kit::fonts::FontStore;
 use typst_layout::{Page, PagedDocument};
 use typst_pdf::PdfOptions;
@@ -14,7 +14,7 @@ use typst_render::RenderOptions;
 
 use crate::map::PageMap;
 use crate::model::Document;
-use crate::syntax::code_around;
+use crate::syntax::{call_name, code_around};
 use crate::world::{EditorWorld, load_fonts};
 
 /// How many compilations a cached result survives without being used.
@@ -89,6 +89,9 @@ impl Engine {
     /// Lays out a text; `placeholders` are the offsets of the stand-ins.
     pub fn layout_text(&mut self, text: &str, placeholders: Vec<usize>) -> Result<Layout, String> {
         self.world.set_text(text);
+        if let Some(code) = endless(self.world.main_source()) {
+            return Err(ENDLESS.replace("{}", &text[code]));
+        }
         let result = typst::compile::<PagedDocument>(&self.world).output;
         comemo::evict(CACHE_AGE);
         match result {
@@ -111,6 +114,11 @@ impl Engine {
         let mut problem = None;
         for _ in 0..=MOST_PROBLEMS {
             self.world.set_text(&text);
+            if let Some(code) = endless(self.world.main_source()) {
+                problem.get_or_insert_with(|| ENDLESS.replace("{}", &text[code.clone()]));
+                text.replace_range(code.clone(), &sign(code.len()));
+                continue;
+            }
             let result = typst::compile::<PagedDocument>(&self.world).output;
             comemo::evict(CACHE_AGE);
             let errors = match result {
@@ -152,6 +160,9 @@ impl Engine {
     /// The PDF of a text: always the real one, without the caret stand-in.
     pub fn pdf(&mut self, text: &str) -> Result<Vec<u8>, String> {
         self.world.set_text(text);
+        if let Some(code) = endless(self.world.main_source()) {
+            return Err(ENDLESS.replace("{}", &text[code]));
+        }
         let document = typst::compile::<PagedDocument>(&self.world)
             .output
             .map_err(|errors| messages(&errors))?;
@@ -162,6 +173,27 @@ impl Engine {
 /// Turns every page into a PDF.
 fn pdf(document: &PagedDocument) -> Result<Vec<u8>, String> {
     typst_pdf::pdf(document, &PdfOptions::default()).map_err(|errors| messages(&errors))
+}
+
+const ENDLESS: &str = "a list of contents cannot be in a note of a title or of a caption: {}";
+
+/// A list of contents that lists itself, in a note of a heading or of a caption: Typst
+/// 0.15 would go on forever.
+fn endless(source: &Source) -> Option<Range<usize>> {
+    fn search(node: &LinkedNode, title: bool, note: bool) -> Option<Range<usize>> {
+        let name = (node.kind() == SyntaxKind::FuncCall)
+            .then(|| call_name(node))
+            .flatten();
+        let name = name.as_deref();
+        if note && name == Some("outline") {
+            return code_around(&node.leftmost_leaf()?);
+        }
+        let note = note || (title && name == Some("footnote"));
+        let title = title || node.kind() == SyntaxKind::Heading || name == Some("figure");
+        node.children().find_map(|c| search(&c, title, note))
+    }
+    source.text().contains("outline").then_some(())?;
+    search(&LinkedNode::new(source.root()), false, false)
 }
 
 fn broken_code(source: &Source, range: Range<usize>) -> Option<Range<usize>> {

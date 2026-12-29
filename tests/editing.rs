@@ -1,0 +1,453 @@
+//! What someone who writes expects from the commands, tried on random sequences of
+//! them: a letter appears at the caret and nothing else moves, Enter and Backspace go
+//! back to the same page, a style changes only what is selected, the caret is always
+//! seen. A failure is reduced to the shortest sequence that shows it.
+//!
+//! `EDITING_SECONDS=60 cargo test --test editing -- --nocapture` looks for longer.
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use scrptor::engine::{Engine, Layout};
+use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER};
+use scrptor::syntax::Style;
+use scrptor::tables::TableChange;
+use typst::layout::{Frame, FrameItem};
+use typst::syntax::{Source, SyntaxKind};
+
+/// Where the sequences start.
+const STARTS: [&str; 7] = [
+    "",
+    "Alpha beta gamma",
+    "= Title\n\nFirst one here.\n\nSecond line there.\n\n",
+    "Before\n\n- one item\n- two items\n  - inner\n\nAfter",
+    "Text above\n\n#figure(table(\n  columns: (1fr, 1fr),\n  [aa], [bb],\n  [], [dd],\n), caption: [Legend])\n\nBelow",
+    "One *bold* and _slanted words_ here#footnote[Small note.] go on.\n\n#align(center)[Middle]\n\nEnd",
+    "#set page(numbering: \"1\")\n#set heading(numbering: \"1.\")\n\n#outline()\n\n= First\n\ntext\n\n= Second\n\n#quote(block: true)[Said so.]\n\nlast",
+];
+
+type Command = (&'static str, fn(&mut Document, &Layout));
+
+/// The caret on the page, as the window finds it.
+fn go(
+    doc: &mut Document,
+    layout: &Layout,
+    extend: bool,
+    how: impl Fn(&Layout, &str, scrptor::map::Spot) -> Option<usize>,
+) {
+    let map = &layout.map;
+    let spot = map
+        .locate(doc.text(), doc.caret(), None)
+        .or_else(|| map.nearest(doc.text(), doc.caret()));
+    if let Some(target) = spot.and_then(|spot| how(layout, doc.text(), spot)) {
+        doc.set_caret(target, extend);
+    }
+}
+
+const COMMANDS: &[Command] = &[
+    ("type", |d, _| _ = d.insert("w")),
+    ("word", |d, _| _ = d.insert("word")),
+    ("space", |d, _| _ = d.insert(" ")),
+    ("enter", |d, _| _ = d.enter()),
+    ("shift enter", |d, _| _ = d.line_break()),
+    ("backspace", |d, _| _ = d.backspace()),
+    ("delete", |d, _| _ = d.delete_forward()),
+    ("tab", |d, _| {
+        _ = if d.in_table() && d.list_kind().is_none() {
+            d.next_cell(false)
+        } else if d.list_kind().is_some() {
+            d.change_level(true)
+        } else {
+            d.tab(false)
+        }
+    }),
+    ("left", |d, _| d.move_by(false, false)),
+    ("right", |d, _| d.move_by(true, false)),
+    ("select left", |d, _| d.move_by(false, true)),
+    ("select right", |d, _| d.move_by(true, true)),
+    ("select word left", |d, _| d.move_word(false, true)),
+    ("select word right", |d, _| d.move_word(true, true)),
+    ("word left", |d, _| d.move_word(false, false)),
+    ("up", |d, l| {
+        go(d, l, false, |l, t, s| l.map.vertical(t, s, s.x, false))
+    }),
+    ("down", |d, l| {
+        go(d, l, false, |l, t, s| l.map.vertical(t, s, s.x, true))
+    }),
+    ("select up", |d, l| {
+        go(d, l, true, |l, t, s| l.map.vertical(t, s, s.x, false))
+    }),
+    ("select down", |d, l| {
+        go(d, l, true, |l, t, s| l.map.vertical(t, s, s.x, true))
+    }),
+    ("home", |d, l| {
+        go(d, l, false, |l, t, s| l.map.line_edge(t, s, false))
+    }),
+    ("end", |d, l| {
+        go(d, l, false, |l, t, s| l.map.line_edge(t, s, true))
+    }),
+    ("select home", |d, l| {
+        go(d, l, true, |l, t, s| l.map.line_edge(t, s, false))
+    }),
+    ("ctrl home", |d, _| d.move_to_edge(false, false)),
+    ("ctrl end", |d, _| d.move_to_edge(true, false)),
+    ("bold", |d, _| _ = d.toggle(Style::Bold)),
+    ("italic", |d, _| _ = d.toggle(Style::Italic)),
+    ("size", |d, _| _ = d.set_look(&Look::Size(Some(20.0)))),
+    ("heading 1", |d, _| _ = d.set_heading(1)),
+    ("heading 2", |d, _| _ = d.set_heading(2)),
+    ("normal", |d, _| _ = d.set_heading(0)),
+    ("bullets", |d, _| _ = d.toggle_list(ListKind::Bulleted)),
+    ("numbers", |d, _| _ = d.toggle_list(ListKind::Numbered)),
+    ("center", |d, _| _ = d.set_alignment(Alignment::Center)),
+    ("align left", |d, _| _ = d.set_alignment(Alignment::Left)),
+    ("quote", |d, _| _ = d.toggle_quote()),
+    ("table", |d, _| _ = d.insert_table(2, 2, false, Some(""))),
+    ("caption", |d, _| _ = d.caption(None)),
+    ("row below", |d, _| {
+        _ = d.change_table(TableChange::RowBelow)
+    }),
+    ("contents", |d, _| _ = d.insert_block("#outline()")),
+    ("page break", |d, _| _ = d.insert_block("#pagebreak()")),
+    ("footnote", |d, _| _ = d.footnote()),
+    ("undo", |d, _| _ = d.undo()),
+];
+
+/// A letter on the page: what it is, its size in tenths, whether it is bold, slanted.
+type Letter = (char, i64, bool, bool);
+
+fn letters(layout: &Layout) -> Vec<Letter> {
+    fn walk(frame: &Frame, out: &mut Vec<Letter>) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(group) => walk(&group.frame, out),
+                FrameItem::Text(text) => {
+                    let variant = text.font.info().variant;
+                    let size = (text.size.to_pt() * 10.0).round() as i64;
+                    let bold = variant.weight.to_number() >= 600;
+                    let slanted = variant.style != typst::text::FontStyle::Normal;
+                    let seen = text
+                        .text
+                        .chars()
+                        .filter(|c| !c.is_whitespace() && *c != PLACEHOLDER && *c != '.');
+                    out.extend(seen.map(|c| (c, size, bold, slanted)));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for page in layout.document.pages() {
+        walk(&page.frame, &mut out);
+    }
+    out
+}
+
+fn plain(letters: &[Letter]) -> String {
+    letters.iter().map(|l| l.0).collect()
+}
+
+/// Lays out, or the error.
+fn look(engine: &mut Engine, doc: &Document) -> Result<Layout, String> {
+    engine.layout(doc)
+}
+
+/// What is wrong after `command`, if anything.
+fn judge(
+    engine: &mut Engine,
+    doc: &mut Document,
+    before: &Layout,
+    command: &Command,
+) -> Result<Layout, String> {
+    let (name, run) = *command;
+    let old_text = doc.text().to_owned();
+    let old = letters(before);
+    let selected = doc.selection();
+    let old_caret = doc.caret();
+    let source = Source::detached(old_text.clone());
+    let run = std::panic::AssertUnwindSafe(|| run(doc, before));
+    if std::panic::catch_unwind(run).is_err() {
+        return Err(format!("{name}: crashes"));
+    }
+    let after = look(engine, doc).map_err(|e| format!("{name}: does not compile ({e})"))?;
+    let new = letters(&after);
+    let fail = |what: &str| Err(format!("{name}: {what}"));
+
+    let hidden = after.map.locate(doc.text(), doc.caret(), None).is_none();
+    let written = (0..after.document.pages().len())
+        .any(|page| after.map.cells(page).iter().any(|c| c.editable));
+    let lost = written && after.map.nearest(doc.text(), doc.caret()).is_none();
+    if hidden && (doc.selection().is_none() || lost) {
+        return fail("the caret is not on the page");
+    }
+    // Whether there are words to go to on one side.
+    let words_on = |left: bool| {
+        (0..before.document.pages().len()).any(|page| {
+            before.map.cells(page).iter().any(|c| {
+                let side = if left {
+                    c.range.end <= old_caret
+                } else {
+                    c.range.start >= old_caret
+                };
+                side && c.editable && old_text[c.range.clone()].chars().any(char::is_alphanumeric)
+            })
+        })
+    };
+    // The edges of notes, captions and cells: deleting stops there.
+    let closed = {
+        let root = typst::syntax::LinkedNode::new(source.root());
+        let edge = if name == "backspace" {
+            scrptor::syntax::before(&root, old_caret)
+        } else {
+            scrptor::syntax::after(&root, old_caret)
+        };
+        doc.in_footnote()
+            || doc.in_table()
+            || edge.is_some_and(|l| {
+                matches!(l.kind(), SyntaxKind::LeftBracket | SyntaxKind::RightBracket)
+            })
+    };
+    let count = |all: &[Letter], c: char| all.iter().filter(|l| l.0 == c).count();
+    match name {
+        // Letters of a heading are also in the table of contents.
+        "type" if selected.is_none() => {
+            let more = count(&new, 'w').saturating_sub(count(&old, 'w'));
+            if more == 0 {
+                return fail("the letter does not appear");
+            }
+            let without = |all: &[Letter]| plain(all).replace('w', "");
+            if !old_text.contains("outline") && without(&new) != without(&old) {
+                return fail("other text changes");
+            }
+            let mut back = doc.clone();
+            _ = back.backspace();
+            let again = look(engine, &back).map_err(|e| format!("type, backspace: {e}"))?;
+            if letters(&again) != old {
+                return fail("backspace after it does not go back to the same page");
+            }
+        }
+        "enter" if selected.is_none() => {
+            if doc.text() == old_text {
+                return fail("nothing happens");
+            }
+            if !old_text.contains("outline")
+                && plain(&new).replace(['•', '‣'], "") != plain(&old).replace(['•', '‣'], "")
+                && !old_text.contains("+ ")
+            {
+                return fail("text appears or disappears");
+            }
+            let mut on = doc.clone();
+            _ = on.insert("w");
+            let written = look(engine, &on).map_err(|e| format!("enter, type: {e}"))?;
+            if count(&letters(&written), 'w') <= count(&new, 'w') {
+                return fail("a letter typed after it does not appear");
+            }
+        }
+        "backspace" | "delete" if selected.is_none() => {
+            if doc.text() == old_text
+                && doc.selection().is_none()
+                && doc.caret() == old_caret
+                && !closed
+                && words_on(name == "backspace")
+            {
+                return fail("nothing happens");
+            }
+            if !old_text.contains("outline")
+                && !old_text.contains("+ ")
+                && plain(&old).replace(['•', '‣'], "").chars().count()
+                    > plain(&new).replace(['•', '‣'], "").chars().count() + 1
+                && !old_text.contains("footnote")
+            {
+                return fail("more than a letter disappears");
+            }
+        }
+        "left" | "right" if selected.is_none() => {
+            if doc.text() != old_text {
+                // A format that was not used went away.
+            } else if doc.caret() == old_caret {
+                if !doc.in_footnote() && words_on(name == "left") {
+                    return fail("the caret does not move");
+                }
+            } else {
+                let spot = |l: &Layout, d: &str, c| l.map.locate(d, c, None);
+                let (a, b) = (
+                    spot(before, &old_text, old_caret),
+                    spot(&after, doc.text(), doc.caret()),
+                );
+                // An empty paragraph closes when the caret leaves it.
+                let phantom = old_text[..old_caret].ends_with('\n')
+                    && old_text[old_caret..]
+                        .trim_start_matches(' ')
+                        .starts_with('\n');
+                if a == b && !phantom && doc.alignment() == Alignment::Left {
+                    return fail("the caret moves in the text but not on the page");
+                }
+            }
+        }
+        "bold" | "italic" | "size" | "heading 1" | "heading 2" | "normal" | "bullets"
+        | "numbers" | "center" | "align left" | "quote" => {
+            let marks = |all: &[Letter]| -> String {
+                plain(all).chars().filter(|c| c.is_alphabetic()).collect()
+            };
+            if !old_text.contains("outline") && marks(&new) != marks(&old) {
+                return fail("the words change");
+            }
+            if name.starts_with("heading")
+                && selected.is_none()
+                && doc.text() != old_text
+                && doc.heading_level() == 0
+            {
+                return fail("the paragraph is not a heading");
+            }
+            if name == "center"
+                && selected.is_none()
+                && doc.text() != old_text
+                && doc.alignment() != Alignment::Center
+            {
+                return fail("the paragraph is not centered");
+            }
+            if let Some(range) = &selected
+                && matches!(name, "bold" | "italic" | "size")
+                && doc.text() != old_text
+            {
+                let changed = old.iter().zip(&new).filter(|(a, b)| a != b).count();
+                let inside = old_text[range.clone()]
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .count();
+                if !old_text.contains("outline") && old.len() == new.len() && changed > inside {
+                    return fail("letters that were not selected change");
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(after)
+}
+
+/// Runs a sequence; the failure and how many commands it took.
+fn attempt(
+    engine: &mut Engine,
+    start: usize,
+    sequence: &[usize],
+) -> Option<(usize, String, String)> {
+    let mut doc = Document::new(STARTS[start]);
+    let mut layout = look(engine, &doc).expect("the start compiles");
+    for (i, &command) in sequence.iter().enumerate() {
+        let before = doc.text().to_owned();
+        let caret = doc.caret();
+        if std::env::var_os("EDITING_TRACE").is_some() {
+            // The last line of a thread that hangs says where.
+            let id = std::thread::current().id();
+            eprintln!("{id:?} {} {before:?} {caret}", COMMANDS[command].0);
+        }
+        match judge(engine, &mut doc, &layout, &COMMANDS[command]) {
+            Ok(after) => layout = after,
+            Err(problem) => {
+                let seen = format!(
+                    "{:?}\n      to {:?}",
+                    format!("{}|{}", &before[..caret], &before[caret..]),
+                    format!(
+                        "{}|{}",
+                        &doc.text()[..doc.caret()],
+                        &doc.text()[doc.caret()..]
+                    ),
+                );
+                return Some((i + 1, problem, seen));
+            }
+        }
+    }
+    None
+}
+
+/// Takes away the commands that are not needed to see the same problem.
+fn reduce(
+    engine: &mut Engine,
+    start: usize,
+    mut sequence: Vec<usize>,
+    problem: &str,
+) -> Vec<usize> {
+    let mut i = 0;
+    while i < sequence.len() {
+        let mut shorter = sequence.clone();
+        shorter.remove(i);
+        match attempt(engine, start, &shorter) {
+            Some((len, p, _)) if p == problem => {
+                shorter.truncate(len);
+                sequence = shorter;
+                i = 0;
+            }
+            _ => i += 1,
+        }
+    }
+    sequence
+}
+
+#[test]
+fn commands_do_what_is_expected() {
+    let seconds = std::env::var("EDITING_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok());
+    let sequences = if seconds.is_some() { usize::MAX } else { 60 };
+    let end = Instant::now() + Duration::from_secs(seconds.unwrap_or(3600));
+    let salt: u64 = std::env::var("EDITING_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    type Found = BTreeMap<String, (usize, Vec<String>)>;
+    let search = |thread: u64| -> (usize, Found) {
+        let mut engine = Engine::new(None);
+        let mut found = Found::new();
+        let mut seed = (thread + 1) * 0x9E37_79B9 * salt;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let mut done = 0;
+        while done < sequences && Instant::now() < end {
+            done += 1;
+            let start = next(STARTS.len());
+            let sequence: Vec<usize> = (0..12).map(|_| next(COMMANDS.len())).collect();
+            if let Some((len, problem, _)) = attempt(&mut engine, start, &sequence) {
+                let known = found.entry(problem.clone()).or_default();
+                known.0 += 1;
+                if known.1.len() >= 3 {
+                    continue;
+                }
+                let short = reduce(&mut engine, start, sequence[..len].to_vec(), &problem);
+                let (_, _, seen) = attempt(&mut engine, start, &short).expect("still fails");
+                let names: Vec<_> = short.iter().map(|&c| COMMANDS[c].0).collect();
+                let line = format!("{names:?}\n    from {seen}");
+                if !known.1.contains(&line) {
+                    known.1.push(line);
+                }
+            }
+        }
+        (done, found)
+    };
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let search = &search;
+        let threads: Vec<_> = (0..4).map(|t| scope.spawn(move || search(t))).collect();
+        threads.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let mut all = Found::new();
+    let mut done = 0;
+    for (n, found) in results {
+        done += n;
+        for (problem, (times, lines)) in found {
+            let known = all.entry(problem).or_default();
+            known.0 += times;
+            known.1.extend(lines);
+        }
+    }
+    println!("{done} sequences");
+    let mut report = String::new();
+    for (problem, (times, mut lines)) in all {
+        lines.sort_by_key(String::len);
+        lines.truncate(4);
+        report += &format!("\n{problem} ({times})\n  {}\n", lines.join("\n  "));
+    }
+    assert!(report.is_empty(), "{report}");
+}

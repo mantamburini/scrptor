@@ -646,7 +646,8 @@ impl Editor {
         let doc = self.document.borrow();
         let spot = layout
             .map
-            .locate(doc.text(), doc.caret(), self.view.caret());
+            .locate(doc.text(), doc.caret(), self.view.caret())
+            .or_else(|| layout.map.nearest(doc.text(), doc.caret()));
         self.view.set_caret(spot, doc.selection());
         drop(doc);
         self.show_caret(scroll);

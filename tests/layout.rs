@@ -24,6 +24,8 @@ fn code_that_does_not_work_leaves_the_rest_on_the_page() {
         ("#let f(x) = x + 1\n#f([a]) after", "#f([a])"),
         ("$ unknown $ after", "$ unknown $"),
         ("#image(\"no.png\") #unknown after", "#image(\"no.png\")"),
+        // Typst would never come back.
+        ("= A#footnote[x #outline()] after", "#outline()"),
     ] {
         let result = engine.layout_anyway(text, Vec::new());
         let (layout, problem) = result.unwrap_or_else(|e| panic!("{text:?}: {e}"));

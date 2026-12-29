@@ -472,7 +472,7 @@ fn making_lists() {
     check("a|b\nc", list(Bulleted), "- a|b c");
     check("- a\n- b|", list(Numbered), "- a\n+ b|");
     check("1. a|", list(Bulleted), "- a|");
-    check("[[- - a\n-\n  - b]]", list(Numbered), "+ + a\n+ \n  + b|");
+    check("[[- - a\n-\n  - b]]", list(Numbered), "- + a\n+ \n  + b|");
     check("#columns(2)[a|b]", list(Bulleted), "#columns(2)[- a|b]");
 }
 
@@ -875,6 +875,92 @@ fn tables_in_figures() {
     doc.caption(Some(3..18)).unwrap();
     assert_eq!(show(&doc), "a\n\n#figure(image(\"a.png\"), caption: [|])");
     assert_eq!(open("a|").caption(None), Err(Refusal::Nothing));
+}
+
+#[test]
+fn page_breaks_and_contents_are_not_inside_other_things() {
+    let page = |d: &mut Document| _ = d.insert_block("#pagebreak()");
+    for (before, after) in [
+        (
+            "a#footnote[no|te] b\n\nc",
+            "a#footnote[note] b\n\n#pagebreak()\n\n|\n\nc",
+        ),
+        (
+            "= a#footnote[no|te]\n\nc",
+            "= a#footnote[note]\n\n#pagebreak()\n\n|\n\nc",
+        ),
+        (
+            "#align(center)[a|b]\n\nc",
+            "#align(center)[ab]\n\n#pagebreak()\n\n|\n\nc",
+        ),
+        (
+            "#figure(table(columns: 1, [a|]), caption: [b])",
+            "#figure(table(columns: 1, [a]), caption: [b])\n\n#pagebreak()\n\n|",
+        ),
+        (
+            "- a#footnote[*n|*]",
+            "- a#footnote[*n*]\n\n#pagebreak()\n\n|",
+        ),
+    ] {
+        check(before, page, after);
+    }
+}
+
+#[test]
+fn joining_aligned_paragraphs() {
+    check("a\n\n#align(center)[|b]\n\nc", backspace, "a|b\n\nc");
+    check(
+        "a\n\n#align(center)[|b\n\nc]",
+        backspace,
+        "a|b\n\n#align(center)[c]",
+    );
+    check(
+        "#align(center)[a|]\n\nb\n\nc",
+        delete,
+        "#align(center)[a|b]\n\nc",
+    );
+    check(
+        "#align(center)[a]\n\n#align(right)[|b\n\nc]",
+        backspace,
+        "#align(center)[a|b]\n\n#align(right)[c]",
+    );
+    check(
+        "#align(center)[a]\n\n#align(center)[|b]",
+        backspace,
+        "#align(center)[a|b]",
+    );
+}
+
+#[test]
+fn aligning_paragraphs_that_are_not_the_same() {
+    check(
+        "[[a\n\n#align(right)[b]\n\nc]]",
+        |d| _ = d.set_alignment(Alignment::Center),
+        "#align(center)[a\n\nb\n\nc|]",
+    );
+    let left = |d: &mut Document| _ = d.set_alignment(Alignment::Left);
+    check("[[a\n\n#align(right)[b]\n\nc]]", left, "a\n\nb\n\nc|");
+    // Page breaks do not go in the command.
+    check(
+        "[[a\n\n#pagebreak()\n\nb]]",
+        |d| _ = d.set_alignment(Alignment::Center),
+        "#align(center)[a]\n\n#pagebreak()\n\n#align(center)[b|]",
+    );
+}
+
+#[test]
+fn arrows_go_through_quotes_and_captions() {
+    let right = |d: &mut Document| d.move_by(true, false);
+    let left = |d: &mut Document| d.move_by(false, false);
+    check("a|\n\n#quote[b]\n\nc", right, "a\n\n#quote[|b]\n\nc");
+    check("a\n\n#quote[b|]\n\nc", right, "a\n\n#quote[b]\n\n|c");
+    check("a\n\n#quote[|b]\n\nc", left, "a|\n\n#quote[b]\n\nc");
+    check(
+        "#figure(table([a|]), caption: [b])\n\nc",
+        right,
+        "#figure(table([a]), caption: [|b])\n\nc",
+    );
+    check("#quote[|b]", backspace, "|b");
 }
 
 #[test]

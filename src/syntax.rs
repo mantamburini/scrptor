@@ -225,6 +225,16 @@ pub fn wrappers_at(root: &LinkedNode, pos: usize) -> Vec<Wrapper> {
             {
                 found.push(w);
             }
+            // The formats around a note, a caption or a table are not those inside.
+            if n.kind() == SyntaxKind::ContentBlock
+                && n.offset() < pos
+                && pos < n.range().end
+                && n.parent()
+                    .and_then(|args| args.parent())
+                    .is_some_and(|call| wrapper(call).is_none())
+            {
+                break;
+            }
             node = n.parent().cloned();
         }
     }

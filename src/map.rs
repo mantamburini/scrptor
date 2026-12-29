@@ -140,6 +140,41 @@ impl PageMap {
         best.map(|(_, spot)| spot)
     }
 
+    /// The place closest to an offset that is not on the page, such as the end of a
+    /// table of contents or a space that is not shown.
+    pub fn nearest(&self, text: &str, offset: usize) -> Option<Spot> {
+        let cells = || {
+            let pages = self.pages.iter().enumerate();
+            pages.flat_map(|(page, cells)| {
+                let cells = cells.iter().filter(|c| c.editable);
+                cells.map(move |c| (page, c))
+            })
+        };
+        let left = cells()
+            .filter(|(_, c)| c.range.end <= offset)
+            .max_by_key(|(_, c)| c.range.end);
+        let right = cells()
+            .filter(|(_, c)| c.range.start >= offset)
+            .min_by_key(|(_, c)| c.range.start);
+        let near = |from: usize, to: usize, stop: &str| {
+            text.get(from..to)
+                .is_some_and(|between| !between.contains(stop))
+        };
+        let at = |(page, c): (usize, &Cell), x| Spot {
+            page,
+            x,
+            top: c.top,
+            bottom: c.bottom,
+        };
+        match (left, right) {
+            (Some(l), _) if near(l.1.range.end, offset, "\n") => Some(at(l, l.1.x1)),
+            (_, Some(r)) if near(offset, r.1.range.start, "\n\n") => Some(at(r, r.1.x0)),
+            (Some(l), _) => Some(at(l, l.1.x1)),
+            (_, Some(r)) => Some(at(r, r.1.x0)),
+            _ => None,
+        }
+    }
+
     /// What is at a point of a page; falls back to the closest text.
     pub fn hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
         let over = |[x0, top, x1, bottom]: [f32; 4]| x0 <= x && x < x1 && top <= y && y < bottom;
