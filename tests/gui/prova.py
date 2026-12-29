@@ -63,12 +63,12 @@ class Session:
         for ch in text:
             self.key(Gdk.keyval_name(Gdk.unicode_to_keyval(ord(ch))))
 
-    def click(self, x: float, y: float) -> None:
+    def click(self, x: float, y: float, button: int = 0x110) -> None:
         for dx, dy in [(-5000, -5000), (x, y)]:
             self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
             time.sleep(0.1)
         for down in (True, False):
-            self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, down)))
+            self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
     def picture(self, program, name: str) -> None:
@@ -115,7 +115,7 @@ def basics(session: Session) -> None:
         )
         assert document.read_text() == expected, "unexpected text"
         session.key("Control_L", "Home")
-        session.click(300, 300)
+        session.click(300, 366)
         session.type("X")
         session.picture(program, "4-clic.png")
         session.key("Control_L", "s")
@@ -157,7 +157,80 @@ def long_document(session: Session) -> None:
         program.wait(5)
 
 
-def caret_seen(session: Session, program, top: int = 185, bottom: int = 215) -> bool:
+def highlight_centre(session: Session, program) -> tuple[float, float]:
+    """The middle of the first line of selected text (light blue pixels)."""
+    session.picture(program, "9-selezione.png")
+    image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "9-selezione.png"))
+    pixels, stride, step = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+    found = []
+    for y in range(130, image.get_height() - 40):
+        for x in range(160, 940):
+            i = y * stride + x * step
+            if pixels[i] < 205 and pixels[i + 2] > 240:
+                found.append((x, y))
+    assert found, "nothing is highlighted"
+    line = [p for p in found if p[1] < found[0][1] + 12]
+    return sum(p[0] for p in line) / len(line), sum(p[1] for p in line) / len(line)
+
+
+def menus_and_selection(session: Session) -> None:
+    """Deleting selections inside functions, right button, titles, copy and paste."""
+    document = OUT / "colonne.typ"
+    document.write_text("#columns(2)[\n  Prima parola qui.\n\n  Seconda riga.\n]\n")
+    program = subprocess.Popen([PROGRAM, document], env=session.env)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        time.sleep(3)
+        session.key("Control_L", "Home")
+        session.key("Shift_L", "Control_L", "Right")
+        session.key("Delete")
+        assert "[\n  parola qui." in saved() or "[\n   parola qui." in saved(), saved()
+        session.key("Control_L", "z")
+        session.key("Control_L", "Home")
+        session.key("Shift_L", "Control_L", "Right")
+        session.key("BackSpace")
+        assert "Prima" not in saved(), saved()
+        session.key("Control_L", "z")
+        assert "Prima parola qui." in saved(), saved()
+
+        # Title from the keyboard, then back to normal text.
+        session.key("Control_L", "Home")
+        session.key("Control_L", "Alt_L", "2")
+        assert "  == Prima parola qui." in saved(), saved()
+        session.picture(program, "10-titolo.png")
+        session.key("Control_L", "Alt_L", "0")
+        assert "==" not in saved(), saved()
+
+        # Copy and paste.
+        session.key("Shift_L", "End")
+        session.key("Control_L", "c")
+        session.key("Control_L", "End")
+        session.key("Control_L", "v")
+        time.sleep(0.4)
+        assert saved().count("Prima parola qui.") == 2, saved()
+
+        # Right button on the selection: the first entry is "Taglia".
+        session.key("Control_L", "Home")
+        session.key("Shift_L", "End")
+        x, y = highlight_centre(session, program)
+        session.click(x, y, 0x111)
+        session.key("Home")
+        session.key("Return")
+        time.sleep(0.4)
+        text = saved()
+        assert text.count("Prima parola qui.") == 1, text
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
         session.picture(program, "8-paragrafo-vuoto.png")
@@ -178,7 +251,7 @@ def new_document(session: Session) -> None:
         # The simulated keyboard, and so the focus, only exists after the first key.
         session.key("Shift_L")
         session.picture(program, "7-nuovo.png")
-        assert caret_seen(session, program, top=150, bottom=185), "no caret in a new document"
+        assert caret_seen(session, program, top=216, bottom=251), "no caret in a new document"
         session.type("Elenco")
         session.key("Return")
         assert caret_seen(session, program), "no caret in the empty paragraph"
@@ -193,7 +266,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, long_document, new_document):
+        for test in (basics, menus_and_selection, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

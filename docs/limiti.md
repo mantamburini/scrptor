@@ -2,8 +2,9 @@
 
 ## Limiti del prototipo
 
-- Mancano: copia e incolla, scelta degli stili (titoli, elenchi), immagini, note, tabelle, esportazione PDF.
-- Titoli, elenchi e note già presenti nel file si modificano, ma non c'è un comando per crearli.
+- Mancano: pulsanti per gli elenchi, immagini, note, tabelle, esportazione PDF.
+- Elenchi e note già presenti nel file si modificano, ma non c'è un comando per crearli.
+- Gli appunti con formattazione valgono solo fra finestre dello stesso programma in esecuzione.
 - Il codice (formule, `#set`, funzioni) si vede ma non si modifica: cliccandolo, compare nella barra in basso.
 - Spazi doppi e paragrafi vuoti ripetuti non si possono inserire: Typst li ignorerebbe.
 - Le lettere accentate composte con i tasti morti compaiono solo a composizione finita.

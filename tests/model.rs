@@ -326,6 +326,174 @@ fn saved_state_is_tracked() {
     assert!(doc.is_modified());
 }
 
+fn heading(level: usize) -> impl FnOnce(&mut Document) {
+    move |d| {
+        let _ = d.set_heading(level);
+    }
+}
+
+#[test]
+fn titles() {
+    check("Ti|tolo\n\ntesto", heading(1), "= Ti|tolo\n\ntesto");
+    check("= Ti|tolo", heading(3), "=== Ti|tolo");
+    check("== Ti|tolo\ntesto", heading(0), "Ti|tolo\n\ntesto");
+    check("prima\n= Ti|tolo", heading(0), "prima\n\nTi|tolo");
+    check("a|b\ncd \\\nef", heading(2), "== a|b cd \\ ef");
+    check(
+        "#columns(2)[\n  = a|b\n]",
+        heading(0),
+        "#columns(2)[\n  a|b\n]",
+    );
+    check("un *te|sto*", heading(1), "= un *te|sto*");
+    check("|", heading(1), "= |");
+    check("= |", heading(0), "|");
+    check(
+        "a\n\n|",
+        |d| {
+            heading(2)(d);
+            typed("b")(d)
+        },
+        "a\n\n== b|",
+    );
+    check("- vo|ce", heading(1), "= vo|ce");
+    check(
+        "#set text(red)\nte|sto",
+        heading(1),
+        "#set text(red)\n= te|sto",
+    );
+    check(
+        "#align(center)[te|sto]",
+        heading(1),
+        "#align(center)[= te|sto]",
+    );
+    check("#text(red)[te|sto]", heading(1), "= #text(red)[te|sto]");
+    check("a[[b\n\ncd\n\ne]]f", heading(2), "== ab\n\n== cd\n\n== e|f");
+    assert_eq!(open("- a\n  - b|").set_heading(1), Err(Refusal::List));
+}
+
+#[test]
+fn title_level_follows_the_caret() {
+    for (text, level) in [
+        ("a|", 0),
+        ("= a|", 1),
+        ("=== |a", 3),
+        ("== |", 2),
+        ("= a\n\nb|", 0),
+        ("- a|", 0),
+        ("= a *b|*", 1),
+    ] {
+        assert_eq!(open(text).heading_level(), level, "{text:?}");
+    }
+}
+
+fn copied(from: &str) -> (String, String) {
+    let c = open(from).copy().unwrap();
+    (c.plain, c.typst)
+}
+
+#[test]
+fn copying() {
+    assert_eq!(
+        copied("a [[b \\# -- *c*]] d"),
+        ("b # – c".into(), "b \\# -- *c*".into())
+    );
+    assert_eq!(copied("a *b[[c d]]e* f"), ("c d".into(), "*c d*".into()));
+    assert_eq!(
+        copied("[[= T\n\n- a\n- b]]"),
+        ("T\n\n- a\n- b".into(), "= T\n\n- a\n- b".into())
+    );
+    assert_eq!(
+        copied("x[[y\n\n#set text(red)\n\nz]]"),
+        ("y\n\nz".into(), "y\n\nz".into())
+    );
+    assert!(open("a|").copy().is_none());
+}
+
+#[test]
+fn pasting() {
+    let plain = |text: &'static str| move |d: &mut Document| _ = d.paste_plain(text);
+    check("a |b", plain("#1 *x*"), "a \\#1 \\*x\\*|b");
+    check(
+        "a|",
+        plain(" b\n\n- c\r\n1. d\n"),
+        "a b\n\n\\- c\n\n1\\. d|",
+    );
+    check("a *b|c*", plain("x\ny"), "a *bx*\n\n*y|c*");
+    check(
+        "a |",
+        plain("vedi https://x.it/a_b_c ora"),
+        "a vedi https://x.it/a_b_c ora|",
+    );
+    check("a [[b]] c", plain("x"), "a x| c");
+    let rich = |from: &'static str| {
+        let copied = open(from).copy().unwrap();
+        move |d: &mut Document| _ = d.paste(&copied)
+    };
+    check("a | b", rich("[[*x* y]]"), "a *x* y| b");
+    check("a|b", rich("[[*x*]] y"), "a#strong[x|]b");
+    check(
+        "a\n\n|",
+        rich("uno\n\n[[due\n\n- *tre*]]"),
+        "a\n\ndue\n\n- *tre|*",
+    );
+}
+
+/// Real documents keep much of their text inside functions the editor does not know.
+#[test]
+fn selections_inside_functions() {
+    check(
+        "#columns(2)[ab [[cd]] ef]",
+        backspace,
+        "#columns(2)[ab | ef]",
+    );
+    check("#columns(2)[ab [[cd]] ef]", delete, "#columns(2)[ab | ef]");
+    check(
+        "#columns(2)[ab [[cd]] ef]",
+        typed("x"),
+        "#columns(2)[ab x| ef]",
+    );
+    check(
+        "#columns(2)[ab [[cd]] ef]",
+        bold,
+        "#columns(2)[ab *cd|* ef]",
+    );
+    check(
+        "#columns(2)[ab *[[cd]]* ef]",
+        bold,
+        "#columns(2)[ab cd| ef]",
+    );
+    check("#columns(2)[a[[b\n\nc]]d]", backspace, "#columns(2)[a|d]");
+    check("#columns(2)[a[[b]]c]", heading(1), "#columns(2)[= ab|c]");
+    check(
+        "#show: it => [x #it]\n#f(a: 1)[#g[u [[v]] z]]",
+        backspace,
+        "#show: it => [x #it]\n#f(a: 1)[#g[u | z]]",
+    );
+    check("#let x = [u [[v]] z]", backspace, "#let x = [u | z]");
+    check("#table([a[[b], [c]]d])", backspace, "#table([a|], [d])");
+    check("x[[y #columns(2)[ab]] cd]", backspace, "x|#columns(2)[ cd]");
+    assert_eq!(
+        copied("#columns(2)[ab *[[cd]]* ef]"),
+        ("cd".into(), "*cd*".into())
+    );
+    assert_eq!(
+        copied("#table([a[[b], [c]]d])"),
+        ("b\n\nc".into(), "b\n\nc".into())
+    );
+}
+
+#[test]
+fn documents_open_on_the_first_words() {
+    for (text, caret) in [
+        ("#set page(header: [x])\n\na", 24),
+        ("#columns(2)[\n  Prima]", 15),
+        ("#let f(x) = [y]\n#f[a]", 19),
+        ("", 0),
+    ] {
+        assert_eq!(Document::new(text).caret(), caret, "{text:?}");
+    }
+}
+
 /// Random operations: the text stays valid and undo always goes back.
 #[test]
 fn random_editing_is_safe() {
@@ -340,9 +508,10 @@ stili_ e #nota[codice] e $x^2$.\n\n- uno\n- due *tre*\n  - quattro\n\n#figure([x
     };
     for _ in 0..150 {
         let mut doc = Document::new(start);
+        let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(12);
+            let action = next(15);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -353,6 +522,10 @@ stili_ e #nota[codice] e $x^2$.\n\n- uno\n- due *tre*\n  - quattro\n\n#figure([x
                 7 => doc.move_by(next(2) == 0, next(2) == 0),
                 8 => doc.move_word(next(2) == 0, next(2) == 0),
                 9 => drop(doc.line_break()),
+                10 => drop(doc.set_heading(next(4) as usize)),
+                12 => clip = doc.copy().or(clip),
+                13 => drop(clip.as_ref().map(|c| doc.paste(c))),
+                14 => drop(doc.paste_plain("x *y*\n- z")),
                 _ => {
                     let at = next(before.len() as u64 + 1) as usize;
                     if let Some(at) = (at..=before.len()).find(|i| before.is_char_boundary(*i)) {

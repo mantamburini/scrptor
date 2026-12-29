@@ -23,6 +23,14 @@ In un paragrafo vuoto, o dopo uno spazio finale, Typst non disegna nulla: il cur
 
 In Typst `*` e `_` non sono delimitatori fra due lettere. Quando serve, l'editor usa la forma estesa: `pa#strong[ro]la`.
 
+## Testo dentro le funzioni
+
+Il testo può stare in funzioni che l'editor non conosce: `#columns(2)[...]`, celle, modelli. Cancellazione, copia, formattazione e titoli scendono nel contenuto fra parentesi quadre e lasciano intatto il codice attorno.
+
+## Appunti
+
+Agli altri programmi va il testo semplice. L'editor ricorda anche la versione Typst dell'ultima copia e la usa se negli appunti c'è ancora lo stesso testo.
+
 ## Test
 
 ```bash

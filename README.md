@@ -22,13 +22,6 @@ target/release/editor-typ                   # nuovo documento
 target/release/editor-typ documento.typ     # apre un file
 ```
 
-| Tasti | Effetto |
-| --- | --- |
-| Ctrl+B, Ctrl+I | grassetto, corsivo |
-| Invio | nuovo paragrafo o nuova voce di elenco |
-| Maiusc+Invio | a capo nello stesso paragrafo |
-| Ctrl+Z, Ctrl+Maiusc+Z | annulla, ripeti |
-| Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Maiusc+S | nuovo, apri, salva, salva con nome |
-| Ctrl++, Ctrl+- | zoom |
+Comandi e scorciatoie: [docs/manuale.md](docs/manuale.md).
 
 Roadmap, limiti, architettura e misure: [docs/index.md](docs/index.md).

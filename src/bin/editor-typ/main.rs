@@ -1,5 +1,6 @@
 //! Graphical interface of the editor (GTK 4 and libadwaita).
 
+mod menus;
 mod page_view;
 mod window;
 mod worker;
@@ -24,7 +25,15 @@ fn main() -> glib::ExitCode {
             ("win.redo", "<Ctrl><Shift>z"),
             ("win.bold", "<Ctrl>b"),
             ("win.italic", "<Ctrl>i"),
+            ("win.cut", "<Ctrl>x"),
+            ("win.copy", "<Ctrl>c"),
+            ("win.paste", "<Ctrl>v"),
             ("win.select-all", "<Ctrl>a"),
+            ("win.heading(0)", "<Ctrl><Alt>0"),
+            ("win.heading(1)", "<Ctrl><Alt>1"),
+            ("win.heading(2)", "<Ctrl><Alt>2"),
+            ("win.heading(3)", "<Ctrl><Alt>3"),
+            ("win.zoom-reset", "<Ctrl>0"),
             ("win.zoom-in", "<Ctrl>plus"),
             ("win.zoom-out", "<Ctrl>minus"),
             ("window.close", "<Ctrl>w"),

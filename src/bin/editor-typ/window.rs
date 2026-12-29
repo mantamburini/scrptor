@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use editor_typ::map::Hit;
-use editor_typ::model::{Document, NEW_DOCUMENT, Refusal};
+use editor_typ::model::{Copied, Document, NEW_DOCUMENT, Refusal};
 use editor_typ::syntax::Style;
 use gtk::{gdk, gio, glib};
 
+use crate::menus;
 use crate::page_view::PageView;
 use crate::worker::{self, Answer, Job};
 
@@ -34,6 +35,12 @@ enum Move {
     },
 }
 
+thread_local! {
+    /// The last thing copied from the editor: if the clipboard still holds its text,
+    /// it is pasted with the formatting. Shared by all windows.
+    static COPIED: RefCell<Option<Copied>> = const { RefCell::new(None) };
+}
+
 struct Editor {
     window: adw::ApplicationWindow,
     title: adw::WindowTitle,
@@ -42,6 +49,10 @@ struct Editor {
     status: gtk::Label,
     bold: gtk::ToggleButton,
     italic: gtk::ToggleButton,
+    styles: gtk::DropDown,
+    /// The style list is being updated by the program, not by the user.
+    updating: Cell<bool>,
+    context_menu: gtk::PopoverMenu,
     im: gtk::IMMulticontext,
     document: RefCell<Document>,
     file: RefCell<Option<gio::File>>,
@@ -113,37 +124,51 @@ impl Editor {
         let italic = style_button("format-text-italic-symbolic", "Corsivo (Ctrl+I)");
         let title = adw::WindowTitle::new("Senza titolo", "");
 
+        let styles = gtk::DropDown::from_strings(&menus::STYLES);
+        styles.set_tooltip_text(Some("Stile del paragrafo"));
+        let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context()));
+        context_menu.set_has_arrow(false);
+        context_menu.set_halign(gtk::Align::Start);
+        context_menu.set_parent(&view);
+
         let header = adw::HeaderBar::builder().title_widget(&title).build();
-        header.pack_start(&button(
+        let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
+        let separator = || gtk::Separator::new(gtk::Orientation::Vertical);
+        tools.append(&button(
             "document-new-symbolic",
             "Nuovo (Ctrl+N)",
             "win.new",
         ));
-        header.pack_start(&button(
+        tools.append(&button(
             "document-open-symbolic",
             "Apri (Ctrl+O)",
             "win.open",
         ));
-        header.pack_start(&button(
+        tools.append(&button(
             "document-save-symbolic",
             "Salva (Ctrl+S)",
             "win.save",
         ));
-        header.pack_end(&italic);
-        header.pack_end(&bold);
-        header.pack_end(&button(
-            "edit-redo-symbolic",
-            "Ripeti (Ctrl+Maiusc+Z)",
-            "win.redo",
-        ));
-        header.pack_end(&button(
+        tools.append(&separator());
+        tools.append(&button(
             "edit-undo-symbolic",
             "Annulla (Ctrl+Z)",
             "win.undo",
         ));
+        tools.append(&button(
+            "edit-redo-symbolic",
+            "Ripeti (Ctrl+Maiusc+Z)",
+            "win.redo",
+        ));
+        tools.append(&separator());
+        tools.append(&styles);
+        tools.append(&bold);
+        tools.append(&italic);
 
         let content = adw::ToolbarView::new();
         content.add_top_bar(&header);
+        content.add_top_bar(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
+        content.add_top_bar(&tools);
         content.set_content(Some(&scroller));
         content.add_bottom_bar(&status);
         let window = adw::ApplicationWindow::builder()
@@ -162,6 +187,9 @@ impl Editor {
             status,
             bold,
             italic,
+            styles,
+            updating: Cell::new(false),
+            context_menu,
             im: gtk::IMMulticontext::new(),
             document: RefCell::new(Document::new("")),
             file: RefCell::default(),
@@ -248,6 +276,24 @@ impl Editor {
         let doc = self.document.borrow();
         self.bold.set_active(doc.has_style(Style::Bold));
         self.italic.set_active(doc.has_style(Style::Italic));
+        let level = doc.heading_level();
+        self.updating.set(true);
+        // Deeper titles exist in Typst but not in the list.
+        self.styles.set_selected(if level < menus::STYLES.len() {
+            level as u32
+        } else {
+            gtk::INVALID_LIST_POSITION
+        });
+        self.updating.set(false);
+        for name in ["cut", "copy"] {
+            if let Some(action) = self
+                .window
+                .lookup_action(name)
+                .and_downcast::<gio::SimpleAction>()
+            {
+                action.set_enabled(doc.selection().is_some());
+            }
+        }
         let name = self
             .file
             .borrow()
@@ -308,6 +354,9 @@ impl Editor {
                     Refusal::Code => "Qui c'è codice Typst: non si modifica dalla pagina.",
                     Refusal::Invalid => "Modifica annullata: avrebbe reso non valido il documento.",
                     Refusal::Nothing => "",
+                    Refusal::List => {
+                        "Una voce di un elenco a più livelli non può diventare un titolo."
+                    }
                 });
                 // A selection may have been removed before the refusal.
                 self.after_move();
@@ -540,6 +589,16 @@ impl Editor {
                 });
             }
         });
+        let menu = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        let editor = Rc::downgrade(self);
+        menu.connect_pressed(move |_, _, x, y| {
+            if let Some(editor) = editor.upgrade() {
+                editor.open_context_menu(x, y);
+            }
+        });
+        self.view.add_controller(menu);
         click.group_with(&drag);
         self.view.add_controller(click);
         self.view.add_controller(drag);
@@ -554,6 +613,54 @@ impl Editor {
                 None
             });
         }
+    }
+
+    fn open_context_menu(&self, x: f64, y: f64) {
+        self.view.grab_focus();
+        if self.is_current() && !self.is_selected(x, y) {
+            self.perform(Move::Point {
+                x,
+                y,
+                extend: false,
+                clicks: 1,
+            });
+        }
+        self.context_menu
+            .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        self.context_menu.popup();
+    }
+
+    /// Whether the point is on the selected text: then the menu is about all of it.
+    fn is_selected(&self, x: f64, y: f64) -> bool {
+        let doc = self.document.borrow();
+        let (Some(range), Some(layout), Some((page, x, y))) =
+            (doc.selection(), self.view.layout(), self.view.page_at(x, y))
+        else {
+            return false;
+        };
+        layout
+            .map
+            .highlight(page, &range)
+            .iter()
+            .any(|c| c.x0 <= x && x <= c.x1 && c.top <= y && y <= c.bottom)
+    }
+
+    fn copy(&self, copied: Copied) {
+        self.view.clipboard().set_text(&copied.plain);
+        COPIED.with(|c| c.replace(Some(copied)));
+    }
+
+    async fn paste(&self) {
+        let Ok(Some(text)) = self.view.clipboard().read_text_future().await else {
+            return;
+        };
+        let own = COPIED
+            .with(|c| c.borrow().clone())
+            .filter(|c| c.plain == text.as_str());
+        self.edit(|d| match &own {
+            Some(copied) => d.paste(copied),
+            None => d.paste_plain(&text),
+        });
     }
 
     fn connect_commands(self: &Rc<Self>) {
@@ -604,8 +711,43 @@ impl Editor {
         });
         add("bold", |e| e.edit(|d| d.toggle(Style::Bold)));
         add("italic", |e| e.edit(|d| d.toggle(Style::Italic)));
+        add("copy", |e| {
+            let copied = e.document.borrow().copy();
+            if let Some(copied) = copied {
+                e.copy(copied);
+            }
+        });
+        add("cut", |e| {
+            e.edit(|d| d.cut().map(|copied| e.copy(copied)));
+        });
+        add("paste", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.paste().await });
+        });
+        let heading = gio::SimpleAction::new("heading", Some(glib::VariantTy::INT32));
+        let editor = Rc::downgrade(self);
+        heading.connect_activate(move |_, level| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(level) = level.and_then(|l| l.get::<i32>())
+            {
+                editor.edit(|d| d.set_heading(level.max(0) as usize));
+            }
+        });
+        self.window.add_action(&heading);
+        let editor = Rc::downgrade(self);
+        self.styles.connect_selected_notify(move |list| {
+            if let Some(editor) = editor.upgrade()
+                && !editor.updating.get()
+                && list.selected() != gtk::INVALID_LIST_POSITION
+            {
+                let level = list.selected() as usize;
+                editor.edit(|d| d.set_heading(level));
+                editor.view.grab_focus();
+            }
+        });
         add("select-all", |e| e.navigate(Document::select_all));
         add("zoom-in", |e| e.zoom(1.1));
+        add("zoom-reset", |e| e.zoom(1.0 / e.view.zoom()));
         add("zoom-out", |e| e.zoom(1.0 / 1.1));
         for (button, action) in [(&self.bold, "win.bold"), (&self.italic, "win.italic")] {
             button.connect_clicked(move |b| {

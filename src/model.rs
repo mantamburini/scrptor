@@ -5,13 +5,13 @@
 
 use std::ops::Range;
 
-use typst::syntax::{LinkedNode, Source, SyntaxKind};
+use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::syntax::{
-    Style, Wrapper, after, before, closed_at, code_around, ending_at, in_code, is_marked_block,
-    is_marker, is_statement, is_textual, marker_before, opened_at, starting_at, styles_at, wrapper,
-    wrappers_at,
+    Style, Wrapper, after, before, call_name, closed_at, code_around, ending_at, in_code,
+    is_marked_block, is_marker, is_statement, is_textual, marker_before, opened_at, starting_at,
+    styles_at, wrapper, wrappers_at,
 };
 
 /// Stands in for "nothing" where the caret sits but Typst would draw no glyph.
@@ -30,6 +30,8 @@ pub enum Refusal {
     Invalid,
     /// There is nothing to do here.
     Nothing,
+    /// Titles cannot be made inside nested lists.
+    List,
 }
 
 type Outcome = Result<(), Refusal>;
@@ -461,7 +463,10 @@ impl Document {
     /// Types text as the user means it: characters special to Typst are escaped.
     pub fn insert(&mut self, typed: &str) -> Outcome {
         if self.selection().is_some() {
-            self.delete_selection()?;
+            return self.as_one_step(|d| {
+                d.delete_selection()?;
+                d.insert(typed)
+            });
         }
         let mut result = Ok(());
         for (i, line) in typed.split('\n').enumerate() {
@@ -501,12 +506,7 @@ impl Document {
     }
 
     fn escaped(&self, ch: char, pos: usize, left: Option<&LinkedNode>) -> String {
-        let head = &self.text()[..pos];
         let in_link = left.is_some_and(|l| l.kind() == SyntaxKind::Link);
-        if in_link && !ch.is_whitespace() {
-            return ch.to_string();
-        }
-        let line = head.rsplit(['\n', '[']).next().unwrap_or("").trim_start();
         let after_code = left.is_some_and(|l| {
             !is_textual(l)
                 && l.parent_kind() != Some(SyntaxKind::Markup)
@@ -517,31 +517,9 @@ impl Document {
                 )
                 && !is_marker(l.kind())
         });
-        let escape = match ch {
-            '\\' | '*' | '_' | '#' | '$' | '`' | '<' | '@' | '~' | '[' | ']' => true,
-            '=' => line.chars().all(|c| c == '='),
-            '-' | '+' => line.is_empty(),
-            '/' => {
-                line.is_empty()
-                    || (head.ends_with('/')
-                        && !head.ends_with("https:/")
-                        && !head.ends_with("http:/"))
-            }
-            '.' if after_code => true,
-            '.' => !line.is_empty() && line.chars().all(|c| c.is_ascii_digit()),
-            '(' | ';' => after_code,
-            _ => false,
-        };
-        if escape {
-            format!("\\{ch}")
-        } else if after_code
-            && (ch.is_alphanumeric() || ch == '-')
-            && head.ends_with(|c: char| c.is_alphanumeric())
-        {
-            format!(";{ch}")
-        } else {
-            ch.to_string()
-        }
+        let head = &self.text()[..pos];
+        let line = &head[head.rfind(['\n', '[']).map_or(0, |i| i + 1)..];
+        escape(ch, line, in_link, after_code)
     }
 
     /// Enter: new paragraph, new list item, or end of the list.
@@ -821,6 +799,301 @@ impl Document {
         self.commit(edits, Some(caret), false)
     }
 
+    // ------------------------------------------------------------- clipboard
+
+    /// The selection as plain text and as Typst text, to paste it elsewhere.
+    pub fn copy(&self) -> Option<Copied> {
+        let range = self.selection()?;
+        let root = LinkedNode::new(self.source.root());
+        let mut typst = String::new();
+        collect_fragment(self.text(), &root, &range, &mut typst);
+        let typst = typst.trim_matches('\n').to_owned();
+        let source = Source::detached(typst.as_str());
+        let mut plain = String::new();
+        plain_text(&LinkedNode::new(source.root()), &mut plain);
+        (!typst.is_empty()).then_some(Copied { plain, typst })
+    }
+
+    /// Copies the selection and deletes it.
+    pub fn cut(&mut self) -> Result<Copied, Refusal> {
+        let copied = self.copy().ok_or(Refusal::Nothing)?;
+        self.delete_selection()?;
+        Ok(copied)
+    }
+
+    /// Pastes text from another program: every line is a paragraph.
+    pub fn paste_plain(&mut self, text: &str) -> Outcome {
+        self.as_one_step(|d| {
+            if d.selection().is_some() {
+                d.delete_selection()?;
+            }
+            let root = LinkedNode::new(d.source.root());
+            let pos = d.caret;
+            if in_code(&root, pos) {
+                return Err(Refusal::Code);
+            }
+            // Paragraphs cannot be inside bold or italics: close and open them again.
+            let mut close = String::new();
+            let mut open = String::new();
+            for w in wrappers_at(&root, pos) {
+                close.push_str(&d.text()[w.inner.end..w.outer.end]);
+                open.insert_str(0, &d.text()[w.outer.start..w.inner.start]);
+            }
+            let left = before(&root, pos);
+            let head = &d.text()[..pos];
+            let mut line = head[head.rfind(['\n', '[']).map_or(0, |i| i + 1)..].to_owned();
+            let mut out = String::new();
+            let mut first = true;
+            for paragraph in text.split(['\n', '\r', '\u{2029}']) {
+                if paragraph.trim().is_empty() && !(first && !text.contains('\n')) {
+                    continue;
+                }
+                if !first {
+                    out.truncate(out.trim_end_matches(' ').len());
+                    out.push_str(&format!("{close}\n\n{open}"));
+                    line.clear();
+                }
+                for ch in paragraph.chars() {
+                    let ch = if ch == '\t' { ' ' } else { ch };
+                    if ch.is_control() || (ch == ' ' && (line.is_empty() || line.ends_with(' '))) {
+                        continue;
+                    }
+                    let start = out.is_empty();
+                    let piece = if start {
+                        d.escaped(ch, pos, left.as_ref())
+                    } else {
+                        let word = line.rsplit(' ').next().unwrap_or("");
+                        let link = word.starts_with("https://") || word.starts_with("http://");
+                        escape(ch, &line, link, false)
+                    };
+                    line.push_str(&piece);
+                    out.push_str(&piece);
+                }
+                first = false;
+            }
+            if out.is_empty() {
+                return Err(Refusal::Nothing);
+            }
+            let caret = pos + out.len();
+            d.commit(vec![Edit::new(pos..pos, out)], Some(caret), false)
+        })
+    }
+
+    /// Pastes something copied from the editor, with its formatting.
+    pub fn paste(&mut self, copied: &Copied) -> Outcome {
+        let rich = self.as_one_step(|d| {
+            if d.selection().is_some() {
+                d.delete_selection()?;
+            }
+            let root = LinkedNode::new(d.source.root());
+            let mut pos = d.caret;
+            if in_code(&root, pos) {
+                return Err(Refusal::Code);
+            }
+            let source = Source::detached(copied.typst.as_str());
+            let fragment = LinkedNode::new(source.root());
+            let mut text = copied.typst.clone();
+            if text.contains('\n') {
+                // Paragraphs go outside of the formatting, if we are at its edge.
+                for w in wrappers_at(&root, pos) {
+                    if pos == w.inner.end {
+                        pos = w.outer.end;
+                    } else if pos == w.inner.start {
+                        pos = w.outer.start;
+                    } else {
+                        return Err(Refusal::Invalid);
+                    }
+                }
+            }
+            let head = &d.text()[..pos];
+            let line_start =
+                head.trim_end_matches([' ', '\t']).ends_with(['\n', '[']) || head.trim().is_empty();
+            // A title pasted inside a paragraph is only its words.
+            if !line_start
+                && let Some(block) = fragment.children().next()
+                && is_marked_block(block.kind())
+            {
+                text = text.split_off(skip_markers(&fragment, block.offset()));
+            } else if line_start && copied.typst.starts_with(' ') {
+                text = text.trim_start().to_owned();
+            }
+            let text = keep_marks(
+                &text,
+                head.chars().next_back(),
+                d.text()[pos..].chars().next(),
+            );
+            let caret = pos + text.len();
+            d.commit(vec![Edit::new(pos..pos, text)], Some(caret), false)
+        });
+        match rich {
+            Err(Refusal::Invalid) => self.paste_plain(&copied.plain),
+            other => other,
+        }
+    }
+
+    /// Makes everything `operation` does a single undoable step; undoes it if it fails.
+    fn as_one_step(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
+        let old = self.source.clone();
+        let selection = (self.caret, self.anchor);
+        let undo = self.undo.clone();
+        let redo = self.redo.clone();
+        let saved = self.saved;
+        if let Some(last) = self.undo.last_mut() {
+            last.typing = false;
+        }
+        let depth = self.undo.len();
+        if let Err(refusal) = operation(self) {
+            self.source = old;
+            (self.caret, self.anchor) = selection;
+            (self.undo, self.redo, self.saved) = (undo, redo, saved);
+            return Err(refusal);
+        }
+        if self.undo.len() > depth {
+            self.undo.truncate(depth);
+            let (start, before, after) = difference(old.text(), self.source.text());
+            let change = Change {
+                start,
+                old: before.to_owned(),
+                new: after.to_owned(),
+                before: selection,
+                after: (self.caret, self.anchor),
+                typing: false,
+            };
+            self.undo.push(change);
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------ paragraph styles
+
+    /// The title level at the caret: 0 is normal text.
+    pub fn heading_level(&self) -> usize {
+        let root = LinkedNode::new(self.source.root());
+        let markup = self.enclosing_markup(&root);
+        blocks(self.text(), &markup, &(self.caret..self.caret))
+            .first()
+            .map_or(0, |b| b.level)
+    }
+
+    /// Turns the selected paragraphs into titles of a level, or into normal text (0).
+    pub fn set_heading(&mut self, level: usize) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let text = self.text();
+        let sign = "=".repeat(level);
+        let found = blocks(text, &markup, &range);
+        if found.is_empty() {
+            // An empty paragraph.
+            if level == 0 {
+                return Err(Refusal::Nothing);
+            }
+            let line = text[..self.caret].rfind('\n').map_or(0, |i| i + 1);
+            if !text[line..self.caret].trim().is_empty() && !text[..self.caret].ends_with('[') {
+                return Err(Refusal::Code);
+            }
+            let caret = self.caret + level + 1;
+            let edit = Edit::new(self.caret..self.caret, format!("{sign} "));
+            return self.commit(vec![edit], Some(caret), false);
+        }
+        let mut edits = Vec::new();
+        let mut nested = false;
+        for block in &found {
+            if block.level == level {
+                continue;
+            }
+            let prefix = if level == 0 {
+                String::new()
+            } else {
+                format!("{sign} ")
+            };
+            if block.marked {
+                let column = text[..block.start].rfind('\n').map_or(0, |i| i + 1);
+                if block.level == 0
+                    && (column != block.start || text[block.body..block.end].contains('\n'))
+                {
+                    nested = true;
+                    continue;
+                }
+                // A line break is enough around a title, not around a paragraph.
+                let glued = |s: &str| {
+                    s.ends_with('\n')
+                        && !s.ends_with("\n\n")
+                        && !s.trim().is_empty()
+                        && !s.trim_end().ends_with('[')
+                };
+                let lead = if level == 0 && glued(text[..block.start].trim_end_matches([' ', '\t']))
+                {
+                    "\n"
+                } else {
+                    ""
+                };
+                edits.push(Edit::new(
+                    block.start..block.body,
+                    format!("{lead}{prefix}"),
+                ));
+                let tail = &text[block.end..];
+                if level == 0
+                    && tail.starts_with('\n')
+                    && !tail[1..].trim_start_matches([' ', '\t']).starts_with('\n')
+                    && !tail.trim().is_empty()
+                    && !tail.trim_start().starts_with(']')
+                {
+                    edits.push(Edit::new(block.end..block.end, "\n"));
+                }
+            } else {
+                let lead = text[..block.start].trim_end_matches([' ', '\t']);
+                if !(lead.is_empty() || lead.ends_with(['\n', '['])) {
+                    return Err(Refusal::Code);
+                }
+                edits.push(Edit::new(block.start..block.start, prefix));
+                // A title is a single line.
+                for (i, _) in text[block.start..block.end].match_indices('\n') {
+                    edits.push(Edit::new(block.start + i..block.start + i + 1, " "));
+                }
+            }
+        }
+        if edits.is_empty() {
+            return Err(if nested {
+                Refusal::List
+            } else {
+                Refusal::Nothing
+            });
+        }
+        let caret = shift(self.caret, &edits);
+        let anchor = shift(self.anchor, &edits);
+        self.commit(edits, Some(caret), false)?;
+        self.anchor = anchor;
+        if let Some(last) = self.undo.last_mut() {
+            last.after = (self.caret, self.anchor);
+        }
+        Ok(())
+    }
+
+    /// The markup whose paragraphs contain the selection.
+    fn enclosing_markup<'a>(&self, root: &LinkedNode<'a>) -> LinkedNode<'a> {
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let leaf = before(root, self.caret)
+            .filter(|l| l.kind() != SyntaxKind::LeftBracket)
+            .or_else(|| after(root, self.caret));
+        let mut node = leaf;
+        while let Some(n) = node {
+            if n.kind() == SyntaxKind::Markup
+                && n.range().start <= range.start
+                && range.end <= n.range().end
+                && n.parent_kind() == Some(SyntaxKind::ContentBlock)
+                && !in_character_style(&n)
+            {
+                return n;
+            }
+            node = n.parent().cloned();
+        }
+        root.clone()
+    }
+
     // ------------------------------------------------------------ formatting
 
     /// Turns a style on or off for the selection, the word, or what comes next.
@@ -1088,6 +1361,284 @@ impl Document {
     }
 }
 
+/// Something copied from the editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copied {
+    /// For other programs.
+    pub plain: String,
+    /// With the formatting, for the editor.
+    pub typst: String,
+}
+
+/// A paragraph, title or list item.
+#[derive(Debug)]
+struct Block {
+    start: usize,
+    /// Where the words start, after the marker.
+    body: usize,
+    end: usize,
+    level: usize,
+    marked: bool,
+}
+
+/// The blocks directly inside `markup` that touch `range`.
+fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
+    let mut all: Vec<Block> = Vec::new();
+    let mut run: Option<Range<usize>> = None;
+    let children: Vec<_> = markup.children().collect();
+    let close = |run: &mut Option<Range<usize>>, all: &mut Vec<Block>| {
+        let Some(r) = run.take() else { return };
+        let slice = &text[r.clone()];
+        let start = r.start + slice.len() - slice.trim_start().len();
+        let end = r.start + slice.trim_end_matches(['\n', '\t']).len();
+        if start < end {
+            all.push(Block {
+                start,
+                body: start,
+                end,
+                level: 0,
+                marked: false,
+            });
+        }
+    };
+    let root = {
+        let mut top = markup.clone();
+        while let Some(parent) = top.parent().cloned() {
+            top = parent;
+        }
+        top
+    };
+    for (i, child) in children.iter().enumerate() {
+        let r = child.range();
+        let after_hash = i > 0 && children[i - 1].kind() == SyntaxKind::Hash;
+        if is_marked_block(child.kind()) {
+            close(&mut run, &mut all);
+            let marker = child.children().find(|c| is_marker(c.kind()));
+            let level = match marker {
+                Some(m) if m.kind() == SyntaxKind::HeadingMarker => m.len(),
+                _ => 0,
+            };
+            let body = skip_markers(&root, r.start);
+            all.push(Block {
+                start: r.start,
+                body,
+                end: r.end.max(body),
+                level,
+                marked: true,
+            });
+        } else if child.kind() == SyntaxKind::Parbreak {
+            close(&mut run, &mut all);
+        } else if after_hash && is_statement(child.kind()) {
+            run = None;
+        } else {
+            match &mut run {
+                Some(run) => run.end = r.end,
+                None => run = Some(r),
+            }
+        }
+    }
+    close(&mut run, &mut all);
+    all.retain(|b| {
+        if range.is_empty() {
+            b.start <= range.start && range.start <= b.end
+        } else {
+            b.start < range.end && range.start < b.end
+        }
+    });
+    all
+}
+
+/// Whether the markup is the content of a character style, such as `#text(..)[..]`.
+fn in_character_style(markup: &LinkedNode) -> bool {
+    let call = markup
+        .parent()
+        .and_then(|block| block.parent())
+        .and_then(|args| args.parent());
+    call.is_some_and(|call| {
+        wrapper(call).is_some()
+            && !matches!(call_name(call).as_deref(), Some("align" | "block" | "box"))
+    })
+}
+
+/// Writes a character so that Typst shows it as it is. `line` is what precedes it.
+fn escape(ch: char, line: &str, in_link: bool, after_code: bool) -> String {
+    if in_link && !ch.is_whitespace() {
+        return ch.to_string();
+    }
+    let start = line.trim_start();
+    let needed = match ch {
+        '\\' | '*' | '_' | '#' | '$' | '`' | '<' | '@' | '~' | '[' | ']' => true,
+        '=' => start.chars().all(|c| c == '='),
+        '-' | '+' => start.is_empty(),
+        '/' => {
+            start.is_empty()
+                || (line.ends_with('/') && !line.ends_with("https:/") && !line.ends_with("http:/"))
+        }
+        '.' if after_code => true,
+        '.' => !start.is_empty() && start.chars().all(|c| c.is_ascii_digit()),
+        '(' | ';' => after_code,
+        _ => false,
+    };
+    if needed {
+        format!("\\{ch}")
+    } else if after_code
+        && (ch.is_alphanumeric() || ch == '-')
+        && line.ends_with(|c: char| c.is_alphanumeric())
+    {
+        format!(";{ch}")
+    } else {
+        ch.to_string()
+    }
+}
+
+/// The Typst text of a selection, closing what is only partly selected.
+fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &mut String) {
+    let Some(markup) = body(node) else { return };
+    let children: Vec<_> = markup.children().collect();
+    let mut i = 0;
+    while i < children.len() {
+        let mut r = children[i].range();
+        let mut target = &children[i];
+        i += 1;
+        if target.kind() == SyntaxKind::Hash
+            && let Some(expr) = children.get(i)
+        {
+            i += 1;
+            r.end = expr.range().end;
+            target = expr;
+        }
+        if r.end <= range.start || r.start >= range.end || r.is_empty() {
+            continue;
+        }
+        let covered = range.start <= r.start && r.end <= range.end;
+        if covered && is_statement(target.kind()) {
+            if children.get(i).is_some_and(|next| next.kind().is_trivia()) {
+                i += 1;
+            }
+            continue;
+        }
+        if covered {
+            out.push_str(&text[r]);
+        } else if is_textual(target) || target.kind().is_trivia() {
+            out.push_str(&text[r.start.max(range.start)..r.end.min(range.end)]);
+        } else if let Some(w) = wrapper(target) {
+            let mut inner = String::new();
+            collect_fragment(text, target, range, &mut inner);
+            // Typst wants no spaces next to the delimiters.
+            let words = inner.trim();
+            if words.is_empty() {
+                out.push_str(&inner);
+            } else {
+                let lead = inner.len() - inner.trim_start().len();
+                out.push_str(&inner[..lead]);
+                out.push_str(&text[w.outer.start..w.inner.start]);
+                out.push_str(words);
+                out.push_str(&text[w.inner.end..w.outer.end]);
+                out.push_str(&inner[lead + words.len()..]);
+            }
+        } else if is_marked_block(target.kind()) {
+            if range.start <= r.start
+                && let Some(b) = body(target)
+            {
+                out.push_str(&text[r.start..b.offset().min(range.end)]);
+            }
+            collect_fragment(text, target, range, out);
+        } else {
+            for content in contents(target) {
+                let mut inner = String::new();
+                collect_fragment(text, &content, range, &mut inner);
+                if !inner.is_empty() {
+                    if !out.is_empty() {
+                        out.push_str("\n\n");
+                    }
+                    out.push_str(&inner);
+                }
+            }
+        }
+    }
+}
+
+/// What a person sees of some Typst text; code is left as code.
+fn plain_text(node: &LinkedNode, out: &mut String) {
+    let Some(markup) = body(node) else { return };
+    let mut hash = false;
+    for child in markup.children() {
+        let after_hash = std::mem::take(&mut hash);
+        match child.kind() {
+            SyntaxKind::Hash => hash = true,
+            SyntaxKind::Text | SyntaxKind::Link | SyntaxKind::SmartQuote => {
+                out.push_str(child.leaf_text());
+            }
+            SyntaxKind::Escape => match child.cast::<ast::Escape>() {
+                Some(escape) => out.push(escape.get()),
+                None => out.push_str(child.leaf_text()),
+            },
+            SyntaxKind::Shorthand => match child.cast::<ast::Shorthand>() {
+                Some(shorthand) => out.push(shorthand.get()),
+                None => out.push_str(child.leaf_text()),
+            },
+            SyntaxKind::Space => {
+                let next = child
+                    .next_sibling()
+                    .is_some_and(|n| is_marked_block(n.kind()));
+                let previous = child
+                    .prev_sibling()
+                    .is_some_and(|p| is_marked_block(p.kind()));
+                let breaks = child.leaf_text().contains('\n');
+                out.push(if breaks && (next || previous) {
+                    '\n'
+                } else {
+                    ' '
+                });
+            }
+            SyntaxKind::Parbreak => out.push_str("\n\n"),
+            SyntaxKind::Linebreak => {
+                out.truncate(out.trim_end_matches(' ').len());
+                out.push('\n');
+            }
+            SyntaxKind::ListItem | SyntaxKind::EnumItem | SyntaxKind::TermItem => {
+                if let Some(marker) = child.children().find(|c| is_marker(c.kind())) {
+                    out.push_str(marker.leaf_text());
+                    out.push(' ');
+                }
+                plain_text(&child, out);
+            }
+            _ if wrapper(&child).is_some() || child.kind() == SyntaxKind::Heading => {
+                plain_text(&child, out);
+            }
+            _ => {
+                if after_hash {
+                    out.push('#');
+                }
+                out.push_str(&child.full_text());
+            }
+        }
+    }
+}
+
+/// `*` and `_` do not work between letters: at the edges uses the functions instead.
+fn keep_marks(text: &str, left: Option<char>, right: Option<char>) -> String {
+    let source = Source::detached(text);
+    let root = LinkedNode::new(source.root());
+    let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mut edits = Vec::new();
+    for style in [Style::Bold, Style::Italic] {
+        for w in styled_nodes(&root, style) {
+            let first = w.outer.start == 0 && wordy(left);
+            let last = w.outer.end == text.len() && wordy(right);
+            if (first || last) && !text[w.outer.start..].starts_with('#') {
+                let open = format!("#{}[", style.function());
+                edits.push(Edit::new(w.outer.start..w.inner.start, open));
+                edits.push(Edit::new(w.inner.end..w.outer.end, "]"));
+            }
+        }
+    }
+    edits.sort_by_key(|e| e.range.start);
+    let mut source = source.clone();
+    apply(&mut source, &edits);
+    source.text().to_owned()
+}
+
 fn apply(source: &mut Source, edits: &[Edit]) {
     for edit in edits.iter().rev() {
         source.edit(edit.range.clone(), &edit.text);
@@ -1200,7 +1751,7 @@ fn is_transparent(node: &LinkedNode) -> bool {
         || wrapper(node).is_some()
 }
 
-/// Offset of the first editable text, skipping code.
+/// Offset of the first editable text, also inside functions but not inside rules.
 fn first_text(node: &LinkedNode) -> Option<usize> {
     for child in node.children() {
         if is_textual(&child) {
@@ -1209,10 +1760,16 @@ fn first_text(node: &LinkedNode) -> Option<usize> {
         if let Some(w) = wrapper(&child) {
             return Some(w.inner.start);
         }
-        if is_transparent(&child)
-            && let Some(pos) = first_text(&child)
-        {
-            return Some(pos);
+        if is_statement(child.kind()) {
+            continue;
+        }
+        let found = if is_transparent(&child) {
+            first_text(&child)
+        } else {
+            contents(&child).iter().find_map(first_text)
+        };
+        if found.is_some() {
+            return found;
         }
     }
     None
@@ -1229,6 +1786,19 @@ fn body<'a>(node: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
         return block.children().find(|c| c.kind() == SyntaxKind::Markup);
     }
     node.children().find(|c| c.kind() == SyntaxKind::Markup)
+}
+
+/// The editable content inside a code expression, such as the cells of a table.
+fn contents<'a>(code: &LinkedNode<'a>) -> Vec<LinkedNode<'a>> {
+    let mut found = Vec::new();
+    for child in code.children() {
+        if child.kind() == SyntaxKind::Markup {
+            found.push(child);
+        } else {
+            found.extend(contents(&child));
+        }
+    }
+    found
 }
 
 /// All wrappers of a given style.
@@ -1261,6 +1831,8 @@ fn text_leaves(root: &LinkedNode, range: &Range<usize>) -> Vec<Range<usize>> {
             if let Some(b) = body(&node) {
                 stack.extend(b.children());
             }
+        } else if !(range.start <= r.start && r.end <= range.end) {
+            stack.extend(contents(&node));
         }
     }
     found.sort_by_key(|r| r.start);
@@ -1352,6 +1924,10 @@ fn wrap_runs(
             flush(&mut run, &mut nested, edits);
             if !from_hash && is_transparent(&child) {
                 wrap_runs(text, &child, style, range, edits);
+            } else if !covered {
+                for content in contents(&child) {
+                    wrap_runs(text, &content, style, range, edits);
+                }
             }
         }
     }
@@ -1387,7 +1963,8 @@ fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Rang
         if r.end <= range.start || r.start >= range.end || r.is_empty() {
             continue;
         }
-        if is_statement(target.kind()) {
+        let covered = range.start <= r.start && r.end <= range.end;
+        if covered && is_statement(target.kind()) {
             // Keep the rule and the line break that ends it.
             if let Some(next) = children.get(i)
                 && next.kind().is_trivia()
@@ -1396,7 +1973,6 @@ fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Rang
             }
             continue;
         }
-        let covered = range.start <= r.start && r.end <= range.end;
         if covered {
             push(out, r);
         } else if is_textual(target) || target.kind().is_trivia() {
@@ -1409,6 +1985,10 @@ fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Rang
                 push(out, r.start..b.offset().min(range.end));
             }
             collect_deletions(target, range, out);
+        } else {
+            for content in contents(target) {
+                collect_deletions(&content, range, out);
+            }
         }
     }
 }

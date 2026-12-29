@@ -19,7 +19,7 @@ Obiettivo: un'applicazione nativa che all'apparenza ricordi Word, in cui si scri
 
 1. Si esegue **un punto alla volta**, nell'ordine indicato.
 2. A inizio sessione si leggono [Stato](#stato) e l'ultima voce del [Diario](#diario).
-3. Un punto è finito quando la condizione "Fatto quando" è vera, i test passano (`cargo test` e `tests/gui/prova.sh`) e la documentazione è aggiornata.
+3. Un punto è finito quando la condizione "Fatto quando" è vera, i test passano (`cargo test` e `tests/gui/prova.sh`) e la documentazione in `docs/`, a partire dal [manuale](manuale.md), è aggiornata nello stesso commit.
 4. A fine punto si spunta la casella, si aggiorna lo Stato e si aggiunge una riga al Diario.
 5. I numeri non cambiano: un punto nuovo prende il primo numero libero della sua fase, uno abbandonato resta con il motivo.
 6. Ogni punto finito si chiude con un commit locale. La pubblicazione si decide a parte.
@@ -36,8 +36,8 @@ Obiettivo: un'applicazione nativa che all'apparenza ricordi Word, in cui si scri
 ## Stato
 
 - **Fase in corso:** 1
-- **Prossimo punto:** 1.1
-- **Versione:** 0.0.1, prototipo, commit solo locali; il repository su Codeberg è da creare
+- **Prossimo punto:** 1.1, prove d'uso ancora in corso; poi 1.4
+- **Versione:** 0.0.1, prototipo, commit solo locali; repository su Codeberg creato e vuoto
 
 ## Fase 0: prototipo
 
@@ -48,13 +48,14 @@ Obiettivo: un'applicazione nativa che all'apparenza ricordi Word, in cui si scri
 Porta alla versione 0.1: un testo semplice si scrive dall'inizio alla fine senza aprire il codice.
 
 - [ ] **1.1 Prova d'uso e correzioni.** Il prototipo si usa su un testo vero; si correggono i difetti di cursore e selezione. Comprende le prove rimaste scoperte: selezione con il mouse, tasti morti, finestre Apri e Salva con nome, file cambiato sul disco, schermi ad alta densità. *Fatto quando:* i difetti segnalati sono chiusi, ciascuno con un test dove possibile.
-- [ ] **1.2 Copia, taglia, incolla.** Testo semplice verso e da altri programmi; dentro l'editor si conserva la formattazione. *Fatto quando:* incollare un testo con `#`, `*` o più paragrafi lo mostra com'era.
-- [ ] **1.3 Stili di paragrafo.** Menu a tendina come in Word: Normale, Titolo 1, 2, 3. *Fatto quando:* si cambia lo stile di uno o più paragrafi e il menu segue il cursore.
+- [x] **1.2 Copia, taglia, incolla.** Testo semplice verso e da altri programmi; dentro l'editor si conserva la formattazione. *Fatto quando:* incollare un testo con `#`, `*` o più paragrafi lo mostra com'era.
+- [x] **1.3 Stili di paragrafo.** Menu a tendina come in Word: Normale, Titolo 1, 2, 3. *Fatto quando:* si cambia lo stile di uno o più paragrafi e il menu segue il cursore.
 - [ ] **1.4 Elenchi.** Pulsanti per elenco puntato e numerato; Tab e Maiusc+Tab cambiano livello. *Fatto quando:* si crea, annida e scioglie un elenco senza scrivere simboli.
 - [ ] **1.5 Altri formati del carattere.** Sottolineato, barrato, apice, pedice, cancella formattazione. *Fatto quando:* si combinano fra loro e con grassetto e corsivo.
 - [ ] **1.6 Esporta in PDF e stampa.** *Fatto quando:* il PDF ha le stesse pagine viste nell'editor.
 - [ ] **1.7 Trova e sostituisci.** *Fatto quando:* cerca nel testo visibile e la sostituzione si annulla in un solo passo.
 - [ ] **1.8 Salvataggio di sicurezza.** Copia automatica recuperabile dopo un blocco. *Fatto quando:* chiudendo il programma a forza si recupera il lavoro.
+- [x] **1.9 Menu e pulsante destro.** Barra dei menu, barra degli strumenti separata e menu del pulsante destro. *Fatto quando:* ogni comando esistente si trova in un menu.
 
 ## Fase 2: contenuti
 
@@ -99,7 +100,7 @@ Porta alla versione 1.0. I punti 5.1 e 5.2 si possono anticipare per pubblicare 
 - [ ] **5.2 Repository pubblico su Codeberg.** Controllo che non ci siano dati personali, guida per contribuire, test automatici.
 - [ ] **5.3 Accessibilità e lingue.** Lettori di schermo, uso da sola tastiera, interfaccia in italiano e inglese.
 - [ ] **5.4 Pacchetti.** AUR e Flatpak.
-- [ ] **5.5 Manuale d'uso.**
+- [ ] **5.5 Revisione del manuale.** Il manuale cresce insieme al programma; qui si rilegge per intero, con le immagini.
 - [ ] **5.6 Versione 1.0.** *Fatto quando:* un documento lungo vero è stato scritto per intero con l'editor.
 
 ## Dopo la 1.0
@@ -113,10 +114,12 @@ Idee non promesse: Windows, revisioni e commenti, tabelle complesse, editor visu
 | Nome definitivo | 5.1 | meglio senza "Typst", per non sembrare un prodotto ufficiale |
 | Licenza | 5.1 | GPL-3.0 o Apache-2.0 |
 | Windows | nessun punto prima della 1.0 | GTK funziona, ma distribuirlo è più scomodo |
-| Creazione del repository su Codeberg e primo push | 5.2 | da decidere |
+| Primo push su Codeberg | 5.2 | da decidere |
 
 ## Diario
 
 | Data | Punto | Esito |
 | --- | --- | --- |
 | 2026-12-29 | 0.1 | Prototipo funzionante, 24 test automatici più la prova grafica. Impaginazione: 13 ms su 11 pagine, 102 ms su 92. |
+| 2026-12-29 | 1.1 | Da una prova: Canc e Backspace non agivano sulla selezione nel testo dentro una funzione. Corretto, insieme al cursore iniziale nei documenti di quel tipo. |
+| 2026-12-29 | 1.2, 1.3, 1.9 | Taglia, copia, incolla; Normale e Titolo 1-3; barra dei menu e pulsante destro. |
