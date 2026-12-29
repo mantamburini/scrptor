@@ -1119,6 +1119,68 @@ impl Document {
         self.commit(edits, Some(caret), false)
     }
 
+    // --------------------------------------------------------------- images
+
+    /// Adds an image in a block of its own; `width` is a percentage of the text's.
+    pub fn insert_image(&mut self, path: &str, width: f64, caption: &str) -> Outcome {
+        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+        let caption = match caption.trim() {
+            "" => String::new(),
+            caption => format!(", caption: [{}]", escape_all(caption)),
+        };
+        let code = format!("#figure(image(\"{path}\", width: {width}%){caption})");
+        self.insert_block(&code)
+    }
+
+    /// The call of `image` in a piece of code, if there is just one.
+    fn image_call<'a>(&self, root: &LinkedNode<'a>, code: &Range<usize>) -> Option<LinkedNode<'a>> {
+        let mut found = None;
+        let mut stack = vec![root.clone()];
+        while let Some(node) = stack.pop() {
+            let range = node.range();
+            if range.end <= code.start || code.end <= range.start {
+                continue;
+            }
+            if node.kind() == SyntaxKind::FuncCall
+                && code.start <= range.start
+                && range.end <= code.end
+                && call_name(&node).as_deref() == Some("image")
+                && found.replace(node.clone()).is_some()
+            {
+                return None;
+            }
+            stack.extend(node.children());
+        }
+        found
+    }
+
+    /// The width of the image in a piece of code, as a percentage: `Some(None)` if it
+    /// is not set, or is of another kind.
+    pub fn image_width(&self, code: &Range<usize>) -> Option<Option<f64>> {
+        let root = LinkedNode::new(self.source.root());
+        let args = self.image_call(&root, code)?.children().last()?;
+        let width = named_argument(&args, "width")
+            .and_then(|value| value.leaf_text().strip_suffix('%')?.parse().ok());
+        Some(width)
+    }
+
+    /// Changes the width of the image in a piece of code.
+    pub fn set_image_width(&mut self, code: &Range<usize>, width: f64) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let args = self
+            .image_call(&root, code)
+            .and_then(|call| call.children().last())
+            .ok_or(Refusal::Nothing)?;
+        let edit = match named_argument(&args, "width") {
+            Some(value) => Edit::new(value.range(), format!("{width}%")),
+            None => {
+                let (range, new) = settings::added(&args, &format!("width: {width}%"));
+                Edit::new(range, new)
+            }
+        };
+        self.commit_blocks(vec![edit])
+    }
+
     // ---------------------------------------------------------------- links
 
     /// The link at the caret.
@@ -2107,6 +2169,11 @@ fn escape_all(text: &str) -> String {
         });
     }
     out
+}
+
+/// The value of a named argument.
+fn named_argument<'a>(args: &LinkedNode<'a>, name: &str) -> Option<LinkedNode<'a>> {
+    settings::named(args, name).map(|(_, value)| value)
 }
 
 /// The lists that can be made from the interface.

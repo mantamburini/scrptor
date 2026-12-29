@@ -773,6 +773,26 @@ fn quotes() {
     );
 }
 
+#[test]
+fn images() {
+    check(
+        "a|",
+        |d| _ = d.insert_image("images/x.png", 80.0, "Fig #1"),
+        "a\n\n#figure(image(\"images/x.png\", width: 80%), caption: [Fig \\#1])\n\n|",
+    );
+    let mut doc = open("|a #image(\"x.png\") b #figure(image(\"y.png\", width: 5cm)) #f(1)");
+    assert_eq!(doc.image_width(&(2..17)), Some(None));
+    assert_eq!(doc.image_width(&(20..55)), Some(None));
+    assert_eq!(doc.image_width(&(0..doc.text().len())), None);
+    doc.set_image_width(&(20..55), 40.0).unwrap();
+    doc.set_image_width(&(2..17), 62.5).unwrap();
+    assert_eq!(
+        doc.text(),
+        "a #image(\"x.png\", width: 62.5%) b #figure(image(\"y.png\", width: 40%)) #f(1)"
+    );
+    assert_eq!(doc.image_width(&(2..31)), Some(Some(62.5)));
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)

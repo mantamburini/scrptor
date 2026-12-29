@@ -94,6 +94,7 @@ pub fn bar() -> gio::Menu {
     insert.append_section(
         None,
         &section(&[
+            ("menu-image", "win.image"),
             ("menu-footnote", "win.footnote"),
             ("menu-page-break", "win.page-break"),
             ("menu-contents", "win.contents"),

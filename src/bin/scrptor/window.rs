@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use scrptor::images;
 use scrptor::map::Hit;
 use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
@@ -333,6 +334,7 @@ impl Editor {
         editor.connect_commands();
         editor.connect_keyboard();
         editor.connect_mouse();
+        editor.connect_drop();
         editor.connect_find();
         editor.connect_code();
         editor.connect_window();
@@ -611,7 +613,15 @@ impl Editor {
         if message.is_empty() {
             self.clicked_code.take();
         } else if opening {
-            self.open_code();
+            let code = self.clicked_code.borrow().clone();
+            let width = code.and_then(|c| self.document.borrow().image_width(&c));
+            // An image has its own window; its code is still in the menu.
+            let action = if width.is_some() {
+                "win.image"
+            } else {
+                "win.code"
+            };
+            let _ = self.view.activate_action(action, None);
         } else if self.code.is_open() {
             self.load_code();
         }
@@ -818,7 +828,19 @@ impl Editor {
     }
 
     async fn paste(&self) {
-        let Ok(Some(text)) = self.view.clipboard().read_text_future().await else {
+        let clipboard = self.view.clipboard();
+        let formats = clipboard.formats();
+        if !formats.contains_type(glib::Type::STRING)
+            && formats.contains_type(gdk::Texture::static_type())
+        {
+            match clipboard.read_texture_future().await {
+                Ok(Some(texture)) => self.paste_image(texture).await,
+                Ok(None) => {}
+                Err(error) => self.alert(&tr("image-failed"), error.message()),
+            }
+            return;
+        }
+        let Ok(Some(text)) = clipboard.read_text_future().await else {
             return;
         };
         let own = COPIED
@@ -867,6 +889,10 @@ impl Editor {
         add("open-link", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.open_link().await });
+        });
+        add("image", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_image().await });
         });
         add("footnote", |e| e.edit(Document::footnote));
         add("quote", |e| e.edit(Document::toggle_quote));
@@ -1008,6 +1034,168 @@ impl Editor {
                 let _ = b.activate_action(action, None);
             });
         }
+    }
+
+    // --------------------------------------------------------------- images
+
+    /// Inserts an image from a file, or changes the one clicked last.
+    async fn choose_image(&self) {
+        let clicked = self.clicked_code.borrow().clone();
+        // Not in the condition below: the document would stay borrowed while waiting.
+        let width = clicked
+            .as_ref()
+            .and_then(|code| self.document.borrow().image_width(code));
+        if let (Some(code), Some(width)) = (clicked, width) {
+            return self.resize_image(code, width).await;
+        }
+        let Some(document) = self.need_file().await else {
+            return;
+        };
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(&tr("image-type")));
+        for extension in images::EXTENSIONS {
+            filter.add_suffix(extension);
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("image-new"))
+            .filters(&filters)
+            .build();
+        dialog.set_initial_folder(document.parent().map(gio::File::for_path).as_ref());
+        if let Ok(file) = dialog.open_future(Some(&self.window)).await
+            && let Some(path) = file.path()
+        {
+            self.insert_image(&path).await;
+        }
+    }
+
+    /// The path of the document. Images are relative to it: without one, it is asked.
+    async fn need_file(&self) -> Option<std::path::PathBuf> {
+        let path = |e: &Self| e.file.borrow().as_ref().and_then(gio::File::path);
+        if path(self).is_none() {
+            let dialog =
+                adw::AlertDialog::new(Some(&tr("image-save-title")), Some(&tr("image-save-body")));
+            dialog.add_responses(&[
+                ("cancel", &tr("answer-cancel")),
+                ("save", &tr("answer-save")),
+            ]);
+            dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("save"));
+            dialog.set_close_response("cancel");
+            if dialog.choose_future(Some(&self.window)).await != "save" || !self.save(true).await {
+                return None;
+            }
+        }
+        path(self)
+    }
+
+    async fn insert_image(&self, image: &std::path::Path) {
+        let Some(document) = self.need_file().await else {
+            return;
+        };
+        let caption = adw::EntryRow::builder()
+            .title(tr("image-caption"))
+            .activates_default(true)
+            .build();
+        let Some(width) = self.ask_width("image-new", 80.0, Some(&caption)).await else {
+            return;
+        };
+        match images::link(&document, image) {
+            Ok(path) => self.edit(|d| d.insert_image(&path, width, &caption.text())),
+            Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
+        }
+    }
+
+    /// An image from the clipboard, for example a screenshot.
+    async fn paste_image(&self, texture: gdk::Texture) {
+        let Some(document) = self.need_file().await else {
+            return;
+        };
+        match images::store(&document, "image.png", &texture.save_to_png_bytes()) {
+            Ok(path) => self.edit(|d| d.insert_image(&path, 80.0, "")),
+            Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
+        }
+    }
+
+    async fn resize_image(&self, code: std::ops::Range<usize>, width: Option<f64>) {
+        let answer = self.ask_width("image-change", width.unwrap_or(100.0), None);
+        if let Some(width) = answer.await {
+            self.edit(|d| d.set_image_width(&code, width));
+        }
+    }
+
+    async fn ask_width(
+        &self,
+        title: &str,
+        width: f64,
+        caption: Option<&adw::EntryRow>,
+    ) -> Option<f64> {
+        let rows = adw::PreferencesGroup::new();
+        if let Some(caption) = caption {
+            rows.add(caption);
+        }
+        let row = adw::SpinRow::with_range(5.0, 100.0, 5.0);
+        row.set_title(&tr("image-width"));
+        row.set_value(width);
+        rows.add(&row);
+        let dialog = adw::AlertDialog::new(Some(&tr(title)), None);
+        dialog.set_extra_child(Some(&rows));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("apply", &tr("link-apply")),
+        ]);
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        match caption {
+            Some(caption) => dialog.set_focus(Some(caption)),
+            None => dialog.set_focus(Some(&row)),
+        }
+        let answer = dialog.choose_future(Some(&self.window)).await;
+        self.view.grab_focus();
+        // A number just typed counts even without Enter.
+        row.update();
+        (answer == "apply").then(|| row.value())
+    }
+
+    /// Images dropped on the page are inserted where they fall; documents are opened.
+    fn connect_drop(self: &Rc<Self>) {
+        let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+        let editor = Rc::downgrade(self);
+        target.connect_drop(move |_, value, x, y| {
+            let (Some(editor), Ok(files)) = (editor.upgrade(), value.get::<gdk::FileList>()) else {
+                return false;
+            };
+            let paths: Vec<_> = files.files().iter().filter_map(gio::File::path).collect();
+            let (pictures, others): (Vec<_>, Vec<_>) =
+                paths.into_iter().partition(|p| images::is_image(p));
+            for path in others
+                .iter()
+                .filter(|p| p.extension().is_some_and(|e| e == "typ"))
+            {
+                if let Some(app) = editor.window.application().and_downcast() {
+                    open(&app, Some(gio::File::for_path(path)));
+                }
+            }
+            if !pictures.is_empty() {
+                if editor.is_current() {
+                    editor.perform(Move::Point {
+                        x,
+                        y,
+                        extend: false,
+                        clicks: 1,
+                    });
+                }
+                glib::spawn_future_local(async move {
+                    for path in pictures {
+                        editor.insert_image(&path).await;
+                    }
+                });
+            }
+            true
+        });
+        self.view.add_controller(target);
     }
 
     // ---------------------------------------------------------------- links

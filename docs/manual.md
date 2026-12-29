@@ -11,6 +11,7 @@
 - [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
+- [Images](#images)
 - [Notes, page breaks, contents](#notes-page-breaks-contents)
 - [Links](#links)
 - [Typst code](#typst-code)
@@ -98,6 +99,14 @@ Formatting is kept between documents open in the same program. From other progra
 
 It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
+## Images
+
+**Insert > Image** (Ctrl+Alt+I) asks for a file, a caption and a width. An image can also be dropped on the page from the file manager, or pasted from the clipboard, for example a screenshot.
+
+Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
+
+A **double click** on an image changes its width. The caption is edited on the page like any other text; the number is added by Typst.
+
 ## Notes, page breaks, contents
 
 All in the **Insert** menu.
@@ -147,6 +156,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Ctrl+Alt+I | image |
 | Ctrl+Alt+F | footnote, and back to the text |
 | Ctrl+Enter | page break |
 | Ctrl+Shift+Q | block quote |

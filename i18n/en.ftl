@@ -28,6 +28,7 @@ menu-replace = R_eplace…
 menu-find-next = Find _Next
 menu-find-previous = Find Pre_vious
 menu-insert = _Insert
+menu-image = _Image…
 menu-footnote = _Footnote
 menu-page-break = Page _Break
 menu-contents = _Table of Contents
@@ -166,3 +167,14 @@ link-apply = Apply
 link-remove = Remove
 link-none = There is no link here.
 link-failed = Cannot open the link
+
+## Images
+
+image-new = Insert Image
+image-change = Change Image
+image-type = Images
+image-caption = Caption
+image-width = Width (% of the text)
+image-failed = Cannot insert the image
+image-save-title = Save the document first
+image-save-body = Images are kept next to the document, so it needs a place.

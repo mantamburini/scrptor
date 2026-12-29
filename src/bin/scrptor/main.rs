@@ -40,6 +40,7 @@ fn main() -> glib::ExitCode {
             ("win.find-previous", "<Ctrl><Shift>g"),
             ("win.code", "<Ctrl>e"),
             ("win.link", "<Ctrl>k"),
+            ("win.image", "<Ctrl><Alt>i"),
             ("win.footnote", "<Ctrl><Alt>f"),
             ("win.page-break", "<Ctrl>Return"),
             ("win.quote", "<Ctrl><Shift>q"),

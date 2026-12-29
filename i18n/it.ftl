@@ -24,6 +24,7 @@ menu-replace = _Sostituisci…
 menu-find-next = Trova s_uccessivo
 menu-find-previous = Trova _precedente
 menu-insert = _Inserisci
+menu-image = _Immagine…
 menu-footnote = _Nota a piè di pagina
 menu-page-break = _Interruzione di pagina
 menu-contents = _Sommario
@@ -162,3 +163,14 @@ link-apply = Applica
 link-remove = Rimuovi
 link-none = Qui non c’è alcun collegamento.
 link-failed = Impossibile aprire il collegamento
+
+## Images
+
+image-new = Inserisci immagine
+image-change = Modifica immagine
+image-type = Immagini
+image-caption = Didascalia
+image-width = Larghezza (% del testo)
+image-failed = Impossibile inserire l’immagine
+image-save-title = Salvare prima il documento
+image-save-body = Le immagini stanno accanto al documento, che quindi deve avere un posto.

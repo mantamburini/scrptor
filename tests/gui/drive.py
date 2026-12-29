@@ -323,6 +323,19 @@ def settings(session: Session) -> None:
         session.key("Control_L", "z")
         text = saved()
         assert text == original, repr(text)
+
+        # A margin typed without Enter: it is the fourth row.
+        session.key("Control_L", "Shift_L", "p")
+        time.sleep(1)
+        for _ in range(3):
+            session.key("Tab")
+        session.key("Control_L", "a")
+        session.type("4")
+        session.picture(program, "13-margin.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        text = saved()
+        assert "top: 4cm" in text, repr(text)
     finally:
         program.terminate()
         program.wait(5)
@@ -656,6 +669,55 @@ def notes_and_blocks(session: Session) -> None:
         program.wait(5)
 
 
+def images(session: Session) -> None:
+    """An image from a file, then a new width with a double click."""
+    folder = OUT / "images-test"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    picture = OUT / "picture.svg"
+    picture.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'
+        '<rect width="200" height="100" fill="#c33"/></svg>'
+    )
+    document = folder / "image.typ"
+    document.write_text("Text")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Alt_L", "i")
+        time.sleep(1.5)
+        session.type(str(picture))
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(3)
+        session.type("A box")
+        session.key("Return")
+        time.sleep(1)
+        session.picture(program, "27-image.png")
+        text = saved()
+        expected = '#figure(image("images/picture.svg", width: 80%), caption: [A box])'
+        assert text == f"Text\n\n{expected}\n\n", repr(text)
+        assert (folder / "images/picture.svg").exists()
+        session.double_click(550, 350)
+        time.sleep(1)
+        session.picture(program, "28-image-width.png")
+        session.key("Control_L", "a")
+        session.type("40")
+        session.click(628, 566)
+        time.sleep(1)
+        text = saved()
+        assert "width: 40%" in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -689,7 +751,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

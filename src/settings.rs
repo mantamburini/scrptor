@@ -104,7 +104,10 @@ fn arguments<'a>(preamble: &Preamble<'a>, function: &str) -> Vec<LinkedNode<'a>>
 }
 
 /// A named argument: the whole of it and its value.
-fn named<'a>(args: &LinkedNode<'a>, name: &str) -> Option<(LinkedNode<'a>, LinkedNode<'a>)> {
+pub(crate) fn named<'a>(
+    args: &LinkedNode<'a>,
+    name: &str,
+) -> Option<(LinkedNode<'a>, LinkedNode<'a>)> {
     let pair = args
         .children()
         .filter(|c| c.kind() == SyntaxKind::Named)
@@ -343,7 +346,7 @@ fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize> {
 }
 
 /// Adds an argument at the end of the list.
-fn added(args: &LinkedNode, argument: &str) -> Replacement {
+pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
     let close = args
         .children()
         .last()

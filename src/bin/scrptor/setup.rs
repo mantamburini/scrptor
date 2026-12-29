@@ -273,5 +273,8 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         .content_width(520)
         .build();
     dialog.add(&page);
+    // Numbers just typed count even without Enter.
+    let numbers = [top, bottom, left, right, size, leading];
+    dialog.connect_closed(move |_| numbers.iter().for_each(adw::SpinRow::update));
     dialog
 }
