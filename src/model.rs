@@ -3616,13 +3616,8 @@ impl Document {
                 &edits.iter().filter(before).cloned().collect::<Vec<_>>(),
             )
         };
-        let (caret, anchor) = (place(self.caret), place(self.anchor));
-        self.commit(edits, Some(caret), false)?;
-        self.anchor = whole(&LinkedNode::new(self.source.root()), anchor);
-        if let Some(last) = self.undo.last_mut() {
-            last.after = (self.caret, self.anchor);
-        }
-        Ok(())
+        let ends = (place(self.caret), place(self.anchor));
+        self.commit_at(edits, Some(ends), false)
     }
 
     /// Runs a command on paragraphs after giving tables, figures and the like one of
@@ -3634,8 +3629,7 @@ impl Document {
         }
         self.as_one_step(|d| {
             let (caret, anchor) = (shift(d.caret, &edits), shift(d.anchor, &edits));
-            d.commit(edits, Some(caret), false)?;
-            d.anchor = if anchor == caret { d.caret } else { anchor };
+            d.commit_at(edits, Some((caret, anchor)), false)?;
             operation(d)
         })
     }
@@ -3838,7 +3832,17 @@ impl Document {
     ///
     /// Refuses, leaving everything untouched, if the result has syntax errors the
     /// document did not have before.
-    fn commit(&mut self, mut edits: Vec<Edit>, mut caret: Option<usize>, typing: bool) -> Outcome {
+    fn commit(&mut self, edits: Vec<Edit>, caret: Option<usize>, typing: bool) -> Outcome {
+        self.commit_at(edits, caret.map(|c| (c, c)), typing)
+    }
+
+    /// Like [`Self::commit`], with both ends of the selection.
+    fn commit_at(
+        &mut self,
+        mut edits: Vec<Edit>,
+        mut ends: Option<(usize, usize)>,
+        typing: bool,
+    ) -> Outcome {
         // Without the end of its line, a comment would hide what follows.
         for i in 0..edits.len() {
             let (range, new) = (edits[i].range.clone(), &edits[i].text);
@@ -3855,20 +3859,25 @@ impl Document {
                 continue;
             }
             let at = shift(range.start, &edits[..i]);
-            caret = caret.map(|c| if c >= at { c + 1 } else { c });
+            let push = |c: usize| if c >= at { c + 1 } else { c };
+            ends = ends.map(|(caret, anchor)| (push(caret), push(anchor)));
             edits[i].text.insert(0, '\n');
         }
         let old = self.text().to_owned();
         let selection = (self.caret, self.anchor);
-        let (mut caret, mut anchor) = match caret {
-            Some(caret) => (caret, caret),
+        let (mut caret, mut anchor) = match ends {
+            Some(ends) => ends,
             // Keep selecting the same text: new delimiters stay outside.
             None if self.caret > self.anchor => {
                 (shift_end(self.caret, &edits), shift(self.anchor, &edits))
             }
             None => (shift(self.caret, &edits), shift_end(self.anchor, &edits)),
         };
-        if selection.0 == selection.1 {
+        let selected = match ends {
+            Some((caret, anchor)) => caret != anchor,
+            None => selection.0 != selection.1,
+        };
+        if !selected {
             anchor = caret;
         }
 
@@ -3903,7 +3912,7 @@ impl Document {
 
         self.source = candidate;
         self.caret = self.canonical(caret);
-        self.anchor = if anchor == caret {
+        self.anchor = if !selected || anchor == caret {
             self.caret
         } else {
             whole(&LinkedNode::new(self.source.root()), anchor)
@@ -4760,14 +4769,20 @@ fn pairs(root: &LinkedNode) -> Vec<(usize, usize)> {
 fn join_aligned(source: &Source, at: usize) -> Vec<Edit> {
     let root = LinkedNode::new(source.root());
     let text = source.text();
-    // A table or the like stays in a paragraph of its own.
-    let block = after(&root, at)
-        .filter(|l| l.kind() == SyntaxKind::Hash && l.offset() == at)
-        .and_then(|_| after(&root, at + 1))
-        .and_then(|l| ancestor_call(&l, at + 1))
-        .is_some_and(|c| is_block_call(&c));
-    if block && !starts_line(&root, at) && !text[..at].ends_with('\n') {
-        return vec![Edit::new(at..at, "\n\n")];
+    // A table or the like, or a rule, stays in a paragraph of its own.
+    let mut out = at;
+    while let Some(w) = closed_at(&root, out).filter(|w| w.outer.end > out) {
+        out = w.outer.end;
+    }
+    let first = after(&root, out)
+        .filter(|l| l.kind() == SyntaxKind::Hash && l.offset() == out)
+        .and_then(|_| after(&root, out + 1));
+    let block = first.is_some_and(|l| {
+        let statement = l.parent_kind().is_some_and(is_statement) && l.offset() == out + 1;
+        statement || ancestor_call(&l, out + 1).is_some_and(|c| is_block_call(&c))
+    });
+    if block && !starts_line(&root, out) && !text[..out].ends_with('\n') {
+        return vec![Edit::new(out..out, "\n\n")];
     }
     if is_after_block(&root, at) && !ends_line(&root, at) {
         return vec![Edit::new(at..at, "\n\n")];

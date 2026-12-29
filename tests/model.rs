@@ -169,7 +169,7 @@ fn code_is_never_damaged() {
     check(
         "a[[b\n\n#set text(red)\n\nc]]d",
         backspace,
-        "a|#set text(red)\n\nd",
+        "a|\n\n#set text(red)\n\nd",
     );
 }
 
@@ -2118,6 +2118,33 @@ fn a_figure_is_selected_as_a_whole() {
     doc.select_object(&(formula..formula + 3));
     doc.delete_forward().unwrap();
     assert!(doc.text().ends_with("a  c"));
+}
+
+#[test]
+fn a_command_does_not_select_anything() {
+    check(
+        "#align(center)[\n  #text(red)[a] \\\n\n  *b #h(1em) è| c*\n]",
+        |d| {
+            d.set_alignment(Alignment::Center).unwrap();
+            assert_eq!(d.selection(), None);
+            d.insert("w").unwrap();
+        },
+        "#align(center)[\n  #text(red)[a] \\ ]\n\n#align(center)[*b #h(1em) èw| c*\n]",
+    );
+}
+
+#[test]
+fn rules_stay_on_a_line_of_their_own() {
+    check(
+        "#align(center)[\n  *a [[b*\n]\n\n#let f(x) = [\n  *#x*\n\n  y\n]\n\n= ]]c",
+        |d| d.backspace().unwrap(),
+        "#align(center)[\n  *a |*]\n\n#let f(x) = [\n  *#x*\n\n  y\n]\n\nc",
+    );
+    check(
+        "a [[b\n\n#set par(justify: true)\n\n]]c",
+        |d| d.backspace().unwrap(),
+        "a |\n\n#set par(justify: true)\n\nc",
+    );
 }
 
 #[test]

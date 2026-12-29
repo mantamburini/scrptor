@@ -238,6 +238,8 @@ fn sorted(all: &[Letter]) -> Vec<char> {
         .iter()
         .map(|l| l.0)
         .filter(|c| c.is_alphabetic())
+        // Some documents have the titles in capitals.
+        .flat_map(char::to_lowercase)
         .collect();
     all.sort_unstable();
     all
@@ -428,6 +430,9 @@ fn judge(
             {
                 return fail("the paragraph is not centered");
             }
+            if selected.is_none() && !name.starts_with("select") && doc.selection().is_some() {
+                return fail("something is selected");
+            }
             if let Some(range) = &selected
                 && matches!(name, "bold" | "italic" | "size")
                 && doc.text() != old_text
@@ -565,7 +570,18 @@ fn commands_do_what_is_expected() {
         let mut engine = Engine::new(file.as_deref());
         let text = file.map(|f| {
             let content = std::fs::read_to_string(f).expect("a document");
-            scrptor::files::Shape::read(&content).1
+            let mut text = scrptor::files::Shape::read(&content).1;
+            // One long page without divided words: headers and hyphens that come and go
+            // would look like changes of the text.
+            for (rule, plain) in [
+                ("paper: \"a4\"", "width: 21cm, height: auto"),
+                ("paper: \"a5\"", "width: 14.8cm, height: auto"),
+                ("justify: true", "justify: false"),
+                ("hyphenate: true", "hyphenate: false"),
+            ] {
+                text = text.replace(rule, plain);
+            }
+            text
         });
         // Any place where a click puts the caret.
         let places: Vec<usize> = text
