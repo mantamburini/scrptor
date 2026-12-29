@@ -444,3 +444,29 @@ fn text_of_included_files_is_recognized() {
         Some(Hit::File("parts/one.typ".into()))
     );
 }
+
+#[test]
+fn nested_clips_and_masks_are_drawn() {
+    // Large rectangles cut to shape three times, as heraldry programs do.
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<clipPath id="shield"><path d="M5 5H95V95H5Z"/></clipPath>
+<clipPath id="animal"><path d="M20 20H80V80H20Z"/></clipPath>
+<mask id="coat"><path d="M30 30H70V70H30Z" fill="#fff"/></mask>
+<g clip-path="url(#shield)"><rect x="-1000" y="-1000" width="2000" height="2000" fill="#00f"/>
+<g clip-path="url(#animal)"><g mask="url(#coat)">
+<rect x="-1000" y="-1000" width="2000" height="2000" fill="#f00"/></g></g></g></svg>"##;
+    let folder = std::env::temp_dir().join(format!("scrptor-svg-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("shield.svg"), svg).unwrap();
+    let path = folder.join("document.typ");
+    let text = "#set page(width: 100pt, height: 100pt, margin: 0pt)\n#image(\"shield.svg\")";
+    let layout = Engine::new(Some(&path)).layout(&Document::new(text));
+    std::fs::remove_dir_all(&folder).unwrap();
+    let image = scrptor::engine::render(&layout.unwrap().document.pages()[0], 1.0);
+    let color = |x: usize, y: usize| {
+        let start = (y * image.width as usize + x) * 4;
+        <[u8; 3]>::try_from(&image.data.as_ref()[start..start + 3]).unwrap()
+    };
+    assert_eq!(color(50, 50), [255, 0, 0], "the animal");
+    assert_eq!(color(10, 50), [0, 0, 255], "the shield");
+}

@@ -58,6 +58,10 @@ The settings are the `#set page`, `#set text` and `#set par` rules before the fi
 
 The PDF is made by the same thread and the same Typst that lay out the page, from the text without the placeholder. Printing sends that PDF to the print window of the system.
 
+## SVG images
+
+Typst draws them on the page with [resvg](https://github.com/linebender/resvg), in the PDF with other code. The version it uses loses what is inside three nested clips or masks when the contents are much larger than the image, as in the drawings of heraldry programs. `vendor/resvg` is a copy of that version with the correction that newer ones already have; its `README.md` says when to delete it.
+
 ## Safety copies
 
 Every window has a slot in the recovery folder: the text, the path of its file and a lock held as long as the program lives. At the start, a copy whose lock is free was left by a crash. If the file on disk is newer than the copy, saving asks before overwriting it.

@@ -26,6 +26,10 @@ typst-pdf = "0.15.1"
 typst-render = "0.15.1"
 unicode-segmentation = "1"
 
+# The drawing of SVG images, with a correction that Typst does not have yet.
+[patch.crates-io]
+resvg = { path = "vendor/resvg" }
+
 [profile.dev]
 opt-level = 1
 
