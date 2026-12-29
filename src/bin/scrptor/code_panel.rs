@@ -165,6 +165,11 @@ impl CodePanel {
         self.whole.get()
     }
 
+    /// Whether it shows one formula.
+    pub fn is_formula(&self) -> bool {
+        !self.whole.get() && self.shown.borrow().starts_with('$')
+    }
+
     /// Shows a piece of the document, and in it the place of the caret.
     pub fn load(&self, text: &str, range: Range<usize>, caret: usize) {
         let code = text[range.clone()].to_owned();

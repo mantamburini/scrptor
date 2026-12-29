@@ -127,6 +127,13 @@ pub(crate) fn read(call: &LinkedNode) -> Option<Table> {
     })
 }
 
+/// How many columns has the table that `code` is or contains.
+pub(crate) fn columns(code: &LinkedNode) -> Option<usize> {
+    read(code)
+        .map(|table| table.columns)
+        .or_else(|| code.children().find_map(|child| columns(&child)))
+}
+
 fn is_glue(kind: SyntaxKind) -> bool {
     kind.is_trivia()
         || matches!(

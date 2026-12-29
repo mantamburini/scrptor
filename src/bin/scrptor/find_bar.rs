@@ -1,6 +1,6 @@
 //! The bar to find and replace text.
 
-use gtk::prelude::*;
+use gtk::{gdk, glib, prelude::*};
 use scrptor::search::Query;
 
 use crate::i18n::tr;
@@ -62,6 +62,37 @@ impl FindBar {
         replacing.append(&replace);
         replacing.append(&action("replace-one", "win.replace-one"));
         replacing.append(&action("replace-all", "win.replace-all"));
+
+        // Tab goes from one text to the other, not through the buttons.
+        for (from, to, key, state) in [
+            (
+                find.upcast_ref::<gtk::Widget>(),
+                replace.upcast_ref::<gtk::Widget>(),
+                gdk::Key::Tab,
+                gdk::ModifierType::empty(),
+            ),
+            (
+                replace.upcast_ref(),
+                find.upcast_ref(),
+                gdk::Key::ISO_Left_Tab,
+                gdk::ModifierType::SHIFT_MASK,
+            ),
+        ] {
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let to = to.downgrade();
+            keys.connect_key_pressed(move |_, pressed, _, held| {
+                let held = held & gdk::ModifierType::SHIFT_MASK;
+                match to.upgrade() {
+                    Some(to) if pressed == key && held == state && to.is_mapped() => {
+                        to.grab_focus();
+                        glib::Propagation::Stop
+                    }
+                    _ => glib::Propagation::Proceed,
+                }
+            });
+            from.add_controller(keys);
+        }
 
         let first = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         first.append(&find);

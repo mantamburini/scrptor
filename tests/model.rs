@@ -1227,7 +1227,7 @@ fn citations() {
             d.insert_citation("x1").unwrap();
             typed(".")(d)
         },
-        "a #cite(<x1>)\\.|\n\n#bibliography(\"b.bib\")\n",
+        "a #cite(<x1>).|\n\n#bibliography(\"b.bib\")\n",
     );
     check(
         "a |",
@@ -1919,4 +1919,58 @@ fn hard_spaces_are_only_on_empty_lines() {
             }
         }
     }
+}
+
+#[test]
+fn full_stops_after_formats() {
+    check("#sym.pi|", typed("."), "#sym.pi.|");
+    check("#sym.pi|", typed(".b"), "#sym.pi\\.b|");
+    check("#sym.pi|", typed(". b"), "#sym.pi. b|");
+    check("#h(1cm)|b", typed("."), "#h(1cm)\\.|b");
+    let back = |d: &mut Document| _ = d.backspace();
+    check("#sym.pi |.b", back, "#sym.pi|\\.b");
+}
+
+#[test]
+fn page_breaks_go_away_at_once() {
+    let back = |d: &mut Document| _ = d.backspace();
+    let forward = |d: &mut Document| _ = d.delete_forward();
+    check("a\n\n#pagebreak()\n\n|b", back, "a\n\n|b");
+    check("a|\n\n#pagebreak()\n\nb", forward, "a|\n\nb");
+    check("a\n\n#pagebreak()\n\n|", back, "a|");
+    check("#pagebreak()\n\n|b", back, "|b");
+}
+
+#[test]
+fn a_format_after_a_line_break() {
+    let color = |d: &mut Document| _ = d.toggle(Style::Strike);
+    check("a \\|", color, "a \\ #strike[|]");
+}
+
+#[test]
+fn what_other_programs_get() {
+    let copy = |text: &str| open(text).copy().unwrap().plain;
+    assert_eq!(copy("[[a#footnote[b] c]]"), "a c");
+    assert_eq!(copy("[[a\n\n#pagebreak()\n\nb]]"), "a\n\n\n\nb");
+    assert_eq!(
+        copy("[[a\n\n#table(columns: 2, [b], [*c*], [d], [e])\n\nf]]"),
+        "a\n\nb\tc\nd\te\n\nf"
+    );
+}
+
+#[test]
+fn whole_paragraphs_go_back_next_to_an_aligned_one() {
+    let around = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    let text = "a *b*\n\n#align(center)[|c]\n\nd";
+    check("[[a *b*\n\n#align(center)[]]c]\n\nd", around, text);
+}
+
+#[test]
+fn enter_before_signs_that_are_words() {
+    let enter = |d: &mut Document| _ = d.enter();
+    check("a|= b", enter, "a\n\n|\\= b");
+    check("a|- b", enter, "a\n\n|\\- b");
 }

@@ -2039,6 +2039,18 @@ impl Editor {
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("apply"));
         dialog.set_close_response("cancel");
+        // Enter goes from the text to the address, if this is still to be written.
+        text.connect_entry_activated({
+            let (dialog, target) = (dialog.downgrade(), target.clone());
+            move |_| match dialog.upgrade() {
+                Some(_) if target.text().is_empty() => _ = target.grab_focus(),
+                Some(dialog) => {
+                    dialog.set_close_response("apply");
+                    dialog.close();
+                }
+                None => {}
+            }
+        });
         let first = if is_new && !selected { &text } else { &target };
         dialog.set_focus(Some(first));
         match dialog.choose_future(Some(&self.window)).await.as_str() {
@@ -2100,6 +2112,22 @@ impl Editor {
             _ => glib::Propagation::Proceed,
         });
         self.code.root.add_controller(keys);
+        // Enter ends a formula, as a word; Shift+Enter goes on in a new line.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let editor = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, held| match editor.upgrade() {
+            Some(editor)
+                if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter)
+                    && !held.contains(gdk::ModifierType::SHIFT_MASK)
+                    && editor.code.is_formula() =>
+            {
+                editor.close_formula();
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        });
+        self.code.view.add_controller(keys);
     }
 
     /// Opens the panel on the code clicked last or on the one around the caret; if
@@ -2120,6 +2148,18 @@ impl Editor {
         };
         let range = range.unwrap_or(0..doc.text().len());
         self.code.load(doc.text(), range, doc.caret());
+    }
+
+    /// Goes on writing after the formula, unless what is in the panel does not work.
+    fn close_formula(&self) {
+        self.apply_code();
+        if self.code.changed().is_some() {
+            return;
+        }
+        let end = self.code.range().end;
+        self.document.borrow_mut().set_caret(end, false);
+        self.close_code();
+        self.update_view();
     }
 
     fn close_code(&self) {
