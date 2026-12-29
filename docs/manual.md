@@ -9,6 +9,7 @@
 - [Find and replace](#find-and-replace)
 - [Lists](#lists)
 - [Character formats](#character-formats)
+- [Alignment](#alignment)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
 - [Tables](#tables)
@@ -91,7 +92,13 @@ Bold, italic, underline and strikethrough are in the toolbar; superscript and su
 
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
 
+**Format > Font and Colour** (Ctrl+D) gives the selection, or the word, another font, size or colour. To change the whole document use the [document settings](#document-settings) instead.
+
 **Format > Clear Formatting** removes all of them from the selection or from the word.
+
+## Alignment
+
+The three buttons in the bar, or **Ctrl+L**, **Ctrl+E** and **Ctrl+R**, align the paragraph, or the selected ones, to the left, centre or right. Justified text is a setting of the whole document.
 
 ## Copying and pasting
 
@@ -151,7 +158,7 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
-- **Ctrl+E**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
+- **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
 - **Esc** closes the panel and goes back to the page.
 
 ## Language
@@ -183,8 +190,10 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+R | cross-reference |
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
+| Ctrl+D | font, size and colour |
+| Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |
 | Ctrl+K | link |
-| Ctrl+E | code panel |
+| Ctrl+Shift+K | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |
 | Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |

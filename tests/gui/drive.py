@@ -800,6 +800,32 @@ def references(session: Session) -> None:
         program.wait(5)
 
 
+def looks(session: Session) -> None:
+    """Size of a word from the dialog, alignment from the keyboard."""
+    document = OUT / "looks.typ"
+    document.write_text("One two\n\nThree")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "d")
+        time.sleep(1)
+        session.key("Control_L", "a")
+        session.type("20")
+        time.sleep(0.4)
+        session.picture(program, "33-character.png")
+        session.key("Return")
+        time.sleep(0.8)
+        session.key("Control_L", "e")
+        time.sleep(0.6)
+        session.picture(program, "34-looks.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "#align(center)[#text(size: 20pt)[One] two]\n\nThree", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -833,7 +859,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, looks, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -9,7 +9,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use scrptor::images;
 use scrptor::map::Hit;
-use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
+use scrptor::model::{Alignment, Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::syntax::Style;
@@ -68,6 +68,7 @@ struct Editor {
     /// Where the caret was when the search began.
     search_from: Cell<usize>,
     formats: Vec<(Style, gtk::ToggleButton)>,
+    alignments: Vec<(Alignment, gtk::ToggleButton)>,
     bulleted: gtk::ToggleButton,
     numbered: gtk::ToggleButton,
     styles: gtk::DropDown,
@@ -231,6 +232,21 @@ impl Editor {
         ]
         .map(|(style, icon, tip)| (style, style_button(icon, &tr(tip))))
         .into();
+        let alignments: Vec<_> = [
+            (Alignment::Left, "format-justify-left-symbolic", "tip-left"),
+            (
+                Alignment::Center,
+                "format-justify-center-symbolic",
+                "tip-center",
+            ),
+            (
+                Alignment::Right,
+                "format-justify-right-symbolic",
+                "tip-right",
+            ),
+        ]
+        .map(|(alignment, icon, tip)| (alignment, style_button(icon, &tr(tip))))
+        .into();
         let bulleted = style_button("view-list-bullet-symbolic", &tr("tip-bulleted"));
         let numbered = style_button("view-list-ordered-symbolic", &tr("tip-numbered"));
         let title = adw::WindowTitle::new(&tr("untitled"), "");
@@ -265,6 +281,10 @@ impl Editor {
         tools.append(&separator());
         tools.append(&styles);
         for (_, button) in &formats {
+            tools.append(button);
+        }
+        tools.append(&separator());
+        for (_, button) in &alignments {
             tools.append(button);
         }
         tools.append(&separator());
@@ -314,6 +334,7 @@ impl Editor {
             clicked_code: RefCell::default(),
             search_from: Cell::new(0),
             formats,
+            alignments,
             bulleted,
             numbered,
             styles,
@@ -415,6 +436,10 @@ impl Editor {
         let doc = self.document.borrow();
         for (style, button) in &self.formats {
             button.set_active(doc.has_style(*style));
+        }
+        let alignment = doc.alignment();
+        for (value, button) in &self.alignments {
+            button.set_active(*value == alignment);
         }
         let list = doc.list_kind();
         self.bulleted.set_active(list == Some(ListKind::Bulleted));
@@ -998,6 +1023,13 @@ impl Editor {
         add("strike", |e| e.edit(|d| d.toggle(Style::Strike)));
         add("superscript", |e| e.edit(|d| d.toggle(Style::Superscript)));
         add("subscript", |e| e.edit(|d| d.toggle(Style::Subscript)));
+        add("character", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.edit_character().await });
+        });
+        add("left", |e| e.edit(|d| d.set_alignment(Alignment::Left)));
+        add("center", |e| e.edit(|d| d.set_alignment(Alignment::Center)));
+        add("right", |e| e.edit(|d| d.set_alignment(Alignment::Right)));
         add("clear-styles", |e| e.edit(Document::clear_styles));
         add("copy", |e| {
             if e.in_field("clipboard.copy") {
@@ -1063,6 +1095,9 @@ impl Editor {
             (&self.formats[1].1, "win.italic"),
             (&self.formats[2].1, "win.underline"),
             (&self.formats[3].1, "win.strike"),
+            (&self.alignments[0].1, "win.left"),
+            (&self.alignments[1].1, "win.center"),
+            (&self.alignments[2].1, "win.right"),
             (&self.bulleted, "win.bulleted"),
             (&self.numbered, "win.numbered"),
         ] {
@@ -1172,9 +1207,11 @@ impl Editor {
 
     async fn new_table(&self) {
         let rows = adw::SpinRow::with_range(1.0, 200.0, 1.0);
+        setup::enter_applies(&rows);
         rows.set_title(&tr("table-rows"));
         rows.set_value(3.0);
         let columns = adw::SpinRow::with_range(1.0, 30.0, 1.0);
+        setup::enter_applies(&columns);
         columns.set_title(&tr("table-columns"));
         columns.set_value(3.0);
         let header = adw::SwitchRow::builder().title(tr("table-header")).build();
@@ -1316,6 +1353,7 @@ impl Editor {
             rows.add(caption);
         }
         let row = adw::SpinRow::with_range(5.0, 100.0, 5.0);
+        setup::enter_applies(&row);
         row.set_title(&tr("image-width"));
         row.set_value(width);
         rows.add(&row);
@@ -1601,6 +1639,24 @@ impl Editor {
             None => tr("find-nothing"),
         };
         self.find_bar.count.set_text(&text);
+    }
+
+    /// Font, size and colour of the selection or of the word.
+    async fn edit_character(&self) {
+        let (looks, settings) = {
+            let doc = self.document.borrow();
+            (doc.looks(), doc.settings())
+        };
+        let changes = setup::ask_character(&self.window, &looks, &settings).await;
+        if !changes.is_empty() {
+            let group = self.document.borrow_mut().start_group();
+            for look in &changes {
+                self.edit(|d| d.set_look(look));
+            }
+            self.document.borrow_mut().end_group(group);
+            self.refresh();
+        }
+        self.view.grab_focus();
     }
 
     /// The settings of the document: changes are seen at once, and undone together.

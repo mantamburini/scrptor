@@ -106,10 +106,17 @@ pub fn bar() -> gio::Menu {
         ("menu-strike", "win.strike"),
         ("menu-superscript", "win.superscript"),
         ("menu-subscript", "win.subscript"),
+        ("menu-character", "win.character"),
         ("menu-clear-styles", "win.clear-styles"),
+    ]);
+    let alignment = section(&[
+        ("menu-left", "win.left"),
+        ("menu-center", "win.center"),
+        ("menu-right", "win.right"),
     ]);
     format.append_section(None, &formats());
     format.append_section(None, &more);
+    format.append_section(None, &alignment);
     format.append_section(None, &lists());
 
     let insert = gio::Menu::new();

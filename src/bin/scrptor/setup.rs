@@ -1,10 +1,12 @@
 //! The window with the settings of the whole document.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::{gdk, glib};
 use scrptor::engine::font_families;
+use scrptor::model::{Look, Looks};
 use scrptor::settings::{Margins, Setting, Settings};
 
 use crate::i18n::tr;
@@ -120,6 +122,7 @@ fn amount(
     change: impl Fn(f64) + 'static,
 ) -> adw::SpinRow {
     let row = adw::SpinRow::with_range(from, to, step);
+    enter_applies(&row);
     row.set_title(title);
     row.set_digits(if step < 0.1 { 2 } else { 1 });
     // A value outside of the range is shown, not corrected.
@@ -158,6 +161,127 @@ fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
         group.add(*row);
     }
     group
+}
+
+/// The installed fonts, as options.
+fn fonts() -> Vec<(String, String)> {
+    let mut fonts = font_families();
+    fonts.sort_by_key(|name| name.to_lowercase());
+    fonts.into_iter().map(|name| (name.clone(), name)).collect()
+}
+
+/// A row to choose a colour.
+fn colour(title: &str, current: &str, change: impl Fn(String) + 'static) -> adw::ActionRow {
+    let dialog = gtk::ColorDialog::builder().with_alpha(false).build();
+    let button = gtk::ColorDialogButton::builder()
+        .dialog(&dialog)
+        .valign(gtk::Align::Center)
+        .build();
+    button.set_rgba(&gdk::RGBA::parse(current).unwrap_or(gdk::RGBA::BLACK));
+    button.connect_rgba_notify(move |button| change(hex(&button.rgba())));
+    let row = adw::ActionRow::builder().title(title).build();
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
+    row
+}
+
+fn hex(color: &gdk::RGBA) -> String {
+    let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        byte(color.red()),
+        byte(color.green()),
+        byte(color.blue())
+    )
+}
+
+/// Enter in a number confirms the window, as in the other fields.
+pub fn enter_applies(row: &adw::SpinRow) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(|keys, key, _, _| {
+        if !matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) {
+            return glib::Propagation::Proceed;
+        }
+        if let Some(row) = keys.widget().and_downcast::<adw::SpinRow>() {
+            row.update();
+            row.activate_default();
+        }
+        glib::Propagation::Stop
+    });
+    row.add_controller(keys);
+}
+
+/// Asks for the look of some text and returns what changes.
+pub async fn ask_character(
+    window: &adw::ApplicationWindow,
+    looks: &Looks,
+    settings: &Settings,
+) -> Vec<Look> {
+    let wanted = Rc::new(RefCell::new(looks.clone()));
+    let mut options = vec![(String::new(), tr("character-same"))];
+    options.extend(fonts());
+    let font = choice(
+        &tr("setup-font"),
+        options,
+        Some(looks.font.as_deref().unwrap_or("")),
+        {
+            let wanted = wanted.clone();
+            move |font| wanted.borrow_mut().font = Some(font).filter(|f| !f.is_empty())
+        },
+    );
+    let document_size = settings.size.unwrap_or(11.0);
+    let size = amount(
+        &tr("setup-size"),
+        (4.0, 200.0, 0.5),
+        Some(looks.size.unwrap_or(document_size)),
+        document_size,
+        {
+            let wanted = wanted.clone();
+            // The document's own size is no change at all.
+            move |size| {
+                wanted.borrow_mut().size = Some(size).filter(|s| (s - document_size).abs() > 0.01);
+            }
+        },
+    );
+    let color = colour(
+        &tr("setup-colour"),
+        looks.color.as_deref().unwrap_or("#000000"),
+        {
+            let wanted = wanted.clone();
+            move |color| wanted.borrow_mut().color = Some(color).filter(|c| c != "#000000")
+        },
+    );
+    let rows = group(
+        "",
+        &[font.upcast_ref(), size.upcast_ref(), color.upcast_ref()],
+    );
+    let dialog = adw::AlertDialog::new(Some(&tr("character-title")), None);
+    dialog.set_extra_child(Some(&rows));
+    dialog.add_responses(&[
+        ("cancel", &tr("answer-cancel")),
+        ("apply", &tr("link-apply")),
+    ]);
+    dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("apply"));
+    dialog.set_focus(Some(&size));
+    dialog.set_close_response("cancel");
+    if dialog.choose_future(Some(window)).await != "apply" {
+        return Vec::new();
+    }
+    size.update();
+    let new = wanted.borrow().clone();
+    let mut changes = Vec::new();
+    if new.font != looks.font {
+        changes.push(Look::Font(new.font));
+    }
+    if new.size != looks.size {
+        changes.push(Look::Size(new.size));
+    }
+    if new.color != looks.color {
+        changes.push(Look::Color(new.color));
+    }
+    changes
 }
 
 /// Builds the window; every change is passed to `apply` at once.
@@ -209,11 +333,9 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
     let left = side(tr("setup-left"), |m| &mut m.left);
     let right = side(tr("setup-right"), |m| &mut m.right);
 
-    let mut fonts = font_families();
-    fonts.sort_by_key(|name| name.to_lowercase());
     let font = choice(
         &tr("setup-font"),
-        fonts.into_iter().map(|name| (name.clone(), name)).collect(),
+        fonts(),
         settings.font.as_deref(),
         send(Setting::Font),
     );

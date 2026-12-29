@@ -1,7 +1,7 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use scrptor::model::{Document, ListKind, Refusal};
+use scrptor::model::{Alignment, Document, ListKind, Look, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
@@ -1018,6 +1018,89 @@ fn formulas() {
     );
 }
 
+fn look(look: Look) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.set_look(&look)
+}
+
+#[test]
+fn font_size_and_colour() {
+    let red = || Look::Color(Some("#c00000".into()));
+    let big = || Look::Size(Some(14.0));
+    check("a [[b]] c", look(big()), "a #text(size: 14pt)[b|] c");
+    check(
+        "a [[b]](c)",
+        look(red()),
+        "a #text(fill: rgb(\"#c00000\"))[b|]\\(c)",
+    );
+    check(
+        "#text(size: 14pt)[[[ab]]]",
+        look(red()),
+        "#text(fill: rgb(\"#c00000\"), size: 14pt)[ab|]",
+    );
+    check(
+        "#text(size: 9pt)[[[ab]]]",
+        look(big()),
+        "#text(size: 14pt)[ab|]",
+    );
+    check(
+        "[[a #text(size: 9pt, fill: red)[b] c]]",
+        look(big()),
+        "#text(size: 14pt)[a] #text(fill: red)[#text(size: 14pt)[b]] #text(size: 14pt)[c|]",
+    );
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        look(big()),
+        "#text(size: 9pt)[a #text(size: 14pt)[b|] c]",
+    );
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        look(Look::Size(None)),
+        "#text(size: 9pt)[a #text(size: 11pt)[b|] c]",
+    );
+    check("#text(size: 9pt)[[[b]]]", look(Look::Size(None)), "b|");
+    check(
+        "[[a\n\n*b*]]",
+        look(big()),
+        "#text(size: 14pt)[a]\n\n*#text(size: 14pt)[b|]*",
+    );
+    check("[[*a* #text(size: 9pt, font: \"X\")[b]]]", clear, "a b|");
+    let doc = open("#text(font: \"X\")[a #text(size: 9pt, fill: rgb(\"#F00\"))[b|]]");
+    let looks = doc.looks();
+    assert_eq!(
+        (looks.font.as_deref(), looks.size, looks.color.as_deref()),
+        (Some("X"), Some(9.0), Some("#ff0000"))
+    );
+}
+
+#[test]
+fn aligning_paragraphs() {
+    let align = |a: Alignment| move |d: &mut Document| _ = d.set_alignment(a);
+    use Alignment::{Center, Left, Right};
+    check(
+        "a\n\nb|c\n\nd",
+        align(Center),
+        "a\n\n#align(center)[b|c]\n\nd",
+    );
+    check("= T|", align(Center), "#align(center)[= T|]");
+    check("#align(center)[b|c]", align(Right), "#align(right)[b|c]");
+    check("#align(center)[b|c]\n\nd", align(Left), "b|c\n\nd");
+    check(
+        "#align(center)[#columns(2)[b|c]]",
+        align(Right),
+        "#align(center)[#columns(2)[#align(right)[b|c]]]",
+    );
+    check(
+        "#align(center)[a|]",
+        |d| {
+            enter(d);
+            typed("b")(d)
+        },
+        "#align(center)[a]\n\nb|",
+    );
+    assert_eq!(open("#align(center)[b|c]").alignment(), Center);
+    assert_eq!(open("b|c").alignment(), Left);
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)
@@ -1143,7 +1226,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(32);
+            let action = next(34);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -1161,6 +1244,15 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
                 18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                32 => drop(doc.set_look(&match next(4) {
+                    0 => Look::Size(Some(9.0)),
+                    1 => Look::Size(None),
+                    2 => Look::Font(Some("X".into())),
+                    _ => Look::Color(Some("#ff0000".into())),
+                })),
+                33 => drop(doc.set_alignment(
+                    [Alignment::Left, Alignment::Center, Alignment::Right][next(3) as usize],
+                )),
                 29 => drop(doc.insert_formula(next(2) == 0)),
                 30 => drop(doc.insert_citation("k")),
                 31 => {

@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use typst::syntax::{LinkedNode, SyntaxKind, ast};
 
-use crate::syntax::is_statement;
+use crate::syntax::{call_name, is_statement};
 
 /// Millimetres in a centimetre, points in a centimetre and so on.
 const POINTS_PER_CM: f64 = 72.0 / 2.54;
@@ -134,7 +134,7 @@ fn plain_paper<'a>(rules: &[LinkedNode<'a>]) -> Option<LinkedNode<'a>> {
         .find_map(|args| args.children().find(|c| c.kind() == SyntaxKind::Str))
 }
 
-fn string(node: &LinkedNode) -> Option<String> {
+pub(crate) fn string(node: &LinkedNode) -> Option<String> {
     node.cast::<ast::Str>().map(|s| s.get().to_string())
 }
 
@@ -143,7 +143,7 @@ fn boolean(node: &LinkedNode) -> Option<bool> {
 }
 
 /// A length in points, or in `em` if `relative`.
-fn length(node: &LinkedNode, relative: bool) -> Option<f64> {
+pub(crate) fn length(node: &LinkedNode, relative: bool) -> Option<f64> {
     if node.kind() != SyntaxKind::Numeric {
         return None;
     }
@@ -251,11 +251,11 @@ pub fn read(root: &LinkedNode) -> Settings {
     }
 }
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn number(value: f64) -> String {
+pub(crate) fn number(value: f64) -> String {
     round(value).to_string()
 }
 
@@ -368,4 +368,32 @@ pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
         }
         None => (close..close, argument.to_owned()),
     }
+}
+
+/// A colour given as `#rrggbb`.
+pub(crate) fn color_code(color: &str) -> String {
+    format!("rgb({})", quoted(color))
+}
+
+/// Reads a colour written with `rgb("#rrggbb")`, or black.
+pub(crate) fn color(node: &LinkedNode) -> Option<String> {
+    if node.kind() == SyntaxKind::Ident && node.leaf_text() == "black" {
+        return Some("#000000".into());
+    }
+    if call_name(node)? != "rgb" {
+        return None;
+    }
+    let args = node.children().next_back()?;
+    let code = args.children().find_map(|c| string(&c))?;
+    let digits = code.trim_start_matches('#').to_lowercase();
+    match digits.len() {
+        6 => Some(format!("#{digits}")),
+        3 => Some(
+            digits
+                .chars()
+                .fold("#".into(), |out: String, c| format!("{out}{c}{c}")),
+        ),
+        _ => None,
+    }
+    .filter(|_| digits.chars().all(|c| c.is_ascii_hexdigit()))
 }

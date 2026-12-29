@@ -987,6 +987,184 @@ impl Document {
         Ok(())
     }
 
+    // --------------------------------------------- font, size, colour, alignment
+
+    /// The font, size and colour given to the text at the caret.
+    pub fn looks(&self) -> Looks {
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.selection().map_or(self.caret, |s| s.start + 1);
+        self.looks_at(&root, pos)
+    }
+
+    fn looks_at(&self, root: &LinkedNode, pos: usize) -> Looks {
+        let mut calls = text_calls(root);
+        calls.retain(|(w, _)| w.inner.start <= pos && pos <= w.inner.end);
+        // The innermost decides.
+        calls.sort_by_key(|(w, _)| w.outer.len());
+        let find = |name| {
+            calls
+                .iter()
+                .find_map(|(_, args)| named_argument(args, name))
+        };
+        Looks {
+            font: find("font").and_then(|value| settings::string(&value)),
+            size: find("size").and_then(|value| settings::length(&value, false)),
+            color: find("fill").and_then(|value| settings::color(&value)),
+        }
+    }
+
+    /// Gives a font, a size or a colour to the selection, or to the word.
+    pub fn set_look(&mut self, look: &Look) -> Outcome {
+        let range = self.selection().or_else(|| self.word_at(self.caret));
+        let mut range = range.ok_or(Refusal::Nothing)?;
+        if text_leaves(&LinkedNode::new(self.source.root()), &range).is_empty() {
+            return Err(Refusal::Code);
+        }
+        let name = look.name();
+        let before = self.text().to_owned();
+        self.as_one_step(|d| {
+            // First without what was there.
+            let root = LinkedNode::new(d.source.root());
+            let mut edits = Vec::new();
+            for (w, args) in text_calls(&root) {
+                let covered = range.start <= w.inner.start && w.inner.end <= range.end;
+                let Some((pair, _)) = settings::named(&args, name).filter(|_| covered) else {
+                    continue;
+                };
+                let others = args
+                    .children()
+                    .filter(|c| !c.kind().is_trivia())
+                    .filter(|c| {
+                        !matches!(
+                            c.kind(),
+                            SyntaxKind::LeftParen
+                                | SyntaxKind::RightParen
+                                | SyntaxKind::Comma
+                                | SyntaxKind::ContentBlock
+                        )
+                    })
+                    .count();
+                if others == 1 {
+                    edits.push(Edit::new(w.outer.start..w.inner.start, ""));
+                    edits.push(Edit::new(w.inner.end..w.outer.end, ""));
+                } else {
+                    edits.push(Edit::new(settings::without_comma(&args, &pair), ""));
+                }
+            }
+            if !edits.is_empty() {
+                edits.sort_by_key(|e| (e.range.start, e.range.end));
+                range = shift(range.start, &edits)..shift_end(range.end, &edits);
+                d.commit(edits, None, false)?;
+            }
+
+            let root = LinkedNode::new(d.source.root());
+            let code = match look.code() {
+                Some(code) => code,
+                None => {
+                    // Text around it may still give another look.
+                    let around = d.looks_at(&root, (range.start + 1).min(range.end));
+                    let document = d.settings();
+                    let given = match look {
+                        Look::Font(_) => around.font.is_some(),
+                        Look::Size(_) => around.size.is_some(),
+                        Look::Color(_) => around.color.is_some(),
+                    };
+                    let default = match look {
+                        Look::Font(_) => Look::Font(document.font),
+                        Look::Size(_) => Look::Size(document.size),
+                        Look::Color(_) => Look::Color(Some("#000000".into())),
+                    };
+                    match default.code() {
+                        Some(code) if given => code,
+                        _ if d.text() == before => return Err(Refusal::Nothing),
+                        _ => return Ok(()),
+                    }
+                }
+            };
+            let same = text_calls(&root).into_iter().find(|(w, _)| {
+                (w.outer.start..=w.inner.start).contains(&range.start)
+                    && (w.inner.end..=w.outer.end).contains(&range.end)
+            });
+            let mut edits = Vec::new();
+            if let Some((_, args)) = same {
+                let first = args.children().next().ok_or(Refusal::Nothing)?;
+                edits.push(if first.kind() == SyntaxKind::LeftParen {
+                    let at = first.range().end;
+                    Edit::new(at..at, format!("{name}: {code}, "))
+                } else {
+                    let at = args.offset();
+                    Edit::new(at..at, format!("({name}: {code})"))
+                });
+            } else {
+                let wrap = Wrapping {
+                    style: None,
+                    open: format!("#text({name}: {code})["),
+                };
+                wrap_runs(d.text(), &root, &wrap, &range, &mut edits);
+                edits.sort_by_key(|e| (e.range.start, e.range.end));
+            }
+            if edits.is_empty() {
+                return Err(Refusal::Nothing);
+            }
+            d.commit(edits, None, false)
+        })
+    }
+
+    /// The call of `align` right around the paragraph of the caret.
+    fn align_call(&self) -> Option<(Range<usize>, Range<usize>)> {
+        let root = LinkedNode::new(self.source.root());
+        let (call, content) = self.call_around("align")?;
+        (self.enclosing_markup(&root).offset() == content.start).then_some((call, content))
+    }
+
+    /// The alignment given to the paragraph of the caret.
+    pub fn alignment(&self) -> Alignment {
+        let Some((call, content)) = self.align_call() else {
+            return Alignment::Left;
+        };
+        let head = &self.text()[call.start..content.start];
+        [Alignment::Center, Alignment::Right]
+            .into_iter()
+            .find(|a| head.contains(a.code()))
+            .unwrap_or(Alignment::Left)
+    }
+
+    /// Aligns the selected paragraphs. Left is how they are without a command.
+    pub fn set_alignment(&mut self, alignment: Alignment) -> Outcome {
+        let open = format!("#align({})[", alignment.code());
+        if let Some((call, content)) = self.align_call() {
+            let edits = if alignment == Alignment::Left {
+                vec![
+                    Edit::new(call.start..content.start, ""),
+                    Edit::new(content.end..call.end, ""),
+                ]
+            } else {
+                vec![Edit::new(call.start..content.start, open)]
+            };
+            return self.commit_blocks(edits);
+        }
+        if alignment == Alignment::Left {
+            return Err(Refusal::Nothing);
+        }
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let found = blocks(self.text(), &markup, &range);
+        let (Some(first), Some(last)) = (found.first(), found.last()) else {
+            let caret = self.caret + open.len();
+            let edit = Edit::new(self.caret..self.caret, format!("{open}]"));
+            return self.commit(vec![edit], Some(caret), false);
+        };
+        let edits = vec![
+            Edit::new(first.start..first.start, open),
+            Edit::new(last.end..last.end, close_call(self.text(), last.end)),
+        ];
+        self.commit(edits, None, false)
+    }
+
     // --------------------------------------------- notes, quotes, separate blocks
 
     /// The innermost call of `name` whose content contains the caret: all of it, and
@@ -2090,7 +2268,13 @@ impl Document {
             return self.as_one_step(|d| d.remove_style(style, range).map(drop));
         }
         let mut edits = Vec::new();
-        wrap_runs(self.text(), &root, style, &range, &mut edits);
+        wrap_runs(
+            self.text(),
+            &root,
+            &Wrapping::style(style),
+            &range,
+            &mut edits,
+        );
         if edits.is_empty() {
             return Err(Refusal::Nothing);
         }
@@ -2102,10 +2286,16 @@ impl Document {
     pub fn clear_styles(&mut self) -> Outcome {
         let range = self.selection().or_else(|| self.word_at(self.caret));
         let mut range = range.ok_or(Refusal::Nothing)?;
+        let selected = self.selection().is_some();
         let before = self.text().to_owned();
         self.as_one_step(|d| {
             for style in Style::ALL {
                 range = d.remove_style(style, range.clone())?;
+            }
+            if selected {
+                for look in [Look::Font(None), Look::Size(None), Look::Color(None)] {
+                    let _ = d.set_look(&look);
+                }
             }
             if d.text() == before {
                 Err(Refusal::Nothing)
@@ -2147,7 +2337,13 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let mut edits = Vec::new();
         for part in rest {
-            wrap_runs(self.text(), &root, style, &part, &mut edits);
+            wrap_runs(
+                self.text(),
+                &root,
+                &Wrapping::style(style),
+                &part,
+                &mut edits,
+            );
         }
         if edits.is_empty() {
             return Ok(range);
@@ -2392,6 +2588,78 @@ fn escape_all(text: &str) -> String {
 /// The value of a named argument.
 fn named_argument<'a>(args: &LinkedNode<'a>, name: &str) -> Option<LinkedNode<'a>> {
     settings::named(args, name).map(|(_, value)| value)
+}
+
+/// A property of the characters that has a value; without one, it is the document's.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Look {
+    Font(Option<String>),
+    /// In points.
+    Size(Option<f64>),
+    /// As `#rrggbb`.
+    Color(Option<String>),
+}
+
+impl Look {
+    /// The argument of `text`.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Font(_) => "font",
+            Self::Size(_) => "size",
+            Self::Color(_) => "fill",
+        }
+    }
+
+    fn code(&self) -> Option<String> {
+        match self {
+            Self::Font(font) => font.as_deref().map(settings::quoted),
+            Self::Size(size) => size.map(|size| format!("{}pt", settings::number(size))),
+            Self::Color(color) => color.as_deref().map(settings::color_code),
+        }
+    }
+}
+
+/// The look of some text, where it differs from the document's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Looks {
+    pub font: Option<String>,
+    pub size: Option<f64>,
+    pub color: Option<String>,
+}
+
+/// How paragraphs are aligned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alignment {
+    Left,
+    Center,
+    Right,
+}
+
+impl Alignment {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// The calls of `text` in a node, with their arguments.
+fn text_calls<'a>(root: &LinkedNode<'a>) -> Vec<(Wrapper, LinkedNode<'a>)> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        if node.kind() == SyntaxKind::FuncCall
+            && call_name(&node).as_deref() == Some("text")
+            && let Some(w) = wrapper(&node)
+            && let Some(args) = node.children().next_back()
+        {
+            found.push((w, args));
+        }
+        stack.extend(node.children());
+    }
+    found
 }
 
 /// The lists that can be made from the interface.
@@ -2933,11 +3201,28 @@ fn text_leaves(root: &LinkedNode, range: &Range<usize>) -> Vec<Range<usize>> {
     found
 }
 
+/// What `wrap_runs` puts around text.
+struct Wrapping {
+    /// The style, if it is one: text that has it already is not wrapped again.
+    style: Option<Style>,
+    /// The start of the function call.
+    open: String,
+}
+
+impl Wrapping {
+    fn style(style: Style) -> Self {
+        Self {
+            style: Some(style),
+            open: format!("#{}[", style.function()),
+        }
+    }
+}
+
 /// Wraps the parts of `range` that can carry a character style.
 fn wrap_runs(
     text: &str,
     node: &LinkedNode,
-    style: Style,
+    wrap: &Wrapping,
     range: &Range<usize>,
     edits: &mut Vec<Edit>,
 ) {
@@ -2962,13 +3247,17 @@ fn wrap_runs(
             edits.push(Edit::new(w.outer.start..w.inner.start, ""));
             edits.push(Edit::new(w.inner.end..w.outer.end, ""));
         }
-        match style.mark().filter(|_| !glued(start) && !glued(end)) {
+        match wrap
+            .style
+            .and_then(Style::mark)
+            .filter(|_| !glued(start) && !glued(end))
+        {
             Some(mark) => {
                 edits.push(Edit::new(start..start, mark));
                 edits.push(Edit::new(end..end, mark));
             }
             None => {
-                edits.push(Edit::new(start..start, format!("#{}[", style.function())));
+                edits.push(Edit::new(start..start, wrap.open.clone()));
                 edits.push(Edit::new(end..end, close_call(text, end)));
             }
         }
@@ -2995,7 +3284,7 @@ fn wrap_runs(
                 None => run = Some(part),
             }
         } else if let Some(w) = w {
-            if w.style == Some(style) {
+            if w.style.is_some() && w.style == wrap.style {
                 if covered {
                     match &mut run {
                         Some(run) => run.end = w.outer.end,
@@ -3005,22 +3294,25 @@ fn wrap_runs(
                 } else {
                     flush(&mut run, &mut nested, edits);
                 }
-            } else if covered && w.style.is_some() && !contains_style(&child, style) {
+            } else if covered
+                && w.style.is_some()
+                && !wrap.style.is_some_and(|s| contains_style(&child, s))
+            {
                 match &mut run {
                     Some(run) => run.end = w.outer.end,
                     None => run = Some(w.outer),
                 }
             } else {
                 flush(&mut run, &mut nested, edits);
-                wrap_runs(text, &child, style, range, edits);
+                wrap_runs(text, &child, wrap, range, edits);
             }
         } else {
             flush(&mut run, &mut nested, edits);
             if !from_hash && is_transparent(&child) {
-                wrap_runs(text, &child, style, range, edits);
+                wrap_runs(text, &child, wrap, range, edits);
             } else if !covered {
                 for content in contents(&child) {
-                    wrap_runs(text, &content, style, range, edits);
+                    wrap_runs(text, &content, wrap, range, edits);
                 }
             }
         }
