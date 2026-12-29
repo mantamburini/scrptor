@@ -202,6 +202,14 @@ fn bold_off_selection() {
 }
 
 #[test]
+fn styles_inside_styles() {
+    check("*_[[ab]]_*", bold, "_ab|_");
+    check("*_[[a]]b_*", bold, "_a|#strong[b]_");
+    check("*a _b [[c]]_*", bold, "*a* _*b* c|_");
+    check("_*a [[b]] c*_", italic, "*_a_ b| _c_*");
+}
+
+#[test]
 fn bold_while_typing() {
     check(
         "a |",
@@ -324,6 +332,51 @@ fn saved_state_is_tracked() {
     assert!(doc.is_modified());
     doc.undo();
     assert!(doc.is_modified());
+}
+
+fn style(style: Style) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.toggle(style)
+}
+
+fn clear(d: &mut Document) {
+    let _ = d.clear_styles();
+}
+
+#[test]
+fn other_styles() {
+    use Style::{Strike, Subscript, Superscript, Underline};
+    check("a [[b]] c", style(Underline), "a #underline[b|] c");
+    check("[[a]](s)", style(Underline), "#underline[a|]\\(s)");
+    check("[[a]].b", style(Strike), "#strike[a|]\\.b");
+    check("[[a]].", style(Strike), "#strike[a|].");
+    check("m[[2]]", style(Superscript), "m#super[2|]");
+    check("H[[2]]O", style(Subscript), "H#sub[2|]O");
+    check("a #underline[[[b]]] c", style(Underline), "a b| c");
+    check(
+        "#underline[a [[b]] c]",
+        style(Underline),
+        "#underline[a] b| #underline[c]",
+    );
+    check(
+        "a |",
+        |d| {
+            style(Underline)(d);
+            typed("b")(d);
+            style(Underline)(d);
+            typed(" c")(d)
+        },
+        "a #underline[b] c|",
+    );
+    check("a [[b #underline[c] d]]", bold, "a *b #underline[c] d|*");
+    check("a[[b]](c)", bold, "a#strong[b|]\\(c)");
+}
+
+#[test]
+fn clearing_styles() {
+    check("a [[*b _c_* #underline[d]]] e", clear, "a b c d| e");
+    check("*a [[b]] c*", clear, "*a* b| *c*");
+    check("a *_b|c_*", clear, "a b|c");
+    assert_eq!(open("a [[b]]").clear_styles(), Err(Refusal::Nothing));
 }
 
 fn heading(level: usize) -> impl FnOnce(&mut Document) {
@@ -577,7 +630,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(18);
+            let action = next(20);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -594,6 +647,8 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 15 => drop(doc.toggle_list(ListKind::Bulleted)),
                 16 => drop(doc.toggle_list(ListKind::Numbered)),
                 17 => drop(doc.change_level(next(2) == 0)),
+                18 => drop(doc.toggle(Style::ALL[next(6) as usize])),
+                19 => drop(doc.clear_styles()),
                 14 => drop(doc.paste_plain("x *y*\n- z")),
                 _ => {
                     let at = next(before.len() as u64 + 1) as usize;

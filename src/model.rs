@@ -1291,9 +1291,16 @@ impl Document {
             if in_code(&root, pos) {
                 return Err(Refusal::Code);
             }
-            let mark = style.mark();
-            let edit = Edit::new(pos..pos, format!("{mark}{mark}"));
-            return self.commit(vec![edit], Some(pos + 1), false);
+            let (open, close) = match style.mark() {
+                Some(mark) => (mark.to_owned(), mark),
+                None => (
+                    format!("#{}[", style.function()),
+                    close_call(self.text(), pos),
+                ),
+            };
+            let caret = pos + open.len();
+            let edit = Edit::new(pos..pos, open + close);
+            return self.commit(vec![edit], Some(caret), false);
         };
         self.toggle_range(style, range)
     }
@@ -1308,12 +1315,11 @@ impl Document {
             let middle = (r.start.max(range.start) + 1).min(r.end);
             styles_at(&root, middle).contains(&style)
         });
-        let mut edits = Vec::new();
         if on {
-            self.unwrap_style(&root, style, &range, &mut edits);
-        } else {
-            wrap_runs(self.text(), &root, style, &range, &mut edits);
+            return self.as_one_step(|d| d.remove_style(style, range).map(drop));
         }
+        let mut edits = Vec::new();
+        wrap_runs(self.text(), &root, style, &range, &mut edits);
         if edits.is_empty() {
             return Err(Refusal::Nothing);
         }
@@ -1321,53 +1327,64 @@ impl Document {
         self.commit(edits, None, false)
     }
 
-    fn unwrap_style(
-        &self,
-        root: &LinkedNode,
-        style: Style,
-        range: &Range<usize>,
-        edits: &mut Vec<Edit>,
-    ) {
-        let text = self.text();
-        for w in styled_nodes(root, style) {
-            let start = w.inner.start.max(range.start);
-            let end = w.inner.end.min(range.end);
-            if start >= end {
+    /// Removes every character style from the selection, or from the word.
+    pub fn clear_styles(&mut self) -> Outcome {
+        let range = self.selection().or_else(|| self.word_at(self.caret));
+        let mut range = range.ok_or(Refusal::Nothing)?;
+        let before = self.text().to_owned();
+        self.as_one_step(|d| {
+            for style in Style::ALL {
+                range = d.remove_style(style, range.clone())?;
+            }
+            if d.text() == before {
+                Err(Refusal::Nothing)
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    /// Removes a style from `range` and returns where the range is afterwards.
+    ///
+    /// The style is taken off everything it covers and then given back to what is
+    /// outside of the range: splitting the delimiters in place would break the other
+    /// styles nested in them.
+    fn remove_style(&mut self, style: Style, range: Range<usize>) -> Result<Range<usize>, Refusal> {
+        let root = LinkedNode::new(self.source.root());
+        let mut edits = Vec::new();
+        let mut rest = Vec::new();
+        for w in styled_nodes(&root, style) {
+            if w.inner.start.max(range.start) >= w.inner.end.min(range.end) {
                 continue;
             }
-            let word = |a: Option<char>, b: Option<char>| {
-                a.is_some_and(char::is_alphanumeric) && b.is_some_and(char::is_alphanumeric)
-            };
-            // Spaces stay outside of the delimiters of what remains styled.
-            let head = text[w.inner.start..start].trim_end();
-            let tail = text[end..w.inner.end].trim_start();
-            let head_end = w.inner.start + head.len();
-            let tail_start = w.inner.end - tail.len();
-            let joined =
-                |at: usize| word(text[..at].chars().next_back(), text[at..].chars().next());
-            if head.is_empty() {
-                edits.push(Edit::new(w.outer.start..w.inner.start, ""));
-            } else if joined(head_end) || text[w.outer.start..].starts_with('#') {
-                edits.push(Edit::new(
-                    w.outer.start..w.inner.start,
-                    format!("#{}[", style.function()),
-                ));
-                edits.push(Edit::new(head_end..head_end, "]"));
-            } else {
-                edits.push(Edit::new(head_end..head_end, style.mark()));
-            }
-            if tail.is_empty() {
-                edits.push(Edit::new(w.inner.end..w.outer.end, ""));
-            } else if joined(tail_start) || text[w.outer.start..].starts_with('#') {
-                edits.push(Edit::new(
-                    tail_start..tail_start,
-                    format!("#{}[", style.function()),
-                ));
-                edits.push(Edit::new(w.inner.end..w.outer.end, "]"));
-            } else {
-                edits.push(Edit::new(tail_start..tail_start, style.mark()));
-            }
+            edits.push(Edit::new(w.outer.start..w.inner.start, ""));
+            edits.push(Edit::new(w.inner.end..w.outer.end, ""));
+            rest.push(w.inner.start..range.start);
+            rest.push(range.end..w.inner.end);
         }
+        if edits.is_empty() {
+            return Ok(range);
+        }
+        edits.sort_by_key(|e| (e.range.start, e.range.end));
+        let moved =
+            |r: &Range<usize>, edits: &[Edit]| shift(r.start, edits)..shift_end(r.end, edits);
+        rest.retain(|r| r.start < r.end);
+        let rest: Vec<_> = rest.iter().map(|r| moved(r, &edits)).collect();
+        let range = moved(&range, &edits);
+        self.commit(edits, None, false)?;
+
+        let root = LinkedNode::new(self.source.root());
+        let mut edits = Vec::new();
+        for part in rest {
+            wrap_runs(self.text(), &root, style, &part, &mut edits);
+        }
+        if edits.is_empty() {
+            return Ok(range);
+        }
+        edits.sort_by_key(|e| (e.range.start, e.range.end));
+        let range = moved(&range, &edits);
+        self.commit(edits, None, false)?;
+        Ok(range)
     }
 
     // --------------------------------------------------------------- history
@@ -1466,14 +1483,18 @@ impl Document {
                             matches!(l.kind(), SyntaxKind::Star | SyntaxKind::Underscore)
                         })
                     };
-                    if !new.text()[open..].starts_with(style.mark())
-                        || !new.text()[close..].starts_with(style.mark())
+                    let Some(mark) = style.mark() else { continue };
+                    if !new.text()[open..].starts_with(mark)
+                        || !new.text()[close..].starts_with(mark)
                     {
                         continue;
                     }
                     if !is_mark(open) || !is_mark(close) {
                         fixes.push(Edit::new(open..open + 1, format!("#{}[", style.function())));
-                        fixes.push(Edit::new(close..close + 1, "]"));
+                        fixes.push(Edit::new(
+                            close..close + 1,
+                            close_call(new.text(), close + 1),
+                        ));
                     }
                 }
             }
@@ -2049,6 +2070,16 @@ fn contents<'a>(code: &LinkedNode<'a>) -> Vec<LinkedNode<'a>> {
     found
 }
 
+/// The end of a function call; what follows must not look like more arguments.
+fn close_call(text: &str, at: usize) -> &'static str {
+    let mut rest = text[at..].chars();
+    match rest.next() {
+        Some('(' | '[' | ';') => "]\\",
+        Some('.') if rest.next().is_some_and(|c| c.is_alphabetic() || c == '_') => "]\\",
+        _ => "]",
+    }
+}
+
 /// All wrappers of a given style.
 fn styled_nodes(root: &LinkedNode, style: Style) -> Vec<Wrapper> {
     let mut found = Vec::new();
@@ -2116,12 +2147,15 @@ fn wrap_runs(
             edits.push(Edit::new(w.outer.start..w.inner.start, ""));
             edits.push(Edit::new(w.inner.end..w.outer.end, ""));
         }
-        if glued(start) || glued(end) {
-            edits.push(Edit::new(start..start, format!("#{}[", style.function())));
-            edits.push(Edit::new(end..end, "]"));
-        } else {
-            edits.push(Edit::new(start..start, style.mark()));
-            edits.push(Edit::new(end..end, style.mark()));
+        match style.mark().filter(|_| !glued(start) && !glued(end)) {
+            Some(mark) => {
+                edits.push(Edit::new(start..start, mark));
+                edits.push(Edit::new(end..end, mark));
+            }
+            None => {
+                edits.push(Edit::new(start..start, format!("#{}[", style.function())));
+                edits.push(Edit::new(end..end, close_call(text, end)));
+            }
         }
     };
     let mut hash = false;
@@ -2156,10 +2190,7 @@ fn wrap_runs(
                 } else {
                     flush(&mut run, &mut nested, edits);
                 }
-            } else if covered
-                && child.kind() != SyntaxKind::FuncCall
-                && !contains_style(&child, style)
-            {
+            } else if covered && w.style.is_some() && !contains_style(&child, style) {
                 match &mut run {
                     Some(run) => run.end = w.outer.end,
                     None => run = Some(w.outer),

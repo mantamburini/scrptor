@@ -23,6 +23,11 @@ menu-select-all = Select _All
 menu-format = F_ormat
 menu-bold = _Bold
 menu-italic = _Italic
+menu-underline = _Underline
+menu-strike = Stri_kethrough
+menu-superscript = Su_perscript
+menu-subscript = Subs_cript
+menu-clear-styles = Clear F_ormatting
 menu-style = _Style
 menu-bulleted = Bulleted _List
 menu-numbered = _Numbered List
@@ -52,6 +57,8 @@ tip-bulleted = Bulleted list (Ctrl+Shift+L)
 tip-numbered = Numbered list (Ctrl+Shift+N)
 tip-bold = Bold (Ctrl+B)
 tip-italic = Italic (Ctrl+I)
+tip-underline = Underline (Ctrl+U)
+tip-strike = Strikethrough
 
 ## Status bar
 

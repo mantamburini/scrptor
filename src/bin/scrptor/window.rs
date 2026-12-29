@@ -48,8 +48,7 @@ struct Editor {
     view: PageView,
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
-    bold: gtk::ToggleButton,
-    italic: gtk::ToggleButton,
+    formats: Vec<(Style, gtk::ToggleButton)>,
     bulleted: gtk::ToggleButton,
     numbered: gtk::ToggleButton,
     styles: gtk::DropDown,
@@ -123,8 +122,22 @@ impl Editor {
             .margin_bottom(4)
             .css_classes(["caption"])
             .build();
-        let bold = style_button("format-text-bold-symbolic", &tr("tip-bold"));
-        let italic = style_button("format-text-italic-symbolic", &tr("tip-italic"));
+        let formats: Vec<_> = [
+            (Style::Bold, "format-text-bold-symbolic", "tip-bold"),
+            (Style::Italic, "format-text-italic-symbolic", "tip-italic"),
+            (
+                Style::Underline,
+                "format-text-underline-symbolic",
+                "tip-underline",
+            ),
+            (
+                Style::Strike,
+                "format-text-strikethrough-symbolic",
+                "tip-strike",
+            ),
+        ]
+        .map(|(style, icon, tip)| (style, style_button(icon, &tr(tip))))
+        .into();
         let bulleted = style_button("view-list-bullet-symbolic", &tr("tip-bulleted"));
         let numbered = style_button("view-list-ordered-symbolic", &tr("tip-numbered"));
         let title = adw::WindowTitle::new(&tr("untitled"), "");
@@ -158,8 +171,9 @@ impl Editor {
         tools.append(&button("edit-redo-symbolic", &tr("tip-redo"), "win.redo"));
         tools.append(&separator());
         tools.append(&styles);
-        tools.append(&bold);
-        tools.append(&italic);
+        for (_, button) in &formats {
+            tools.append(button);
+        }
         tools.append(&separator());
         tools.append(&bulleted);
         tools.append(&numbered);
@@ -184,8 +198,7 @@ impl Editor {
             view,
             scroller,
             status,
-            bold,
-            italic,
+            formats,
             bulleted,
             numbered,
             styles,
@@ -275,8 +288,9 @@ impl Editor {
 
     fn update_state(&self) {
         let doc = self.document.borrow();
-        self.bold.set_active(doc.has_style(Style::Bold));
-        self.italic.set_active(doc.has_style(Style::Italic));
+        for (style, button) in &self.formats {
+            button.set_active(doc.has_style(*style));
+        }
         let list = doc.list_kind();
         self.bulleted.set_active(list == Some(ListKind::Bulleted));
         self.numbered.set_active(list == Some(ListKind::Numbered));
@@ -713,6 +727,11 @@ impl Editor {
         });
         add("bold", |e| e.edit(|d| d.toggle(Style::Bold)));
         add("italic", |e| e.edit(|d| d.toggle(Style::Italic)));
+        add("underline", |e| e.edit(|d| d.toggle(Style::Underline)));
+        add("strike", |e| e.edit(|d| d.toggle(Style::Strike)));
+        add("superscript", |e| e.edit(|d| d.toggle(Style::Superscript)));
+        add("subscript", |e| e.edit(|d| d.toggle(Style::Subscript)));
+        add("clear-styles", |e| e.edit(Document::clear_styles));
         add("copy", |e| {
             let copied = e.document.borrow().copy();
             if let Some(copied) = copied {
@@ -760,8 +779,10 @@ impl Editor {
         add("deeper", |e| e.edit(|d| d.change_level(true)));
         add("shallower", |e| e.edit(|d| d.change_level(false)));
         for (button, action) in [
-            (&self.bold, "win.bold"),
-            (&self.italic, "win.italic"),
+            (&self.formats[0].1, "win.bold"),
+            (&self.formats[1].1, "win.italic"),
+            (&self.formats[2].1, "win.underline"),
+            (&self.formats[3].1, "win.strike"),
             (&self.bulleted, "win.bulleted"),
             (&self.numbered, "win.numbered"),
         ] {

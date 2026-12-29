@@ -19,6 +19,11 @@ menu-select-all = _Seleziona tutto
 menu-format = F_ormato
 menu-bold = _Grassetto
 menu-italic = C_orsivo
+menu-underline = Sottolineat_o
+menu-strike = _Barrato
+menu-superscript = A_pice
+menu-subscript = Pe_dice
+menu-clear-styles = _Cancella formattazione
 menu-style = _Stile
 menu-bulleted = _Elenco puntato
 menu-numbered = Elenco _numerato
@@ -48,6 +53,8 @@ tip-bulleted = Elenco puntato (Ctrl+Maiusc+L)
 tip-numbered = Elenco numerato (Ctrl+Maiusc+N)
 tip-bold = Grassetto (Ctrl+B)
 tip-italic = Corsivo (Ctrl+I)
+tip-underline = Sottolineato (Ctrl+U)
+tip-strike = Barrato
 
 ## Status bar
 

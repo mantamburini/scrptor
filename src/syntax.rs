@@ -27,22 +27,41 @@ const INLINE_CALLS: &[&str] = &[
 pub enum Style {
     Bold,
     Italic,
+    Underline,
+    Strike,
+    Superscript,
+    Subscript,
 }
 
 impl Style {
-    /// The markup delimiter.
-    pub fn mark(self) -> &'static str {
+    /// Every style.
+    pub const ALL: [Self; 6] = [
+        Self::Bold,
+        Self::Italic,
+        Self::Underline,
+        Self::Strike,
+        Self::Superscript,
+        Self::Subscript,
+    ];
+
+    /// The markup delimiter, if there is one.
+    pub fn mark(self) -> Option<&'static str> {
         match self {
-            Self::Bold => "*",
-            Self::Italic => "_",
+            Self::Bold => Some("*"),
+            Self::Italic => Some("_"),
+            _ => None,
         }
     }
 
-    /// The function equivalent to the delimiter, needed inside words.
+    /// The function that applies the style.
     pub fn function(self) -> &'static str {
         match self {
             Self::Bold => "strong",
             Self::Italic => "emph",
+            Self::Underline => "underline",
+            Self::Strike => "strike",
+            Self::Superscript => "super",
+            Self::Subscript => "sub",
         }
     }
 
@@ -51,11 +70,10 @@ impl Style {
         match node.kind() {
             SyntaxKind::Strong => Some(Self::Bold),
             SyntaxKind::Emph => Some(Self::Italic),
-            SyntaxKind::FuncCall => match call_name(node).as_deref() {
-                Some("strong") => Some(Self::Bold),
-                Some("emph") => Some(Self::Italic),
-                _ => None,
-            },
+            SyntaxKind::FuncCall => {
+                let name = call_name(node)?;
+                Self::ALL.into_iter().find(|style| style.function() == name)
+            }
             _ => None,
         }
     }

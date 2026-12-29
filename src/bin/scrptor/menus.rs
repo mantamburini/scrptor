@@ -69,7 +69,15 @@ pub fn bar() -> gio::Menu {
     edit.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
 
     let format = gio::Menu::new();
+    let more = section(&[
+        ("menu-underline", "win.underline"),
+        ("menu-strike", "win.strike"),
+        ("menu-superscript", "win.superscript"),
+        ("menu-subscript", "win.subscript"),
+        ("menu-clear-styles", "win.clear-styles"),
+    ]);
     format.append_section(None, &formats());
+    format.append_section(None, &more);
     format.append_section(None, &lists());
 
     let view = section(&[

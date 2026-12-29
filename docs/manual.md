@@ -5,7 +5,7 @@
 - [Selecting](#selecting)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
 - [Lists](#lists)
-- [Bold and italic](#bold-and-italic)
+- [Character formats](#character-formats)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
 - [Typst code](#typst-code)
@@ -49,9 +49,13 @@ The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn 
 
 Typst only allows an item to go deeper if there is another item above it at the same level.
 
-## Bold and italic
+## Character formats
+
+Bold, italic, underline and strikethrough are in the toolbar; superscript and subscript in the **Format** menu. They can be combined.
 
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
+
+**Format > Clear Formatting** removes all of them from the selection or from the word.
 
 ## Copying and pasting
 
@@ -79,7 +83,9 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
 | Ctrl+A | select all |
-| Ctrl+B, Ctrl+I | bold, italic |
+| Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
+| Ctrl+., Ctrl+, | superscript, subscript |
+| Ctrl+\\ | clear formatting |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+Alt+0 | normal text |
 | Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |

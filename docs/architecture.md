@@ -22,7 +22,7 @@ In an empty paragraph, or after a trailing space, Typst draws nothing: the caret
 
 ## Bold inside words
 
-In Typst `*` and `_` are not delimiters between two letters. When needed, the editor uses the long form: `br#strong[ea]d`.
+In Typst `*` and `_` are not delimiters between two letters. When needed, the editor uses the long form: `br#strong[ea]d`. Underline and the other formats only exist as functions; if what follows could be read as more arguments, it is escaped: `#underline[word]\(s)`.
 
 ## Text inside functions
 
