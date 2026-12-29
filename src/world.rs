@@ -44,7 +44,7 @@ impl EditorWorld {
         let name = path
             .and_then(Path::file_name)
             .and_then(|n| VirtualPath::new(n.to_string_lossy().as_ref()).ok())
-            .unwrap_or_else(|| VirtualPath::new("senza-titolo.typ").expect("valid path"));
+            .unwrap_or_else(|| VirtualPath::new("untitled.typ").expect("valid path"));
         let id = RootedPath::new(VirtualRoot::Project, name).intern();
         let packages = SystemPackages::new(SystemDownloader::new("editor-typ"));
         Self {
@@ -93,7 +93,7 @@ impl World for EditorWorld {
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         if id == self.main.id() {
             return Err(FileError::Other(Some(
-                "il documento non può leggere se stesso".into(),
+                "the document cannot read itself".into(),
             )));
         }
         self.files.file(id)

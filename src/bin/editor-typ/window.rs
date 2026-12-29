@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use editor_typ::map::Hit;
-use editor_typ::model::{Copied, Document, NEW_DOCUMENT, Refusal};
+use editor_typ::model::{Copied, Document, Refusal, new_document};
 use editor_typ::syntax::Style;
 use gtk::{gdk, gio, glib};
 
+use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
 use crate::page_view::PageView;
 use crate::worker::{self, Answer, Job};
@@ -80,7 +81,7 @@ pub fn open(app: &adw::Application, file: Option<gio::File>) {
     editor.view.grab_focus();
     match file {
         Some(file) => editor.load(&file),
-        None => editor.replace_document(NEW_DOCUMENT, None),
+        None => editor.replace_document(&new_document(&document_language()), None),
     }
 }
 
@@ -120,12 +121,15 @@ impl Editor {
             .margin_bottom(4)
             .css_classes(["caption"])
             .build();
-        let bold = style_button("format-text-bold-symbolic", "Grassetto (Ctrl+B)");
-        let italic = style_button("format-text-italic-symbolic", "Corsivo (Ctrl+I)");
-        let title = adw::WindowTitle::new("Senza titolo", "");
+        let bold = style_button("format-text-bold-symbolic", &tr("tip-bold"));
+        let italic = style_button("format-text-italic-symbolic", &tr("tip-italic"));
+        let title = adw::WindowTitle::new(&tr("untitled"), "");
 
-        let styles = gtk::DropDown::from_strings(&menus::STYLES);
-        styles.set_tooltip_text(Some("Stile del paragrafo"));
+        let styles = {
+            let names = menus::STYLES.map(tr);
+            gtk::DropDown::from_strings(&names.each_ref().map(String::as_str))
+        };
+        styles.set_tooltip_text(Some(&tr("tip-style")));
         let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context()));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
@@ -134,32 +138,20 @@ impl Editor {
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
         let separator = || gtk::Separator::new(gtk::Orientation::Vertical);
-        tools.append(&button(
-            "document-new-symbolic",
-            "Nuovo (Ctrl+N)",
-            "win.new",
-        ));
+        tools.append(&button("document-new-symbolic", &tr("tip-new"), "win.new"));
         tools.append(&button(
             "document-open-symbolic",
-            "Apri (Ctrl+O)",
+            &tr("tip-open"),
             "win.open",
         ));
         tools.append(&button(
             "document-save-symbolic",
-            "Salva (Ctrl+S)",
+            &tr("tip-save"),
             "win.save",
         ));
         tools.append(&separator());
-        tools.append(&button(
-            "edit-undo-symbolic",
-            "Annulla (Ctrl+Z)",
-            "win.undo",
-        ));
-        tools.append(&button(
-            "edit-redo-symbolic",
-            "Ripeti (Ctrl+Maiusc+Z)",
-            "win.redo",
-        ));
+        tools.append(&button("edit-undo-symbolic", &tr("tip-undo"), "win.undo"));
+        tools.append(&button("edit-redo-symbolic", &tr("tip-redo"), "win.redo"));
         tools.append(&separator());
         tools.append(&styles);
         tools.append(&bold);
@@ -247,7 +239,7 @@ impl Editor {
                     self.failed.set(true);
                     self.pending.borrow_mut().clear();
                     self.status
-                        .set_text(&format!("Typst segnala un errore: {message}"));
+                        .set_text(&tr_with("status-error", "message", &message));
                 }
             }
             Answer::Pages { keep, images } => self.view.update_pages(&keep, images),
@@ -299,7 +291,7 @@ impl Editor {
             .borrow()
             .as_ref()
             .and_then(|f| f.basename())
-            .map_or("Senza titolo".into(), |n| n.to_string_lossy().into_owned());
+            .map_or(tr("untitled"), |n| n.to_string_lossy().into_owned());
         let mark = if doc.is_modified() { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
         self.window.set_title(Some(&name));
@@ -350,13 +342,11 @@ impl Editor {
         match result {
             Ok(()) => self.refresh(),
             Err(refusal) => {
-                self.status.set_text(match refusal {
-                    Refusal::Code => "Qui c'è codice Typst: non si modifica dalla pagina.",
-                    Refusal::Invalid => "Modifica annullata: avrebbe reso non valido il documento.",
-                    Refusal::Nothing => "",
-                    Refusal::List => {
-                        "Una voce di un elenco a più livelli non può diventare un titolo."
-                    }
+                self.status.set_text(&match refusal {
+                    Refusal::Code => tr("status-is-code"),
+                    Refusal::Invalid => tr("status-invalid"),
+                    Refusal::Nothing => String::new(),
+                    Refusal::List => tr("status-nested-list"),
                 });
                 // A selection may have been removed before the refusal.
                 self.after_move();
@@ -428,10 +418,7 @@ impl Editor {
                     }
                     Some(Hit::Code(range)) => {
                         let code: String = doc.text()[range].chars().take(120).collect();
-                        message = format!(
-                            "Codice Typst, non modificabile dalla pagina: {}",
-                            code.replace('\n', " ")
-                        );
+                        message = tr_with("status-code", "code", &code.replace('\n', " "));
                     }
                     None => {}
                 }
@@ -782,13 +769,13 @@ impl Editor {
     }
 
     /// For automatic tests: saves a picture of the window to the path in
-    /// `EDITOR_TYP_ISTANTANEA` whenever a file with the extension `.richiesta` appears.
+    /// `EDITOR_TYP_SNAPSHOT` whenever a file with the extension `.request` appears.
     #[cfg(debug_assertions)]
     fn connect_snapshot(self: &Rc<Self>) {
-        let Some(path) = std::env::var_os("EDITOR_TYP_ISTANTANEA") else {
+        let Some(path) = std::env::var_os("EDITOR_TYP_SNAPSHOT") else {
             return;
         };
-        let request = std::path::PathBuf::from(&path).with_extension("richiesta");
+        let request = std::path::PathBuf::from(&path).with_extension("request");
         let editor = Rc::downgrade(self);
         glib::timeout_add_local(Duration::from_millis(50), move || {
             let Some(editor) = editor.upgrade() else {
@@ -815,14 +802,11 @@ impl Editor {
         if !self.document.borrow().is_modified() {
             return true;
         }
-        let dialog = adw::AlertDialog::new(
-            Some("Salvare le modifiche?"),
-            Some("Le modifiche non salvate andranno perse."),
-        );
+        let dialog = adw::AlertDialog::new(Some(&tr("unsaved-title")), Some(&tr("unsaved-body")));
         dialog.add_responses(&[
-            ("cancel", "Annulla"),
-            ("discard", "Non salvare"),
-            ("save", "Salva"),
+            ("cancel", &tr("answer-cancel")),
+            ("discard", &tr("answer-discard")),
+            ("save", &tr("answer-save")),
         ]);
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -837,7 +821,7 @@ impl Editor {
 
     fn dialog(&self, title: &str) -> gtk::FileDialog {
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Documenti Typst"));
+        filter.set_name(Some(&tr("file-type")));
         filter.add_pattern("*.typ");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
@@ -851,7 +835,11 @@ impl Editor {
         if !self.confirm_discard().await {
             return;
         }
-        if let Ok(file) = self.dialog("Apri").open_future(Some(&self.window)).await {
+        if let Ok(file) = self
+            .dialog(&tr("dialog-open"))
+            .open_future(Some(&self.window))
+            .await
+        {
             self.load(&file);
         }
     }
@@ -859,7 +847,7 @@ impl Editor {
     fn load(&self, file: &gio::File) {
         let loaded = file.load_contents(gio::Cancellable::NONE);
         let result = loaded.map_err(|e| e.to_string()).and_then(|(bytes, etag)| {
-            let text = std::str::from_utf8(&bytes).map_err(|_| "non è testo UTF-8".to_owned())?;
+            let text = std::str::from_utf8(&bytes).map_err(|_| tr("not-utf8"))?;
             Ok((text.to_owned(), etag))
         });
         match result {
@@ -871,9 +859,9 @@ impl Editor {
             }
             Err(error) => {
                 if self.version.get() == 0 {
-                    self.replace_document(NEW_DOCUMENT, None);
+                    self.replace_document(&new_document(&document_language()), None);
                 }
-                self.alert("Impossibile aprire il file", &error);
+                self.alert(&tr("open-failed"), &error);
             }
         }
     }
@@ -896,8 +884,8 @@ impl Editor {
         let (file, is_new) = match known {
             Some(file) if !choose => (file, false),
             _ => {
-                let dialog = self.dialog("Salva");
-                dialog.set_initial_name(Some("documento.typ"));
+                let dialog = self.dialog(&tr("dialog-save"));
+                dialog.set_initial_name(Some(&tr("default-file-name")));
                 match dialog.save_future(Some(&self.window)).await {
                     Ok(file) => (file, true),
                     Err(_) => return false,
@@ -924,13 +912,12 @@ impl Editor {
         if let Err(error) = &result
             && error.matches(gio::IOErrorEnum::WrongEtag)
         {
-            let dialog = adw::AlertDialog::new(
-                Some("Il file è cambiato sul disco"),
-                Some(
-                    "Un altro programma lo ha modificato dopo l'apertura. Sovrascrivendolo si perdono quelle modifiche.",
-                ),
-            );
-            dialog.add_responses(&[("cancel", "Annulla"), ("overwrite", "Sovrascrivi")]);
+            let dialog =
+                adw::AlertDialog::new(Some(&tr("changed-title")), Some(&tr("changed-body")));
+            dialog.add_responses(&[
+                ("cancel", &tr("answer-cancel")),
+                ("overwrite", &tr("answer-overwrite")),
+            ]);
             dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
             dialog.set_close_response("cancel");
             if dialog.choose_future(Some(&self.window)).await != "overwrite" {
@@ -951,11 +938,11 @@ impl Editor {
                     self.refresh();
                 }
                 self.update_state();
-                self.status.set_text("Salvato.");
+                self.status.set_text(&tr("status-saved"));
                 true
             }
             Err(error) => {
-                self.alert("Impossibile salvare", error.message());
+                self.alert(&tr("save-failed"), error.message());
                 false
             }
         }
@@ -963,7 +950,7 @@ impl Editor {
 
     fn alert(&self, title: &str, body: &str) {
         let dialog = adw::AlertDialog::new(Some(title), Some(body));
-        dialog.add_response("ok", "Chiudi");
+        dialog.add_response("ok", &tr("answer-close"));
         dialog.present(Some(&self.window));
     }
 }

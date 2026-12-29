@@ -1,6 +1,6 @@
 //! Measures how long a keystroke takes to show up, on an invented long document.
 //!
-//! Usage: `cargo run --example misura [paragraphs]`
+//! Usage: `cargo run --example latency [paragraphs]`
 
 use std::time::{Duration, Instant};
 
@@ -11,24 +11,15 @@ use editor_typ::world::{EditorWorld, load_fonts};
 
 fn sample(paragraphs: usize) -> String {
     let words = [
-        "monte",
-        "sentiero",
-        "acqua",
-        "luce",
-        "perché",
-        "camminare",
-        "pietra",
-        "vento",
-        "sera",
-        "lungo",
+        "mountain", "path", "water", "light", "café", "walking", "stone", "wind", "evening", "long",
     ];
     let mut text = String::from(
-        "#set page(paper: \"a4\", numbering: \"1\")\n#set text(lang: \"it\")\n#set par(justify: true)\n#outline()\n\n",
+        "#set page(paper: \"a4\", numbering: \"1\")\n#set text(lang: \"en\")\n#set par(justify: true)\n#outline()\n\n",
     );
     let mut n = 7usize;
     for p in 0..paragraphs {
         if p % 12 == 0 {
-            text += &format!("= Capitolo {}\n\n", p / 12 + 1);
+            text += &format!("= Chapter {}\n\n", p / 12 + 1);
         }
         for w in 0..110 {
             n = (n * 31 + 17) % 10_007;
@@ -40,9 +31,9 @@ fn sample(paragraphs: usize) -> String {
             };
         }
         text += if p % 9 == 0 {
-            "fine#footnote[Una nota inventata.].\n\n"
+            "end#footnote[An invented note.].\n\n"
         } else {
-            "fine.\n\n"
+            "end.\n\n"
         };
     }
     text
@@ -52,7 +43,7 @@ fn report(name: &str, times: &mut [Duration]) {
     times.sort();
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     println!(
-        "{name:<34} mediana {:6.1} ms   95% {:6.1} ms   max {:6.1} ms",
+        "{name:<34} median  {:6.1} ms   95% {:6.1} ms   max {:6.1} ms",
         ms(times[times.len() / 2]),
         ms(times[times.len() * 95 / 100]),
         ms(times[times.len() - 1]),
@@ -63,7 +54,7 @@ fn report(name: &str, times: &mut [Duration]) {
 fn split(text: &str) {
     let mut world = EditorWorld::new(None, load_fonts());
     let (mut compile, mut map) = (vec![], vec![]);
-    let at = text.len() / 2 + text[text.len() / 2..].find("monte").expect("a word");
+    let at = text.len() / 2 + text[text.len() / 2..].find("mountain").expect("a word");
     for i in 0..9 {
         let edited = format!("{}{}{}", &text[..at], "a".repeat(i), &text[at..]);
         world.set_text(&edited);
@@ -77,8 +68,8 @@ fn split(text: &str) {
         PageMap::new(&document, world.main_source(), None);
         map.push(t.elapsed());
     }
-    report("solo Typst", &mut compile);
-    report("solo mappa", &mut map);
+    report("Typst alone", &mut compile);
+    report("map alone", &mut map);
 }
 
 fn main() {
@@ -90,7 +81,7 @@ fn main() {
     let start = Instant::now();
     let mut engine = Engine::new(None);
     println!(
-        "avvio e caratteri: {:.0} ms",
+        "start and fonts: {:.0} ms",
         start.elapsed().as_secs_f64() * 1000.0
     );
     let mut doc = Document::new(&text);
@@ -102,19 +93,19 @@ fn main() {
         .pages()
         .len();
     println!(
-        "{pages} pagine, {} KB; prima impaginazione {:.0} ms",
+        "{pages} pages, {} KB; first layout {:.0} ms",
         text.len() / 1024,
         start.elapsed().as_secs_f64() * 1000.0
     );
 
-    for (name, share) in [("inizio", 0.02), ("meta'", 0.5), ("fine", 0.97)] {
+    for (name, share) in [("start", 0.02), ("middle", 0.5), ("end", 0.97)] {
         let mut at = (text.len() as f64 * share) as usize;
         while !doc.text().is_char_boundary(at) || !doc.text()[at..].starts_with(' ') {
             at += 1;
         }
         doc.set_caret(at, false);
         let (mut edit, mut layout, mut locate, mut draw) = (vec![], vec![], vec![], vec![]);
-        for ch in " parole nuove".chars() {
+        for ch in " some new words".chars() {
             let t = Instant::now();
             doc.insert(&ch.to_string()).expect("typed");
             edit.push(t.elapsed());
@@ -132,11 +123,11 @@ fn main() {
             draw.push(t.elapsed());
         }
         println!("-- {name}");
-        report("modifica del testo", &mut edit);
-        report("impaginazione e mappa", &mut layout);
-        report("ricerca del cursore", &mut locate);
-        report("disegno della pagina", &mut draw);
+        report("text edit", &mut edit);
+        report("layout and map", &mut layout);
+        report("caret lookup", &mut locate);
+        report("page drawing", &mut draw);
     }
-    println!("-- parti");
+    println!("-- parts");
     split(&text);
 }

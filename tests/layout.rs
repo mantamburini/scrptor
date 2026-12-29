@@ -17,7 +17,7 @@ fn spot(engine: &mut Engine, doc: &Document) -> Spot {
 fn every_character_can_be_clicked() {
     let mut engine = Engine::new(None);
     let doc = Document::new(
-        "#set text(lang: \"it\")\n= Titolo\n\nPerché \"no\" -- uno *due* officina \\# fine.\n\n- voce",
+        "#set text(lang: \"en\")\n= Title\n\nCafé \"no\" -- one *two* office \\# end.\n\n- item",
     );
     let layout = engine.layout(&doc).unwrap();
     let cells = layout.map.cells(0);
@@ -26,10 +26,7 @@ fn every_character_can_be_clicked() {
         .filter(|c| c.editable)
         .map(|c| &doc.text()[c.range.clone()])
         .collect();
-    assert_eq!(
-        seen,
-        "TitoloPerché \"no\" -- uno due officina \\# fine.voce"
-    );
+    assert_eq!(seen, "TitleCafé \"no\" -- one two office \\# end.item");
     for cell in cells.iter().filter(|c| c.editable) {
         let y = (cell.top + cell.bottom) / 2.0;
         let left = layout.map.hit(doc.text(), 0, cell.x0 + 0.05, y);
@@ -40,7 +37,7 @@ fn every_character_can_be_clicked() {
 #[test]
 fn caret_is_visible_where_typst_draws_nothing() {
     let mut engine = Engine::new(None);
-    let mut doc = Document::new("uno\n\ndue");
+    let mut doc = Document::new("one\n\ntwo");
     doc.set_caret(3, false);
     let first = spot(&mut engine, &doc);
     doc.enter().unwrap();
@@ -48,7 +45,7 @@ fn caret_is_visible_where_typst_draws_nothing() {
     assert!(empty.top > first.top + 10.0, "{first:?} {empty:?}");
     assert!((empty.x - 70.87).abs() < 0.1, "{empty:?}");
 
-    for text in ["ciao ", "= ", "- a\n- ", ""] {
+    for text in ["hello ", "= ", "- a\n- ", ""] {
         let mut doc = Document::new(text);
         doc.set_caret(text.len(), false);
         spot(&mut engine, &doc);
@@ -65,7 +62,7 @@ fn caret_moves_while_typing() {
     let mut engine = Engine::new(None);
     let mut doc = Document::new("");
     let mut last = spot(&mut engine, &doc);
-    for ch in ["C", "i", "a", "o", " ", "\"", "m", "\"", " ", "#", "*"] {
+    for ch in ["H", "e", "y", "!", " ", "\"", "m", "\"", " ", "#", "*"] {
         doc.insert(ch).unwrap();
         let now = spot(&mut engine, &doc);
         assert!(now.x > last.x, "{ch:?}: {last:?} -> {now:?}");
@@ -76,15 +73,15 @@ fn caret_moves_while_typing() {
 #[test]
 fn up_and_down() {
     let mut engine = Engine::new(None);
-    let mut doc = Document::new("uno\n\ndue\n\n#pagebreak()\n\ntre");
+    let mut doc = Document::new("one\n\ntwo\n\n#pagebreak()\n\nthe");
     let layout = engine.layout(&doc).unwrap();
     let from = layout.map.locate(doc.text(), 1, None).unwrap();
-    let due = layout.map.vertical(doc.text(), from, from.x, true).unwrap();
-    assert_eq!(due, 6);
-    let from = layout.map.locate(doc.text(), due, None).unwrap();
-    let tre = layout.map.vertical(doc.text(), from, from.x, true).unwrap();
-    assert_eq!(&doc.text()[tre..], "e");
-    let from = layout.map.locate(doc.text(), tre, None).unwrap();
+    let two = layout.map.vertical(doc.text(), from, from.x, true).unwrap();
+    assert_eq!(two, 6);
+    let from = layout.map.locate(doc.text(), two, None).unwrap();
+    let the = layout.map.vertical(doc.text(), from, from.x, true).unwrap();
+    assert_eq!(&doc.text()[the..], "he");
+    let from = layout.map.locate(doc.text(), the, None).unwrap();
     assert_eq!(
         layout.map.vertical(doc.text(), from, from.x, false),
         Some(6)
@@ -95,14 +92,14 @@ fn up_and_down() {
 #[test]
 fn line_edges() {
     let mut engine = Engine::new(None);
-    let doc = Document::new("prima riga \\\nseconda riga");
+    let doc = Document::new("first line \\\nsecond line");
     let layout = engine.layout(&doc).unwrap();
     let from = layout.map.locate(doc.text(), 3, None).unwrap();
     assert_eq!(layout.map.line_edge(doc.text(), from, true), Some(10));
     assert_eq!(layout.map.line_edge(doc.text(), from, false), Some(0));
     let from = layout.map.locate(doc.text(), 16, None).unwrap();
     assert_eq!(layout.map.line_edge(doc.text(), from, false), Some(13));
-    assert_eq!(layout.map.line_edge(doc.text(), from, true), Some(25));
+    assert_eq!(layout.map.line_edge(doc.text(), from, true), Some(24));
 }
 
 #[test]
@@ -126,6 +123,6 @@ fn generated_content_is_code() {
 #[test]
 fn errors_are_reported() {
     let mut engine = Engine::new(None);
-    let error = engine.layout(&Document::new("a #ignota b")).err().unwrap();
+    let error = engine.layout(&Document::new("a #unknown b")).err().unwrap();
     assert!(error.contains("unknown variable"), "{error}");
 }

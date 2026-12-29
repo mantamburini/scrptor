@@ -1,0 +1,77 @@
+# Manual
+
+- [Opening and saving](#opening-and-saving)
+- [Writing](#writing)
+- [Selecting](#selecting)
+- [Headings and paragraph styles](#headings-and-paragraph-styles)
+- [Bold and italic](#bold-and-italic)
+- [Copying and pasting](#copying-and-pasting)
+- [Right button](#right-button)
+- [Typst code](#typst-code)
+- [Language](#language)
+- [Shortcuts](#shortcuts)
+
+## Opening and saving
+
+The commands are in the **File** menu and in the toolbar. A file can also be opened from the terminal: `editor-typ document.typ`.
+
+The dot before the file name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
+
+## Writing
+
+Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) appear as they are: the editor takes care of writing them correctly in the file.
+
+- **Enter:** new paragraph; in a list, new item. On an empty item it ends the list.
+- **Shift+Enter:** line break in the same paragraph.
+- **Backspace at the start of a heading or item:** turns it into normal text.
+
+Typst has no empty paragraphs or double spaces: pressing Enter or Space more than once has no effect.
+
+## Selecting
+
+With the mouse, by dragging or with a double click on the word; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
+
+If the selection spans more cells of a table, the text is deleted and the cells stay. Rules such as `#set` inside the selection are not deleted.
+
+## Headings and paragraph styles
+
+The list in the toolbar shows the style of the paragraph with the caret: **Normal**, **Heading 1**, **Heading 2**, **Heading 3**. Choosing another one changes the paragraph, or all the selected ones. The same styles are in **Format > Style** and in the right button menu.
+
+The look of the headings depends on the document: the editor only writes the level (`=`, `==`, `===`). An item of a nested list cannot become a heading.
+
+## Bold and italic
+
+They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
+
+## Copying and pasting
+
+Formatting is kept between documents open in the same program. From other programs only the text arrives: every line becomes a paragraph.
+
+## Right button
+
+It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+
+## Typst code
+
+Formulas, images, tables of contents and anything else produced by code are shown typeset but cannot be edited on the page: clicking them shows the code in the bar at the bottom. The text *inside* a function, for example in a column or in a table cell, can be edited as usual.
+
+## Language
+
+The interface follows the language of the system: English or, for now, Italian. New documents are set to the language of the system too, which matters for hyphenation and quotation marks.
+
+## Shortcuts
+
+| Keys | Effect |
+| --- | --- |
+| Ctrl+N, Ctrl+O | new, open |
+| Ctrl+S, Ctrl+Shift+S | save, save as |
+| Ctrl+W | close |
+| Ctrl+Z, Ctrl+Shift+Z | undo, redo |
+| Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
+| Ctrl+A | select all |
+| Ctrl+B, Ctrl+I | bold, italic |
+| Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
+| Ctrl+Alt+0 | normal text |
+| Ctrl+arrows | previous or next word |
+| Ctrl+Home, Ctrl+End | start or end of the document |
+| Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size |

@@ -1,5 +1,6 @@
 //! Graphical interface of the editor (GTK 4 and libadwaita).
 
+mod i18n;
 mod menus;
 mod page_view;
 mod window;

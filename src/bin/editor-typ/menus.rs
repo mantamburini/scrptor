@@ -2,71 +2,74 @@
 
 use gtk::gio;
 
-/// The paragraph styles, in the order of their title level.
-pub const STYLES: [&str; 4] = ["Normale", "Titolo 1", "Titolo 2", "Titolo 3"];
+use crate::i18n::tr;
+
+/// The labels of the paragraph styles, in the order of their heading level.
+pub const STYLES: [&str; 4] = [
+    "style-normal",
+    "style-heading-1",
+    "style-heading-2",
+    "style-heading-3",
+];
 
 fn section(items: &[(&str, &str)]) -> gio::Menu {
     let menu = gio::Menu::new();
     for (label, action) in items {
-        menu.append(Some(label), Some(action));
+        menu.append(Some(&tr(label)), Some(action));
     }
     menu
 }
 
 fn styles() -> gio::Menu {
     let menu = gio::Menu::new();
-    for (level, name) in STYLES.iter().enumerate() {
-        menu.append(Some(name), Some(&format!("win.heading({level})")));
+    for (level, label) in STYLES.iter().enumerate() {
+        menu.append(Some(&tr(label)), Some(&format!("win.heading({level})")));
     }
     menu
 }
 
 fn clipboard() -> gio::Menu {
     section(&[
-        ("_Taglia", "win.cut"),
-        ("_Copia", "win.copy"),
-        ("_Incolla", "win.paste"),
+        ("menu-cut", "win.cut"),
+        ("menu-copy", "win.copy"),
+        ("menu-paste", "win.paste"),
     ])
 }
 
 fn formats() -> gio::Menu {
-    let menu = section(&[("_Grassetto", "win.bold"), ("C_orsivo", "win.italic")]);
-    menu.append_submenu(Some("_Stile"), &styles());
+    let menu = section(&[("menu-bold", "win.bold"), ("menu-italic", "win.italic")]);
+    menu.append_submenu(Some(&tr("menu-style")), &styles());
     menu
 }
 
 /// The menu bar.
 pub fn bar() -> gio::Menu {
     let file = gio::Menu::new();
-    file.append_section(
-        None,
-        &section(&[("_Nuovo", "win.new"), ("_Apri…", "win.open")]),
-    );
-    file.append_section(
-        None,
-        &section(&[("_Salva", "win.save"), ("Salva _con nome…", "win.save-as")]),
-    );
-    file.append_section(None, &section(&[("_Chiudi", "window.close")]));
+    for items in [
+        &[("menu-new", "win.new"), ("menu-open", "win.open")][..],
+        &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
+        &[("menu-close", "window.close")],
+    ] {
+        file.append_section(None, &section(items));
+    }
 
     let edit = gio::Menu::new();
-    edit.append_section(
-        None,
-        &section(&[("_Annulla", "win.undo"), ("_Ripeti", "win.redo")]),
-    );
+    let history = section(&[("menu-undo", "win.undo"), ("menu-redo", "win.redo")]);
+    edit.append_section(None, &history);
     edit.append_section(None, &clipboard());
-    edit.append_section(None, &section(&[("_Seleziona tutto", "win.select-all")]));
+    edit.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
 
     let view = section(&[
-        ("_Ingrandisci", "win.zoom-in"),
-        ("_Riduci", "win.zoom-out"),
-        ("_Dimensione reale", "win.zoom-reset"),
+        ("menu-zoom-in", "win.zoom-in"),
+        ("menu-zoom-out", "win.zoom-out"),
+        ("menu-zoom-reset", "win.zoom-reset"),
     ]);
 
     let bar = gio::Menu::new();
-    bar.append_submenu(Some("_File"), &file);
-    bar.append_submenu(Some("_Modifica"), &edit);
-    bar.append_submenu(Some("F_ormato"), &formats());
-    bar.append_submenu(Some("_Visualizza"), &view);
+    bar.append_submenu(Some(&tr("menu-file")), &file);
+    bar.append_submenu(Some(&tr("menu-edit")), &edit);
+    bar.append_submenu(Some(&tr("menu-format")), &formats());
+    bar.append_submenu(Some(&tr("menu-view")), &view);
     bar
 }
 
@@ -75,6 +78,6 @@ pub fn context() -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &clipboard());
     menu.append_section(None, &formats());
-    menu.append_section(None, &section(&[("Seleziona _tutto", "win.select-all")]));
+    menu.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
     menu
 }

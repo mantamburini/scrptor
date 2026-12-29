@@ -45,7 +45,7 @@ pub fn start() -> (Sender<Job>, async_channel::Receiver<Answer>) {
     let (jobs, inbox) = channel();
     let (outbox, answers) = async_channel::unbounded();
     thread::Builder::new()
-        .name("impaginazione".into())
+        .name("layout".into())
         .stack_size(16 * 1024 * 1024)
         .spawn(move || run(&inbox, &outbox))
         .expect("the system can start a thread");

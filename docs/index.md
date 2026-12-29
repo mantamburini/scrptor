@@ -1,6 +1,7 @@
-# Documentazione
+# Documentation
 
-- [Manuale](manuale.md): come si usa l'editor
-- [Roadmap](roadmap.md): cosa è fatto, qual è il prossimo punto, decisioni aperte
-- [Architettura](architettura.md): come una pagina impaginata diventa modificabile
-- [Limiti e misure](limiti.md): cosa manca e quanto è veloce
+- [Manual](manual.md): how to use the editor
+- [Roadmap](roadmap.md): what is done, what comes next, open decisions
+- [Architecture](architecture.md): how a typeset page becomes editable
+- [Limitations and measurements](limitations.md): what is missing and how fast it is
+- [Translations](translations.md): how to translate the interface

@@ -1,27 +1,27 @@
 # editor-typ
 
-![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) ![Stato](https://img.shields.io/badge/stato-prototipo-red)
+![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) ![Status](https://img.shields.io/badge/status-prototype-red)
 
-Prototipo di editor visuale per Typst: si scrive direttamente sulla pagina impaginata e il risultato è un normale file `.typ`. Nome provvisorio.
+Prototype of a visual editor for Typst: you write directly on the typeset page and get a plain `.typ` file. The name is provisional.
 
-La pagina sullo schermo è quella prodotta dal compilatore Typst, incorporato nel programma. Non c'è un formato intermedio: ogni tasto è una piccola modifica al testo del `.typ`, quindi il codice che l'editor non sa modificare resta com'è e viene comunque mostrato impaginato.
+The page on the screen is the one produced by the Typst compiler, which is built into the program. There is no intermediate format: every key is a small change to the text of the `.typ` file, so the code that the editor cannot edit stays as it is and is still shown typeset.
 
-## Requisiti
+## Requirements
 
-- Linux con GTK 4.12 e libadwaita 1.5, o successivi
-- Rust 1.92 o successivo
-- OpenSSL e `pkg-config`
+- Linux with GTK 4.12 and libadwaita 1.5, or later
+- Rust 1.92 or later
+- OpenSSL and `pkg-config`
 
-Su Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita openssl pkgconf`.
+On Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita openssl pkgconf`.
 
-## Uso
+## Usage
 
 ```bash
-cargo build --release                       # la prima volta servono diversi minuti
-target/release/editor-typ                   # nuovo documento
-target/release/editor-typ documento.typ     # apre un file
+cargo build --release                      # the first time takes several minutes
+target/release/editor-typ                  # new document
+target/release/editor-typ document.typ     # opens a file
 ```
 
-Comandi e scorciatoie: [docs/manuale.md](docs/manuale.md).
+The interface is in English, or in Italian on Italian systems. Commands and shortcuts: [docs/manual.md](docs/manual.md).
 
-Roadmap, limiti, architettura e misure: [docs/index.md](docs/index.md).
+Roadmap, limitations, architecture and measurements: [docs/index.md](docs/index.md).

@@ -1,0 +1,43 @@
+# Architecture
+
+## The path of a key
+
+1. `model.rs` turns the key into a change to the Typst text. Special characters are escaped: `#` becomes `\#`.
+2. If the change introduces a syntax error that was not there before, it is undone.
+3. A separate thread (`worker.rs`) lays out the new text with Typst and draws only the visible pages that changed. If more keys arrive together, only the last version is laid out.
+4. `map.rs` reads from the page the position of every glyph and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret.
+
+| File | Purpose |
+| --- | --- |
+| `src/model.rs` | text, caret, selection, undo, clipboard, headings |
+| `src/syntax.rs` | tells text, formatting and code apart |
+| `src/map.rs` | map between page and text |
+| `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
+| `src/bin/editor-typ/` | GTK interface |
+| `i18n/` | labels, see [Translations](translations.md) |
+
+## The placeholder
+
+In an empty paragraph, or after a trailing space, Typst draws nothing: the caret would have no position. In these cases a non-breaking space is added **only to the copy of the text sent to the compiler**. It is never in the document or in the saved file.
+
+## Bold inside words
+
+In Typst `*` and `_` are not delimiters between two letters. When needed, the editor uses the long form: `br#strong[ea]d`.
+
+## Text inside functions
+
+Text can be inside functions the editor does not know: `#columns(2)[...]`, cells, templates. Deleting, copying, formatting and headings go into the content between square brackets and leave the code around it untouched.
+
+## Clipboard
+
+Other programs get plain text. The editor also remembers the Typst version of the last copy, and uses it if the clipboard still holds the same text.
+
+## Tests
+
+```bash
+cargo test                               # model, map and labels
+tests/gui/run.sh /tmp/editor-test        # the real program, in an invisible graphical session
+cargo run --release --example latency    # timings on a document of about 90 pages
+```
+
+The graphical test needs `mutter`, PyGObject and a development build (`cargo build`). It does not touch the user's session. To run only some of the tests, add their names: `tests/gui/run.sh /tmp/editor-test basics`.

@@ -1,6 +1,6 @@
 """Drives the real program in an isolated, invisible GNOME session.
 
-Usage: tests/gui/prova.sh OUTPUT_FOLDER (it prepares the isolated session).
+Usage: tests/gui/run.sh OUTPUT_FOLDER (it prepares the isolated session).
 Needs mutter and PyGObject. The debug build must exist.
 """
 
@@ -17,19 +17,19 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib  # noqa: E402
 
 PROGRAM = Path(__file__).parents[2] / "target/debug/editor-typ"
 OUT = Path(sys.argv[1])
-START = '#set page(paper: "a4")\n#set text(lang: "it")\n\n= Prova\n\nPrimo paragrafo.\n\n#outline()\n'
+START = '#set page(paper: "a4")\n#set text(lang: "en")\n\n= Trial\n\nFirst paragraph.\n\n#outline()\n'
 
 
 class Session:
     def __init__(self) -> None:
         self.env = os.environ | {
-            "WAYLAND_DISPLAY": "prova-0",
+            "WAYLAND_DISPLAY": "test-0",
             "GSETTINGS_BACKEND": "memory",
             "GDK_BACKEND": "wayland",
-            "EDITOR_TYP_ISTANTANEA": str(OUT / "finestra.png"),
+            "EDITOR_TYP_SNAPSHOT": str(OUT / "window.png"),
         }
         self.mutter = subprocess.Popen(
-            ["mutter", "--headless", "--wayland", "--no-x11", "--wayland-display", "prova-0",
+            ["mutter", "--headless", "--wayland", "--no-x11", "--wayland-display", "test-0",
              "--virtual-monitor", "1100x1000"],
             env=self.env, stderr=open(OUT / "mutter.log", "w"),
         )
@@ -73,9 +73,9 @@ class Session:
 
     def picture(self, program, name: str) -> None:
         time.sleep(0.4)
-        shot = OUT / "finestra.png"
+        shot = OUT / "window.png"
         shot.unlink(missing_ok=True)
-        (OUT / "finestra.richiesta").touch()
+        (OUT / "window.request").touch()
         for _ in range(50):
             time.sleep(0.1)
             if shot.exists():
@@ -87,40 +87,40 @@ class Session:
 
 def basics(session: Session) -> None:
     """Typing, bold, italics, clicking and saving."""
-    document = OUT / "documento.typ"
+    document = OUT / "document.typ"
     document.write_text(START)
     program = subprocess.Popen([PROGRAM, document], env=session.env)
     try:
         time.sleep(4)
-        session.picture(program, "1-aperto.png")
+        session.picture(program, "1-open.png")
         session.key("Control_L", "Home")
         session.key("Down")
         session.key("End")
-        session.type(" Perché #1 costa 5$, ")
+        session.type(" Café #1 costs 5$, ")
         session.key("Control_L", "b")
-        session.type("molto")
+        session.type("very")
         session.key("Control_L", "b")
-        session.type(" davvero.")
+        session.type(" much.")
         session.key("Return")
-        session.picture(program, "2-scritto.png")
-        session.type("Altro testo")
+        session.picture(program, "2-typed.png")
+        session.type("Other text")
         session.key("Shift_L", "Control_L", "Left")
         session.key("Control_L", "i")
-        session.picture(program, "3-corsivo.png")
+        session.picture(program, "3-italic.png")
         session.key("Control_L", "s")
         time.sleep(0.5)
         expected = START.replace(
-            "Primo paragrafo.",
-            "Primo paragrafo. Perché \\#1 costa 5\\$, *molto* davvero.\n\nAltro _testo_",
+            "First paragraph.",
+            "First paragraph. Café \\#1 costs 5\\$, *very* much.\n\nOther _text_",
         )
         assert document.read_text() == expected, "unexpected text"
         session.key("Control_L", "Home")
         session.click(300, 366)
         session.type("X")
-        session.picture(program, "4-clic.png")
+        session.picture(program, "4-click.png")
         session.key("Control_L", "s")
         time.sleep(0.5)
-        assert "= ProvaX" in document.read_text(), "the click missed the title"
+        assert "= TrialX" in document.read_text(), "the click missed the title"
         assert program.poll() is None, "the program crashed"
     finally:
         program.terminate()
@@ -129,29 +129,29 @@ def basics(session: Session) -> None:
 
 def long_document(session: Session) -> None:
     """Fast typing on about 90 pages: slow layouts must not lose characters."""
-    paragraph = "sentiero lungo la montagna verso sera " * 18
-    start = '#set page(paper: "a4")\n\nInizio.\n\n' + f"{paragraph.strip()}.\n\n" * 500
-    document = OUT / "lungo.typ"
+    paragraph = "a long path over the mountain at evening " * 18
+    start = '#set page(paper: "a4")\n\nStart.\n\n' + f"{paragraph.strip()}.\n\n" * 500
+    document = OUT / "long.typ"
     document.write_text(start)
     program = subprocess.Popen([PROGRAM, document], env=session.env)
     try:
         time.sleep(6)
         session.key("Control_L", "Home")
         session.key("End")
-        typed = " Questo testo viene scritto molto in fretta, senza aspettare la pagina."
+        typed = " This text is typed very fast, without waiting for the page."
         session.type(typed)
         session.key("Control_L", "s")
         time.sleep(1.5)
-        assert document.read_text() == start.replace("Inizio.", "Inizio." + typed, 1), "lost text"
+        assert document.read_text() == start.replace("Start.", "Start." + typed, 1), "lost text"
         session.key("Control_L", "End")
         time.sleep(1)
-        session.type(" Fine")
-        session.picture(program, "5-lungo.png")
+        session.type(" End")
+        session.picture(program, "5-long.png")
         # Unsaved changes: closing must ask, not quit.
         session.key("Control_L", "w")
         time.sleep(0.7)
         assert program.poll() is None, "closed without asking"
-        session.picture(program, "6-chiusura.png")
+        session.picture(program, "6-closing.png")
     finally:
         program.terminate()
         program.wait(5)
@@ -159,8 +159,8 @@ def long_document(session: Session) -> None:
 
 def highlight_centre(session: Session, program) -> tuple[float, float]:
     """The middle of the first line of selected text (light blue pixels)."""
-    session.picture(program, "9-selezione.png")
-    image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "9-selezione.png"))
+    session.picture(program, "9-selection.png")
+    image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "9-selection.png"))
     pixels, stride, step = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
     found = []
     for y in range(130, image.get_height() - 40):
@@ -175,8 +175,8 @@ def highlight_centre(session: Session, program) -> tuple[float, float]:
 
 def menus_and_selection(session: Session) -> None:
     """Deleting selections inside functions, right button, titles, copy and paste."""
-    document = OUT / "colonne.typ"
-    document.write_text("#columns(2)[\n  Prima parola qui.\n\n  Seconda riga.\n]\n")
+    document = OUT / "columns.typ"
+    document.write_text("#columns(2)[\n  First word here.\n\n  Second line.\n]\n")
     program = subprocess.Popen([PROGRAM, document], env=session.env)
 
     def saved() -> str:
@@ -189,20 +189,20 @@ def menus_and_selection(session: Session) -> None:
         session.key("Control_L", "Home")
         session.key("Shift_L", "Control_L", "Right")
         session.key("Delete")
-        assert "[\n  parola qui." in saved() or "[\n   parola qui." in saved(), saved()
+        assert "[\n  word here." in saved() or "[\n   word here." in saved(), saved()
         session.key("Control_L", "z")
         session.key("Control_L", "Home")
         session.key("Shift_L", "Control_L", "Right")
         session.key("BackSpace")
-        assert "Prima" not in saved(), saved()
+        assert "First" not in saved(), saved()
         session.key("Control_L", "z")
-        assert "Prima parola qui." in saved(), saved()
+        assert "First word here." in saved(), saved()
 
         # Title from the keyboard, then back to normal text.
         session.key("Control_L", "Home")
         session.key("Control_L", "Alt_L", "2")
-        assert "  == Prima parola qui." in saved(), saved()
-        session.picture(program, "10-titolo.png")
+        assert "  == First word here." in saved(), saved()
+        session.picture(program, "10-heading.png")
         session.key("Control_L", "Alt_L", "0")
         assert "==" not in saved(), saved()
 
@@ -212,9 +212,9 @@ def menus_and_selection(session: Session) -> None:
         session.key("Control_L", "End")
         session.key("Control_L", "v")
         time.sleep(0.4)
-        assert saved().count("Prima parola qui.") == 2, saved()
+        assert saved().count("First word here.") == 2, saved()
 
-        # Right button on the selection: the first entry is "Taglia".
+        # Right button on the selection: the first entry is "Cut".
         session.key("Control_L", "Home")
         session.key("Shift_L", "End")
         x, y = highlight_centre(session, program)
@@ -223,7 +223,7 @@ def menus_and_selection(session: Session) -> None:
         session.key("Return")
         time.sleep(0.4)
         text = saved()
-        assert text.count("Prima parola qui.") == 1, text
+        assert text.count("First word here.") == 1, text
         assert program.poll() is None, "the program crashed"
     finally:
         program.terminate()
@@ -233,8 +233,8 @@ def menus_and_selection(session: Session) -> None:
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
-        session.picture(program, "8-paragrafo-vuoto.png")
-        image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "8-paragrafo-vuoto.png"))
+        session.picture(program, "8-empty-paragraph.png")
+        image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "8-empty-paragraph.png"))
         pixels, stride, step = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
         dark = sum(pixels[y * stride + x * step] < 90 for y in range(top, bottom) for x in range(244, 252))
         if dark >= 10:
@@ -250,9 +250,9 @@ def new_document(session: Session) -> None:
         time.sleep(3)
         # The simulated keyboard, and so the focus, only exists after the first key.
         session.key("Shift_L")
-        session.picture(program, "7-nuovo.png")
+        session.picture(program, "7-new.png")
         assert caret_seen(session, program, top=216, bottom=251), "no caret in a new document"
-        session.type("Elenco")
+        session.type("List")
         session.key("Return")
         assert caret_seen(session, program), "no caret in the empty paragraph"
         assert program.poll() is None, "the program crashed"

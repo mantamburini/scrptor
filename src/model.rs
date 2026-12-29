@@ -18,8 +18,10 @@ use crate::syntax::{
 /// It only exists in the text sent to the compiler, never in the document.
 pub const PLACEHOLDER: char = '\u{a0}';
 
-/// Starting point of a new document.
-pub const NEW_DOCUMENT: &str = "#set page(paper: \"a4\")\n#set text(lang: \"it\")\n\n";
+/// The text of a new document in a language (an ISO 639 code).
+pub fn new_document(language: &str) -> String {
+    format!("#set page(paper: \"a4\")\n#set text(lang: \"{language}\")\n\n")
+}
 
 /// Why an operation did nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

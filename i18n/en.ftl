@@ -1,0 +1,75 @@
+# Labels of the editor. To translate them, copy this file to `<language>.ftl`,
+# translate what follows each `=` and add the language to `src/bin/editor-typ/i18n.rs`.
+# In menus, `_` precedes the letter that selects the entry from the keyboard.
+
+untitled = Untitled
+default-file-name = document.typ
+
+## Menus
+
+menu-file = _File
+menu-new = _New
+menu-open = _Open…
+menu-save = _Save
+menu-save-as = Save _As…
+menu-close = _Close
+menu-edit = _Edit
+menu-undo = _Undo
+menu-redo = _Redo
+menu-cut = Cu_t
+menu-copy = _Copy
+menu-paste = _Paste
+menu-select-all = Select _All
+menu-format = F_ormat
+menu-bold = _Bold
+menu-italic = _Italic
+menu-style = _Style
+menu-view = _View
+menu-zoom-in = Zoom _In
+menu-zoom-out = Zoom _Out
+menu-zoom-reset = _Actual Size
+
+## Paragraph styles
+
+style-normal = Normal
+style-heading-1 = Heading 1
+style-heading-2 = Heading 2
+style-heading-3 = Heading 3
+
+## Toolbar
+
+tip-new = New (Ctrl+N)
+tip-open = Open (Ctrl+O)
+tip-save = Save (Ctrl+S)
+tip-undo = Undo (Ctrl+Z)
+tip-redo = Redo (Ctrl+Shift+Z)
+tip-style = Paragraph style
+tip-bold = Bold (Ctrl+B)
+tip-italic = Italic (Ctrl+I)
+
+## Status bar
+
+status-error = Typst reports an error: { $message }
+status-is-code = This is Typst code: it cannot be edited on the page.
+status-code = Typst code, not editable on the page: { $code }
+status-invalid = Change undone: it would have made the document invalid.
+status-nested-list = An item of a nested list cannot become a heading.
+status-saved = Saved.
+
+## Dialogs
+
+dialog-open = Open
+dialog-save = Save
+file-type = Typst documents
+answer-cancel = Cancel
+answer-discard = Don’t Save
+answer-save = Save
+answer-overwrite = Overwrite
+answer-close = Close
+unsaved-title = Save changes?
+unsaved-body = Changes that are not saved will be lost.
+changed-title = The file has changed on disk
+changed-body = Another program modified it after it was opened. Overwriting it loses those changes.
+open-failed = Cannot open the file
+save-failed = Cannot save
+not-utf8 = it is not UTF-8 text

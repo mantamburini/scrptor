@@ -145,7 +145,7 @@ fn backspace_works_on_what_is_seen() {
 #[test]
 fn code_is_never_damaged() {
     for text in [
-        "#set text(lang: \"it\")\n\n|a",
+        "#set text(lang: \"en\")\n\n|a",
         "#outline()\n\n|a",
         "$x$\n\n|a",
     ] {
@@ -240,7 +240,7 @@ fn bold_while_typing() {
         },
         "a |",
     );
-    check("pa|ne", bold, "*pa|ne*");
+    check("br|ead", bold, "*br|ead*");
     // Turned on, then moved away: nothing is left in the file.
     check(
         "ab |",
@@ -297,12 +297,12 @@ fn arrows_follow_what_is_seen() {
 #[test]
 fn undo_groups_typing_by_word() {
     let mut doc = open("|");
-    doc.insert("uno due").unwrap();
+    doc.insert("one two").unwrap();
     assert!(doc.is_modified());
     doc.undo();
-    assert_eq!(doc.text(), "uno ");
+    assert_eq!(doc.text(), "one ");
     doc.redo();
-    assert_eq!(doc.text(), "uno due");
+    assert_eq!(doc.text(), "one two");
     doc.undo();
     doc.undo();
     assert_eq!(doc.text(), "");
@@ -334,17 +334,17 @@ fn heading(level: usize) -> impl FnOnce(&mut Document) {
 
 #[test]
 fn titles() {
-    check("Ti|tolo\n\ntesto", heading(1), "= Ti|tolo\n\ntesto");
-    check("= Ti|tolo", heading(3), "=== Ti|tolo");
-    check("== Ti|tolo\ntesto", heading(0), "Ti|tolo\n\ntesto");
-    check("prima\n= Ti|tolo", heading(0), "prima\n\nTi|tolo");
+    check("Ti|tle\n\ntext", heading(1), "= Ti|tle\n\ntext");
+    check("= Ti|tle", heading(3), "=== Ti|tle");
+    check("== Ti|tle\ntext", heading(0), "Ti|tle\n\ntext");
+    check("first\n= Ti|tle", heading(0), "first\n\nTi|tle");
     check("a|b\ncd \\\nef", heading(2), "== a|b cd \\ ef");
     check(
         "#columns(2)[\n  = a|b\n]",
         heading(0),
         "#columns(2)[\n  a|b\n]",
     );
-    check("un *te|sto*", heading(1), "= un *te|sto*");
+    check("un *te|xt*", heading(1), "= un *te|xt*");
     check("|", heading(1), "= |");
     check("= |", heading(0), "|");
     check(
@@ -355,18 +355,18 @@ fn titles() {
         },
         "a\n\n== b|",
     );
-    check("- vo|ce", heading(1), "= vo|ce");
+    check("- wo|rd", heading(1), "= wo|rd");
     check(
-        "#set text(red)\nte|sto",
+        "#set text(red)\nte|xt",
         heading(1),
-        "#set text(red)\n= te|sto",
+        "#set text(red)\n= te|xt",
     );
     check(
-        "#align(center)[te|sto]",
+        "#align(center)[te|xt]",
         heading(1),
-        "#align(center)[= te|sto]",
+        "#align(center)[= te|xt]",
     );
-    check("#text(red)[te|sto]", heading(1), "= #text(red)[te|sto]");
+    check("#text(red)[te|xt]", heading(1), "= #text(red)[te|xt]");
     check("a[[b\n\ncd\n\ne]]f", heading(2), "== ab\n\n== cd\n\n== e|f");
     assert_eq!(open("- a\n  - b|").set_heading(1), Err(Refusal::List));
 }
@@ -421,8 +421,8 @@ fn pasting() {
     check("a *b|c*", plain("x\ny"), "a *bx*\n\n*y|c*");
     check(
         "a |",
-        plain("vedi https://x.it/a_b_c ora"),
-        "a vedi https://x.it/a_b_c ora|",
+        plain("see https://x.it/a_b_c now"),
+        "a see https://x.it/a_b_c now|",
     );
     check("a [[b]] c", plain("x"), "a x| c");
     let rich = |from: &'static str| {
@@ -433,8 +433,8 @@ fn pasting() {
     check("a|b", rich("[[*x*]] y"), "a#strong[x|]b");
     check(
         "a\n\n|",
-        rich("uno\n\n[[due\n\n- *tre*]]"),
-        "a\n\ndue\n\n- *tre|*",
+        rich("one\n\n[[two\n\n- *three*]]"),
+        "a\n\ntwo\n\n- *three|*",
     );
 }
 
@@ -486,7 +486,7 @@ fn selections_inside_functions() {
 fn documents_open_on_the_first_words() {
     for (text, caret) in [
         ("#set page(header: [x])\n\na", 24),
-        ("#columns(2)[\n  Prima]", 15),
+        ("#columns(2)[\n  First]", 15),
         ("#let f(x) = [y]\n#f[a]", 19),
         ("", 0),
     ] {
@@ -497,8 +497,8 @@ fn documents_open_on_the_first_words() {
 /// Random operations: the text stays valid and undo always goes back.
 #[test]
 fn random_editing_is_safe() {
-    let start = "#set text(lang: \"it\")\n#let nota(x) = [*#x*]\n\n= Titolo\n\nUn *testo* con _vari
-stili_ e #nota[codice] e $x^2$.\n\n- uno\n- due *tre*\n  - quattro\n\n#figure([x], caption: [y])\n\nFine#footnote[Nota.]";
+    let start = "#set text(lang: \"en\")\n#let note(x) = [*#x*]\n\n= Title\n\nA *text* con _various
+styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure([x], caption: [y])\n\nEnd#footnote[Note.]";
     let mut seed = 12345u64;
     let mut next = |n: u64| {
         seed ^= seed << 13;
@@ -541,7 +541,7 @@ stili_ e #nota[codice] e $x^2$.\n\n- uno\n- due *tre*\n  - quattro\n\n#figure([x
             );
             assert!(doc.text().is_char_boundary(doc.caret()));
             assert!(
-                doc.text().contains("#let nota(x)"),
+                doc.text().contains("#let note(x)"),
                 "{action}: {before:?} -> {:?}",
                 doc.text()
             );
