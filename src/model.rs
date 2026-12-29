@@ -1082,7 +1082,12 @@ impl Document {
                 Some(Ok(n)) => format!("{}.", n + 1),
                 _ => marker.leaf_text().to_string(),
             };
-            let lead = format!("{close}\n{indent}{sign} {open}");
+            // Both halves of a term have a colon.
+            let colon = match item.kind() {
+                SyntaxKind::TermItem => ":",
+                _ => "",
+            };
+            let lead = format!("{close}{colon}\n{indent}{sign} {open}");
             return self.split(pos, &lead);
         }
 
@@ -1593,7 +1598,7 @@ impl Document {
         }
         let mut typst = String::new();
         collect_fragment(self.text(), &root, &range, &mut typst);
-        let mut typst = typst.trim_matches('\n').to_owned();
+        let mut typst = with_paired_brackets(typst.trim_matches('\n'));
         let source = Source::detached(typst.as_str());
         let mut plain = String::new();
         plain_text(&LinkedNode::new(source.root()), &mut plain);
@@ -4742,6 +4747,31 @@ fn unpaired(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
     }
     fixes.sort_by_key(|e| e.range.start);
     fixes
+}
+
+/// Part of a text can have only one bracket of a pair, which would be a mistake by itself:
+/// it is written as a sign.
+fn with_paired_brackets(part: &str) -> String {
+    let source = Source::detached(part);
+    if error_count(source.root()) == 0 {
+        return part.to_owned();
+    }
+    let mut open = Vec::new();
+    let mut alone = Vec::new();
+    for child in LinkedNode::new(source.root()).children() {
+        match child.leaf_text().as_str() {
+            "[" => open.push(child.offset()),
+            "]" if open.pop().is_none() => alone.push(child.offset()),
+            _ => {}
+        }
+    }
+    alone.extend(open);
+    alone.sort_unstable();
+    let mut text = part.to_owned();
+    for at in alone.into_iter().rev() {
+        text.insert(at, '\\');
+    }
+    text
 }
 
 /// The square brackets written in the text, each with the one that closes it.

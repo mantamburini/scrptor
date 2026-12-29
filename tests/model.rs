@@ -2148,6 +2148,15 @@ fn rules_stay_on_a_line_of_their_own() {
 }
 
 #[test]
+fn half_a_pair_of_brackets_is_copied() {
+    let again = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    check("[a[[b]\\\n[c]]d]", again, "\\[ab\\]\\\n\\[c|d\\]");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
@@ -2196,6 +2205,7 @@ fn a_title_keeps_the_lines_of_a_command() {
 #[test]
 fn enter_in_a_description() {
     check("/ T: a| b\n/ U: c", enter, "/ T: a\n\n|b\n/ U: c");
+    check("/ Ti|me: a\n/ U: c", enter, "/ Ti:\n/ |me: a\n/ U: c");
     check("/ T: a|\n/ U: c", enter, "/ T: a\n\n|\n/ U: c");
 }
 
