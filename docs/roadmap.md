@@ -105,15 +105,22 @@ Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 - [ ] **5.5 Manual review.** The manual grows with the program; here it is read again from start to end, with pictures.
 - [ ] **5.6 Version 1.0.** *Done when:* a real long document has been written entirely with the editor.
 
+## Phase 6: other systems
+
+After 1.0, when the program is stable on Linux. Leads to version 1.1. Both need a computer, or a virtual machine, with that system to try the program on.
+
+- [ ] **6.1 Windows version.** Build with GTK and libadwaita included, fonts and spelling dictionaries of the system or shipped with the program, folders for settings and safety copies, printing, `.typ` files opened with a double click, installer. *Done when:* on a Windows without anything else installed, a document is written, saved, exported as PDF and printed, and all the tests pass.
+- [ ] **6.2 macOS version.** The same as an application bundle, for Apple processors first; shortcuts with Cmd in place of Ctrl, menus in the system bar. *Done when:* the same as 6.1, on macOS.
+
 ## After 1.0
 
-Ideas, not promises: Windows, revisions and comments, complex tables, visual formula editor, import from Word and Markdown.
+Ideas, not promises: revisions and comments, complex tables, visual formula editor, import from Word and Markdown.
 
 ## Open decisions
 
 | Decision | Needed for | Notes |
 | --- | --- | --- |
-| Windows | no item before 1.0 | GTK works there, but distributing it is harder |
+| Signing the Windows and macOS versions | 6.1, 6.2 | without a signature the system warns, or blocks, whoever opens the program; certificates and the Apple developer account are paid |
 | First push to Codeberg | 5.2 | to be decided |
 
 ## Log
