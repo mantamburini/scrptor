@@ -917,6 +917,32 @@ def spelling(session: Session) -> None:
         program.wait(5)
 
 
+def included(session: Session) -> None:
+    """A double click on included text opens its file; changes come back when it is saved."""
+    folder = OUT / "included-test"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    (folder / "part.typ").write_text("Words of the part")
+    document = folder / "main.typ"
+    document.write_text('Here\n\n#include "part.typ"')
+    program = session.start(document)
+    try:
+        session.double_click(265, 262)
+        time.sleep(3)
+        session.key("Control_L", "Home")
+        session.type("New ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "part.typ").read_text() == "New Words of the part"
+        session.key("Control_L", "w")
+        time.sleep(1.5)
+        session.picture(program, "39-included.png")
+        assert document.read_text().startswith("Here"), "the wrong file changed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for attempt in range(8):
@@ -951,7 +977,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, spelling, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

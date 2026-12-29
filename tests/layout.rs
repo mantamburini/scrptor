@@ -341,3 +341,21 @@ fn quick_previews_are_like_the_real_page() {
         assert!(quick.preview(&edited, caret).is_none(), "{to}");
     }
 }
+
+#[test]
+fn text_of_included_files_is_recognized() {
+    let folder = std::env::temp_dir().join(format!("scrptor-include-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("parts")).unwrap();
+    std::fs::write(folder.join("parts/one.typ"), "Included words").unwrap();
+    let mut engine = Engine::new(Some(&folder.join("main.typ")));
+    let doc = Document::new("Here\n\n#include \"parts/one.typ\"");
+    let layout = engine.layout(&doc).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let here = layout.map.locate(doc.text(), 0, None).unwrap();
+    let hit = |y: f32| layout.map.hit(doc.text(), 0, here.x + 3.0, y);
+    assert_eq!(hit(here.top + 4.0), Some(Hit::Text(0)));
+    assert_eq!(
+        hit(here.top + 24.0),
+        Some(Hit::File("parts/one.typ".into()))
+    );
+}

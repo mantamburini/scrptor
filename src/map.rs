@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use typst::layout::{Frame, FrameItem, Point, Transform};
-use typst::syntax::{Source, Span, SyntaxKind, SyntaxNode};
+use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
+use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
 use typst_layout::PagedDocument;
 
 use crate::syntax::is_textual_kind;
@@ -36,18 +36,27 @@ pub struct Spot {
 pub enum Hit {
     Text(usize),
     Code(Range<usize>),
+    /// Text of another file of the project, included in this one.
+    File(String),
 }
 
 /// Glyph positions of a whole document.
 #[derive(Debug, Default)]
 pub struct PageMap {
     pages: Vec<Vec<Cell>>,
+    /// The text that comes from other files, and which ones.
+    foreign: Vec<Vec<(Area, FileId)>>,
 }
+
+/// Left, top, right and bottom, in points.
+type Area = [f32; 4];
 
 struct Builder {
     index: HashMap<Span, Target>,
     placeholders: Vec<usize>,
     cells: Vec<Cell>,
+    main: FileId,
+    foreign: Vec<(Area, FileId)>,
     /// The last node looked up: consecutive glyphs share it.
     last: Option<(Span, Option<Target>)>,
 }
@@ -69,22 +78,30 @@ impl PageMap {
             index,
             placeholders,
             cells: Vec::new(),
+            main: source.id(),
+            foreign: Vec::new(),
             last: None,
         };
-        let pages = document
+        let (pages, foreign) = document
             .pages()
             .iter()
             .map(|page| {
                 builder.walk(&page.frame, Transform::identity());
-                std::mem::take(&mut builder.cells)
+                (
+                    std::mem::take(&mut builder.cells),
+                    std::mem::take(&mut builder.foreign),
+                )
             })
-            .collect();
-        Self { pages }
+            .unzip();
+        Self { pages, foreign }
     }
 
     /// A map of a single page.
     pub(crate) fn from_cells(cells: Vec<Cell>) -> Self {
-        Self { pages: vec![cells] }
+        Self {
+            pages: vec![cells],
+            foreign: Vec::new(),
+        }
     }
 
     /// The cells of a page.
@@ -125,6 +142,20 @@ impl PageMap {
 
     /// What is at a point of a page; falls back to the closest text.
     pub fn hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
+        let over = |[x0, top, x1, bottom]: [f32; 4]| x0 <= x && x < x1 && top <= y && y < bottom;
+        if let Some((_, file)) = self
+            .foreign
+            .get(page)
+            .and_then(|all| all.iter().find(|(area, _)| over(*area)))
+        {
+            let path = file.get().vpath().get_without_slash();
+            return Some(Hit::File(path.to_owned()));
+        }
+        self.own_hit(text, page, x, y)
+    }
+
+    /// The same, without considering other files.
+    fn own_hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
         let cells = self.pages.get(page)?;
         let inside = |c: &&Cell| c.x0 <= x && x < c.x1 && c.top <= y && y < c.bottom;
         if let Some(cell) = cells.iter().rev().filter(|c| !c.editable).find(inside)
@@ -178,9 +209,9 @@ impl PageMap {
                 })
                 .reduce(|a, b| if down { a.min(b) } else { a.max(b) });
             if let Some(line) = line {
-                return match self.hit(text, page, x, line)? {
+                return match self.own_hit(text, page, x, line)? {
                     Hit::Text(offset) => Some(offset),
-                    Hit::Code(_) => self.nearest_on_line(page, x, line),
+                    _ => self.nearest_on_line(page, x, line),
                 };
             }
             limit = None;
@@ -203,9 +234,9 @@ impl PageMap {
     pub fn line_edge(&self, text: &str, from: Spot, end: bool) -> Option<usize> {
         // Far off the page, but not so far that distances lose precision.
         let x = if end { 1.0e5 } else { -1.0e5 };
-        match self.hit(text, from.page, x, (from.top + from.bottom) / 2.0)? {
+        match self.own_hit(text, from.page, x, (from.top + from.bottom) / 2.0)? {
             Hit::Text(offset) => Some(offset),
-            Hit::Code(_) => None,
+            _ => None,
         }
     }
 
@@ -253,6 +284,15 @@ fn fraction(text: &str, cell: &Cell, offset: usize) -> f32 {
     count(cell.range.start..offset) / count(cell.range.clone()).max(1.0)
 }
 
+/// Where a box is on the page.
+fn area(ts: Transform, b: [f64; 4]) -> Area {
+    let point = |x, y| Point::new(Abs::pt(x), Abs::pt(y)).transform(ts);
+    let (p, q) = (point(b[0], b[1]), point(b[2], b[3]));
+    let (px, py) = (p.x.to_pt() as f32, p.y.to_pt() as f32);
+    let (qx, qy) = (q.x.to_pt() as f32, q.y.to_pt() as f32);
+    [px.min(qx), py.min(qy), px.max(qx), py.max(qy)]
+}
+
 impl Builder {
     fn walk(&mut self, frame: &Frame, ts: Transform) {
         for (pos, item) in frame.items() {
@@ -263,6 +303,15 @@ impl Builder {
                 }
                 FrameItem::Text(text) => {
                     let size = text.size.to_pt();
+                    if let Some(file) = text.glyphs.iter().find_map(|g| g.span.0.id())
+                        && file != self.main
+                        && *file.get().root() == VirtualRoot::Project
+                    {
+                        let width = text.width().to_pt();
+                        let area = area(ts, [0.0, -0.8 * size, width, 0.25 * size]);
+                        self.foreign.push((area, file));
+                        continue;
+                    }
                     let mut x = 0.0;
                     for glyph in &text.glyphs {
                         let width = glyph.x_advance.at(text.size).to_pt();
@@ -303,16 +352,12 @@ impl Builder {
     }
 
     fn push(&mut self, ts: Transform, b: [f64; 4], range: Range<usize>, editable: bool) {
-        use typst::layout::Abs;
-        let point = |x, y| Point::new(Abs::pt(x), Abs::pt(y)).transform(ts);
-        let (p, q) = (point(b[0], b[1]), point(b[2], b[3]));
-        let (px, py) = (p.x.to_pt() as f32, p.y.to_pt() as f32);
-        let (qx, qy) = (q.x.to_pt() as f32, q.y.to_pt() as f32);
+        let [x0, top, x1, bottom] = area(ts, b);
         self.cells.push(Cell {
-            x0: px.min(qx),
-            x1: px.max(qx),
-            top: py.min(qy),
-            bottom: py.max(qy),
+            x0,
+            x1,
+            top,
+            bottom,
             range,
             editable,
         });

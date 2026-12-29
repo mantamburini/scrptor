@@ -60,7 +60,7 @@ fn collect(node: &LinkedNode, shown: &dyn Fn(&LinkedNode) -> String, out: &mut V
                 let alone = code_around(child).is_some_and(|c| c.start + 1 == child.offset());
                 let caption = child
                     .children()
-                    .last()
+                    .next_back()
                     .and_then(|args| named(&args, "caption"))
                     .and_then(|(_, value)| body(&value))
                     .map_or(String::new(), |text| shown(&text));
@@ -109,7 +109,7 @@ pub(crate) fn numbered_headings(root: &LinkedNode) -> bool {
         })
         .filter_map(|rule| rule.children().find(|c| c.kind() == SyntaxKind::Args))
         .filter_map(|args| named(&args, "numbering"))
-        .last()
+        .next_back()
         .is_some_and(|(_, value)| value.kind() != SyntaxKind::None)
 }
 

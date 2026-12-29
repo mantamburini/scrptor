@@ -17,6 +17,7 @@
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language; Typst Universe |
 | `src/spelling.rs` | wrong words, suggestions, words of the user; the `spellbook` library reads Hunspell dictionaries |
 | `src/quick.rs` | preview of the paragraph being written, for long documents |
+| `data/` | icon, menu entry, file type, installation for the user |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |

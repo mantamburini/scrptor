@@ -105,6 +105,7 @@ tip-strike = Strikethrough
 ## Status bar
 
 status-error = Typst reports an error: { $message }
+status-file = Text of the file { $file }: a double click opens it.
 status-is-code = This is Typst code: it can be edited in the code panel (Ctrl+Shift+K).
 status-code = Typst code, double-click to edit it: { $code }
 status-invalid = Change undone: it would have made the document invalid.

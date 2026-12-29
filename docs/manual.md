@@ -21,6 +21,7 @@
 - [Typst code](#typst-code)
 - [Spelling](#spelling)
 - [Outline, page and words](#outline-page-and-words)
+- [Documents in more files](#documents-in-more-files)
 - [Language](#language)
 - [Shortcuts](#shortcuts)
 
@@ -185,6 +186,10 @@ Code, formulas, abbreviations in capitals and words with digits are not checked.
 **View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
 
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
+
+## Documents in more files
+
+The text of a file added with `#include` is shown on the page, but is changed in its own window: a **double click** on it opens the file. Once that is saved, going back to the first window shows the changes.
 
 ## Language
 

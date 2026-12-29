@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Scrptor
+GenericName=Document Editor
+GenericName[it]=Editor di documenti
+Comment=Write Typst documents on the typeset page
+Comment[it]=Scrivi documenti Typst sulla pagina impaginata
+Exec=scrptor %f
+Icon=page.codeberg.mantamburini.Scrptor
+Terminal=false
+Categories=Office;WordProcessor;GTK;GNOME;
+MimeType=text/x-typst;text/vnd.typst;
+Keywords=typst;writer;document;pdf;
+Keywords[it]=typst;scrittura;documento;pdf;
+StartupWMClass=page.codeberg.mantamburini.Scrptor

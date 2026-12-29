@@ -22,6 +22,7 @@ fn main() -> glib::ExitCode {
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|app| {
+        gtk::Window::set_default_icon_name(APP_ID);
         for (action, keys) in [
             ("win.new", "<Ctrl>n"),
             ("win.template", "<Ctrl><Shift>t"),

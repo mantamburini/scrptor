@@ -474,8 +474,7 @@ pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
         .map_or(args.range().end, |c| c.offset());
     let last = args
         .children()
-        .filter(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::RightParen)
-        .next_back();
+        .rfind(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::RightParen);
     match last {
         Some(node) if node.kind() == SyntaxKind::LeftParen => (close..close, argument.to_owned()),
         Some(node) => {

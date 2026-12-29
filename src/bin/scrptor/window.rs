@@ -425,6 +425,16 @@ impl Editor {
         editor.clone().listen(answers);
         editor.connect_commands();
         let weak = Rc::downgrade(&editor);
+        editor.window.connect_is_active_notify(move |window| {
+            // Included files may have been changed elsewhere, also in this program.
+            if let Some(editor) = weak.upgrade()
+                && window.is_active()
+                && editor.document.borrow().text().contains("include")
+            {
+                editor.refresh();
+            }
+        });
+        let weak = Rc::downgrade(&editor);
         editor.outline.list.connect_row_activated(move |_, row| {
             if let Some(editor) = weak.upgrade()
                 && let Some(place) = editor.outline.place(row)
@@ -866,6 +876,14 @@ impl Editor {
                         message = tr_with("status-code", "code", &code.replace('\n', " "));
                         self.clicked_code.replace(Some(range.clone()));
                         opening = clicks == 2;
+                    }
+                    Some(Hit::File(path)) => {
+                        drop(doc);
+                        self.status.set_text(&tr_with("status-file", "file", &path));
+                        if clicks == 2 {
+                            self.open_included(&path);
+                        }
+                        return;
                     }
                     None => {}
                 }
@@ -2048,7 +2066,8 @@ impl Editor {
             let Some(editor) = editor.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            if std::fs::remove_file(&request).is_err() {
+            // With more windows, only the one in front has something to draw.
+            if !editor.window.is_active() || std::fs::remove_file(&request).is_err() {
                 return glib::ControlFlow::Continue;
             }
             let paintable = gtk::WidgetPaintable::new(Some(&editor.window));
@@ -2130,6 +2149,15 @@ impl Editor {
                 }
                 self.alert(&tr("open-failed"), &error);
             }
+        }
+    }
+
+    /// Opens a file whose text is part of this document.
+    fn open_included(&self, path: &str) {
+        let folder = self.file.borrow().as_ref().and_then(|f| f.parent());
+        let app = self.window.application().and_downcast::<adw::Application>();
+        if let (Some(folder), Some(app)) = (folder, app) {
+            open(&app, Some(folder.resolve_relative_path(path)));
         }
     }
 
