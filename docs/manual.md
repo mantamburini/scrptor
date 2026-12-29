@@ -43,10 +43,10 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) appear as they are: the editor takes care of writing them correctly in the file.
 
-- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away.
+- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away. At the start of a heading it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph.
-- **Backspace at the start of a heading or item:** turns it into normal text.
+- **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25cm)`. Typst has no double spaces: pressing Space more than once has no effect.
 
@@ -109,7 +109,9 @@ Bold, italic, underline and strikethrough are in the toolbar; superscript and su
 
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
 
-**Format > Font and Colour** (Ctrl+D) gives the selection, or the word, another font, size or colour. To change the whole document use the [document settings](#document-settings) instead.
+The number in the toolbar is the **size** of the characters: write another one and press Enter, or choose it from the arrow next to it. It is also in **Format > Size** and in the menu of the right button.
+
+**Format > Font and Colour** (Ctrl+D) gives another font, size or colour in a single window. To change the whole document use the [document settings](#document-settings) instead.
 
 **Format > Clear Formatting** removes all of them from the selection or from the word.
 
@@ -123,7 +125,7 @@ Formatting is kept between documents open in the same program. From other progra
 
 ## Right button
 
-It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 ## Tables
 

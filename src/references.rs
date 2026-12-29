@@ -46,8 +46,13 @@ pub struct Entry {
 pub(crate) fn places(root: &LinkedNode, shown: &dyn Fn(&LinkedNode) -> String) -> Vec<Place> {
     let mut found = Vec::new();
     collect(root, shown, &mut found);
-    found.retain(|place| place.kind != PlaceKind::Heading || !place.text.is_empty());
+    found.retain(|place| place.kind != PlaceKind::Heading || !is_blank(&place.text));
     found
+}
+
+/// Whether nothing is seen of it: also the hard space of an empty line.
+fn is_blank(text: &str) -> bool {
+    text.trim().trim_matches('~').is_empty()
 }
 
 fn collect(node: &LinkedNode, shown: &dyn Fn(&LinkedNode) -> String, out: &mut Vec<Place>) {

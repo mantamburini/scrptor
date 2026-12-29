@@ -224,7 +224,7 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let Some(w) = wrappers_at(&root, self.caret)
             .into_iter()
-            .find(|w| w.style.is_some() && w.inner.is_empty())
+            .find(|w| w.inner.is_empty() && self.is_format(w))
         else {
             return target;
         };
@@ -232,6 +232,11 @@ impl Document {
         let moved = shift(target, std::slice::from_ref(&edit));
         let _ = self.commit(vec![edit], Some(moved), false);
         moved
+    }
+
+    /// Whether it only changes how the characters look.
+    fn is_format(&self, w: &Wrapper) -> bool {
+        w.style.is_some() || self.text()[w.outer.clone()].starts_with("#text(")
     }
 
     /// Of the positions that look the same, picks the one that extends the format
@@ -546,7 +551,7 @@ impl Document {
         // when bold or another format was turned on there.
         let outer = wrappers_at(&root, pos)
             .into_iter()
-            .take_while(|w| w.style.is_some() && self.text()[w.inner.clone()].is_empty())
+            .take_while(|w| w.inner.is_empty() && self.is_format(w))
             .last()
             .map_or(pos..pos, |w| w.outer);
         let edits = match self.empty_line_after(&root, &outer) {
@@ -664,6 +669,20 @@ impl Document {
         }
 
         // Typst has no empty paragraphs: a hard space alone keeps the line.
+        // At the start of a heading it goes down, and the line left above is one too.
+        let title = before(&root, pos)
+            .and_then(|l| marker_before(&root, &l))
+            .filter(|m| m.kind() == SyntaxKind::HeadingMarker);
+        if let Some(marker) = title
+            && close.is_empty()
+        {
+            let sign = &self.text()[marker.offset()..pos];
+            let empty = ends_line(&root, pos);
+            let next = if empty { "" } else { sign };
+            let line = format!("{EMPTY_LINE}\n\n{next}");
+            let caret = pos + line.len();
+            return self.commit(vec![Edit::new(pos..pos, line)], Some(caret), false);
+        }
         if starts_line(&root, pos) && close.is_empty() {
             if self.leave_quote().is_ok() {
                 return Ok(());
@@ -761,6 +780,15 @@ impl Document {
             marker_before(&root, &leaf)
         };
         if let Some(marker) = marker {
+            // First goes the empty line above, if there is one.
+            if let Some(line) = before(&root, marker.offset())
+                .filter(|l| l.kind().is_trivia())
+                .and_then(|l| empty_line(&root, l.offset()))
+            {
+                let line = line_start(&root, &line)..marker.offset();
+                let caret = self.caret - line.len();
+                return self.commit(vec![Edit::new(line, "")], Some(caret), false);
+            }
             let head = &text[..marker.offset()];
             let trimmed = head.trim_end_matches([' ', '\t']);
             let blank = trimmed.is_empty() || trimmed.ends_with("\n\n") || !trimmed.ends_with('\n');
@@ -803,7 +831,7 @@ impl Document {
                 }
                 // An empty line goes away as a whole.
                 if let Some(line) = empty_line(&root, start) {
-                    start = line.start;
+                    start = line_start(&root, &line);
                 } else if let Some(line) = empty_line(&root, pos) {
                     pos = line.end;
                 }
@@ -845,6 +873,13 @@ impl Document {
             return Err(Refusal::Nothing);
         }
         let root = LinkedNode::new(self.source.root());
+        // An empty line below goes away as a whole.
+        if self.text()[origin..next].contains('\n')
+            && let Some(line) =
+                empty_line(&root, next).filter(|_| empty_line(&root, origin).is_none())
+        {
+            return self.commit(vec![Edit::new(origin..line.end, "")], Some(origin), false);
+        }
         // Stepping over code is fine, deleting it by accident is not.
         let mut leaf = after(&root, origin);
         while let Some(l) = leaf {
@@ -1148,10 +1183,35 @@ impl Document {
         }
     }
 
-    /// Gives a font, a size or a colour to the selection, or to the word.
+    /// The size of the characters at the caret, in points, if it is known.
+    pub fn size(&self) -> Option<f64> {
+        // Typst makes the first two levels of headings bigger.
+        let scale = match self.heading_level() {
+            1 => 1.4,
+            2 => 1.2,
+            _ => 1.0,
+        };
+        let document = || self.settings().size.map(|size| size * scale);
+        self.looks().size.or_else(document)
+    }
+
+    /// Gives a size to the selection, to the word or to what is typed next.
+    pub fn set_size(&mut self, size: f64) -> Outcome {
+        // The size of the document needs no command, but in a heading.
+        let plain = self.heading_level() == 0
+            && self
+                .settings()
+                .size
+                .is_some_and(|s| (s - size).abs() < 0.01);
+        self.set_look(&Look::Size((!plain).then_some(size)))
+    }
+
+    /// Gives a font, a size or a colour to the selection, to the word or, outside of a
+    /// word, to what is typed next.
     pub fn set_look(&mut self, look: &Look) -> Outcome {
-        let range = self.selection().or_else(|| self.word_at(self.caret));
-        let mut range = range.ok_or(Refusal::Nothing)?;
+        let Some(mut range) = self.selection().or_else(|| self.word_at(self.caret)) else {
+            return self.start_look(look);
+        };
         if text_leaves(&LinkedNode::new(self.source.root()), &range).is_empty() {
             return Err(Refusal::Code);
         }
@@ -1243,6 +1303,33 @@ impl Document {
             }
             d.commit(edits, None, false)
         })
+    }
+
+    fn start_look(&mut self, look: &Look) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let name = look.name();
+        // Another choice before typing takes the place of the first.
+        let old = wrappers_at(&root, self.caret).into_iter().find(|w| {
+            let open = &self.text()[w.outer.start..w.inner.start];
+            w.inner.is_empty()
+                && open.starts_with(&format!("#text({name}: "))
+                && !open.contains(',')
+        });
+        let place = old
+            .as_ref()
+            .map_or(self.caret..self.caret, |w| w.outer.clone());
+        let Some(code) = look.code() else {
+            let place = old.ok_or(Refusal::Nothing)?.outer;
+            let caret = place.start;
+            return self.commit(vec![Edit::new(place, "")], Some(caret), false);
+        };
+        let open = format!("#text({name}: {code})[");
+        let caret = place.start + open.len();
+        let close = close_call(self.text(), place.end);
+        self.commit(vec![Edit::new(place, open + close)], Some(caret), false)
     }
 
     /// The call of `align` right around the paragraph of the caret.
@@ -2989,7 +3076,16 @@ fn empty_line(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
         .flatten()
         .find(is_line_mark)?
         .range();
-    (starts_line(root, mark.start) && ends_line(root, mark.end)).then_some(mark)
+    let starts = starts_line(root, mark.start) || line_start(root, &mark) < mark.start;
+    (starts && ends_line(root, mark.end)).then_some(mark)
+}
+
+/// Where the empty line with this mark starts: at its sign, if it is a heading.
+fn line_start(root: &LinkedNode, mark: &Range<usize>) -> usize {
+    before(root, mark.start)
+        .and_then(|l| marker_before(root, &l))
+        .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
+        .map_or(mark.start, |m| m.offset())
 }
 
 /// Whether a paragraph would start at `pos`.

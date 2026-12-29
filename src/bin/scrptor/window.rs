@@ -87,6 +87,7 @@ struct Editor {
     bulleted: gtk::ToggleButton,
     numbered: gtk::ToggleButton,
     styles: gtk::DropDown,
+    size: gtk::Entry,
     /// The style list is being updated by the program, not by the user.
     updating: Cell<bool>,
     context_menu: gtk::PopoverMenu,
@@ -287,6 +288,25 @@ impl Editor {
             gtk::DropDown::from_strings(&names.each_ref().map(String::as_str))
         };
         styles.set_tooltip_text(Some(&tr("tip-style")));
+        let size = gtk::Entry::builder()
+            .width_chars(4)
+            .max_width_chars(4)
+            .max_length(5)
+            .input_purpose(gtk::InputPurpose::Number)
+            .tooltip_text(tr("tip-size"))
+            .build();
+        let sizes = gtk::MenuButton::builder()
+            .icon_name("pan-down-symbolic")
+            .menu_model(&menus::sizes())
+            .tooltip_text(tr("tip-size"))
+            .focus_on_click(false)
+            .build();
+        let size_box = gtk::Box::builder()
+            .css_classes(["linked"])
+            .valign(gtk::Align::Center)
+            .build();
+        size_box.append(&size);
+        size_box.append(&sizes);
         let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context(None)));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
@@ -317,6 +337,7 @@ impl Editor {
         tools.append(&button("edit-redo-symbolic", &tr("tip-redo"), "win.redo"));
         tools.append(&separator());
         tools.append(&styles);
+        tools.append(&size_box);
         for (_, button) in &formats {
             tools.append(button);
         }
@@ -404,6 +425,7 @@ impl Editor {
             bulleted,
             numbered,
             styles,
+            size,
             updating: Cell::new(false),
             context_menu,
             im: gtk::IMMulticontext::new(),
@@ -575,6 +597,7 @@ impl Editor {
             gtk::INVALID_LIST_POSITION
         });
         self.updating.set(false);
+        self.show_size(&doc);
         for name in ["cut", "copy"] {
             if let Some(action) = self
                 .window
@@ -593,6 +616,18 @@ impl Editor {
         let mark = if doc.is_modified() { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
         self.window.set_title(Some(&name));
+    }
+
+    /// The size at the caret, unless another one is being typed.
+    fn show_size(&self, doc: &Document) {
+        if self.size.focus_child().is_none() {
+            // One decimal at most: headings have sizes such as 15.399.
+            let size = doc.size().map(|size| (size * 10.0).round() / 10.0);
+            let text = size.map_or(String::new(), |size| size.to_string());
+            if self.size.text() != text {
+                self.size.set_text(&text);
+            }
+        }
     }
 
     /// Draws the caret where the current layout says it is.
@@ -1402,6 +1437,55 @@ impl Editor {
                 editor.view.grab_focus();
             }
         });
+        let size = gio::SimpleAction::new("size", Some(glib::VariantTy::DOUBLE));
+        let editor = Rc::downgrade(self);
+        size.connect_activate(move |_, size| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(size) = size.and_then(|s| s.get::<f64>())
+            {
+                editor.edit(|d| d.set_size(size));
+                editor.view.grab_focus();
+            }
+        });
+        self.window.add_action(&size);
+        let editor = Rc::downgrade(self);
+        self.size.connect_activate(move |entry| {
+            let Some(editor) = editor.upgrade() else {
+                return;
+            };
+            let size = entry.text().trim().replace(',', ".").parse::<f64>();
+            editor.view.grab_focus();
+            if let Ok(size) = size
+                && (1.0..=400.0).contains(&size)
+            {
+                editor.edit(|d| d.set_size(size));
+            }
+            editor.show_size(&editor.document.borrow());
+        });
+        let leave = gtk::EventControllerKey::new();
+        leave.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let editor = Rc::downgrade(self);
+        leave.connect_key_pressed(move |_, key, _, _| match editor.upgrade() {
+            Some(editor) if key == gdk::Key::Escape => {
+                editor.view.grab_focus();
+                editor.show_size(&editor.document.borrow());
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        });
+        self.size.add_controller(leave);
+        // A click takes the whole number: what is typed replaces it.
+        let focus = gtk::EventControllerFocus::new();
+        let entry = self.size.downgrade();
+        focus.connect_enter(move |_| {
+            let entry = entry.clone();
+            glib::timeout_add_local_once(Duration::from_millis(50), move || {
+                if let Some(entry) = entry.upgrade() {
+                    entry.select_region(0, -1);
+                }
+            });
+        });
+        self.size.add_controller(focus);
         add("select-all", |e| {
             if !e.in_field("selection.select-all") {
                 e.navigate(Document::select_all);

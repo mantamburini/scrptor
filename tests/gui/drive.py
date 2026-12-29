@@ -839,6 +839,40 @@ def looks(session: Session) -> None:
         program.wait(5)
 
 
+def sizes(session: Session) -> None:
+    """Size of the selected text, typed in the toolbar and chosen from its list."""
+    document = OUT / "sizes.typ"
+    document.write_text("One two")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.double_click(258, 238)
+        session.picture(program, "47-size.png")
+        session.click(334, 89)
+        session.type("20")
+        session.key("Return")
+        time.sleep(0.5)
+        text = saved()
+        assert text == "#text(size: 20pt)[One] two", repr(text)
+        session.click(391, 89)
+        time.sleep(0.6)
+        session.picture(program, "48-size-list.png")
+        session.key("Home")
+        session.key("Return")
+        time.sleep(0.5)
+        session.picture(program, "49-size-chosen.png")
+        text = saved()
+        assert text == "#text(size: 8pt)[One] two", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def writing(session: Session) -> None:
     """Empty lines, tabs, alignment that goes on, and code that does not work."""
     document = OUT / "writing.typ"
@@ -1016,7 +1050,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, writing, templates, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, writing, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

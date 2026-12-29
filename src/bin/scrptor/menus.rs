@@ -28,6 +28,21 @@ fn styles() -> gio::Menu {
     menu
 }
 
+/// The sizes offered, in points: the ones of word processors.
+const SIZES: [u8; 16] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+
+/// The sizes of the characters.
+pub fn sizes() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for size in SIZES {
+        let item = gio::MenuItem::new(Some(&size.to_string()), None);
+        let value = glib::Variant::from(f64::from(size));
+        item.set_action_and_target_value(Some("win.size"), Some(&value));
+        menu.append_item(&item);
+    }
+    menu
+}
+
 fn clipboard() -> gio::Menu {
     section(&[
         ("menu-cut", "win.cut"),
@@ -39,6 +54,8 @@ fn clipboard() -> gio::Menu {
 fn formats() -> gio::Menu {
     let menu = section(&[("menu-bold", "win.bold"), ("menu-italic", "win.italic")]);
     menu.append_submenu(Some(&tr("menu-style")), &styles());
+    menu.append_submenu(Some(&tr("menu-size")), &sizes());
+    menu.append(Some(&tr("menu-character")), Some("win.character"));
     menu
 }
 
@@ -110,7 +127,6 @@ pub fn bar() -> gio::Menu {
         ("menu-strike", "win.strike"),
         ("menu-superscript", "win.superscript"),
         ("menu-subscript", "win.subscript"),
-        ("menu-character", "win.character"),
         ("menu-clear-styles", "win.clear-styles"),
     ]);
     let alignment = section(&[

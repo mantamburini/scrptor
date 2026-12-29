@@ -1150,6 +1150,63 @@ fn aligning_paragraphs() {
 }
 
 #[test]
+fn enter_at_the_start_of_a_title() {
+    check("= |T", enter, "= ~\n\n= |T");
+    check("a\n\n== |T\n\nb", enter, "a\n\n== ~\n\n== |T\n\nb");
+    check("= *|T*", enter, "= ~\n\n= *|T*");
+    check("#align(center)[= |T]", enter, "#align(center)[= ~\n\n= |T]");
+    check("= |", enter, "= ~\n\n|");
+    // The line above is a title to write in.
+    check("= |~\n\n= T", typed("New"), "= New|\n\n= T");
+    check("= ~|\n\n= T", typed("New"), "= New|\n\n= T");
+    // Backspace and Delete take it away, and the title stays one.
+    check("= ~\n\n= |T", backspace, "= |T");
+    check("~\n\n= |T", backspace, "= |T");
+    check("a\n\n= ~\n\n|b", backspace, "a\n\n|b");
+    check("= |~\n\n= T", delete, "= |T");
+    check("a|\n\n= ~\n\n= T", delete, "a|\n\n= T");
+    assert_eq!(open("= |~\n\n= T").heading_level(), 1);
+    assert_eq!(open("= |~\n\n= T").places().len(), 1);
+}
+
+#[test]
+fn size_of_the_characters() {
+    let size = |s: f64| move |d: &mut Document| _ = d.set_size(s);
+    let mut doc = open("one [[two]] three");
+    doc.set_size(14.0).unwrap();
+    assert_eq!(doc.text(), "one #text(size: 14pt)[two] three");
+    assert_eq!(doc.size(), Some(14.0));
+    // The size of the document: no command is left.
+    doc.set_size(11.0).unwrap();
+    assert_eq!(doc.text(), "one two three");
+    assert_eq!(doc.size(), Some(11.0));
+    // Without a word it is for what is typed next; the last choice counts.
+    check(
+        "a |",
+        |d| {
+            size(14.0)(d);
+            size(20.0)(d);
+            typed("b")(d)
+        },
+        "a #text(size: 20pt)[b|]",
+    );
+    check(
+        "a\n\n|~\n\nb",
+        |d| {
+            size(14.0)(d);
+            typed("c")(d)
+        },
+        "a\n\n#text(size: 14pt)[c|]\n\nb",
+    );
+    let mut doc = open("a |");
+    doc.set_size(14.0).unwrap();
+    doc.set_caret(0, false);
+    assert_eq!(doc.text(), "a ", "nothing is left behind");
+    let heading = open("= T|").size().unwrap();
+    assert!((heading - 15.4).abs() < 0.01);
+}
+
+#[test]
 fn a_table_of_contents_is_not_a_title() {
     // It would list itself, without end.
     for text in ["#outline()|", "#outline() a|", "[[a\n\n#outline()]]"] {
