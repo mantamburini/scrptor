@@ -155,3 +155,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 1.1 | Enter at the start of a heading moves it down and leaves an empty heading above. |
 | 2026-12-29 | 5.5 | Every command of the menus is in the manual, checked by a test; the picture of the README is made by the graphical tests. |
 | 2026-12-29 | 1.1, 5.1 | Text under a table or a figure is a paragraph of its own, and its style does not change the table; arrows and clicks lead out of a table that ends the document; the code panel stays up to date while writing. Icon approved. |
+| 2026-12-29 | 1.1 | What is inserted on an empty line takes its place; no more `~` left at the end of written lines, and those already there go away with the style; View menu after Edit. |

@@ -185,10 +185,10 @@ pub fn bar() -> gio::Menu {
     let bar = gio::Menu::new();
     bar.append_submenu(Some(&tr("menu-file")), &file);
     bar.append_submenu(Some(&tr("menu-edit")), &edit);
+    bar.append_submenu(Some(&tr("menu-view")), &view);
     bar.append_submenu(Some(&tr("menu-insert")), &insert);
     bar.append_submenu(Some(&tr("menu-format")), &format);
     bar.append_submenu(Some(&tr("menu-table-change")), &table());
-    bar.append_submenu(Some(&tr("menu-view")), &view);
     bar
 }
 

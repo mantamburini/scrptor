@@ -1230,6 +1230,42 @@ fn arrows_go_from_cell_to_cell() {
 }
 
 #[test]
+fn blocks_take_the_place_of_an_empty_line() {
+    let contents = |d: &mut Document| _ = d.insert_block("#outline()");
+    for line in ["= |~", "|~", "|", "= |"] {
+        check(
+            &format!("{line}\n\n= one\n\n= two"),
+            contents,
+            "#outline()\n\n|\n\n= one\n\n= two",
+        );
+    }
+    check("a\n\n== |~\n\nb", contents, "a\n\n#outline()\n\n|\n\nb");
+    check("= one|", contents, "= one\n\n#outline()\n\n|");
+}
+
+#[test]
+fn no_hard_space_after_words() {
+    // Enter after a space at the end of a line with something under it.
+    check("a |\n\nb", enter, "a \n\n|\n\nb");
+    check("= a |\n\n= b", enter, "= a \n\n|\n\n= b");
+    // A selection takes the empty line in, or leaves it out.
+    check(
+        "~\n\n|a",
+        |d| {
+            d.move_by(false, true);
+            typed("b")(d)
+        },
+        "b|a",
+    );
+    check("b[[\n\n]]~\n\nc", typed("a"), "ba|\n\nc");
+    // The ones already there go away with the style.
+    check("on|e ~\n\nb", heading_1, "= on|e\n\nb");
+    check("on|e~\n\nb", heading_1, "= on|e\n\nb");
+    check("on|e \\~", heading_1, "= on|e \\~");
+    check("|~\n\nb", heading_1, "= |~\n\nb");
+}
+
+#[test]
 fn enter_at_the_start_of_a_title() {
     check("= |T", enter, "= ~\n\n= |T");
     check("a\n\n== |T\n\nb", enter, "a\n\n== ~\n\n== |T\n\nb");
@@ -1597,5 +1633,43 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         }
         while doc.undo() {}
         assert_eq!(doc.text(), start);
+    }
+}
+
+/// Every sequence of four commands, from different places: the mark of an empty line
+/// is never next to words.
+#[test]
+fn hard_spaces_are_only_on_empty_lines() {
+    let commands: [fn(&mut Document); 12] = [
+        |d| _ = d.insert("a"),
+        |d| _ = d.insert(" "),
+        enter,
+        heading_1,
+        backspace,
+        |d| d.move_by(false, false),
+        |d| _ = d.set_heading(0),
+        |d| d.move_by(true, false),
+        |d| d.move_by(true, true),
+        |d| d.move_by(false, true),
+        |d| _ = d.paste_plain("x "),
+        delete,
+    ];
+    for start in ["|", "b \n\n|~\n\nc ", "= b\n\n= |~\n\nc", "b |\n\nc \n\nd "] {
+        for sequence in 0..12usize.pow(4) {
+            let mut doc = open(start);
+            let mut rest = sequence;
+            for _ in 0..4 {
+                commands[rest % 12](&mut doc);
+                rest /= 12;
+            }
+            for line in doc.text().split("\n\n") {
+                let words = line.trim().trim_start_matches(['=', ' ']);
+                assert!(
+                    words == "~" || !words.contains('~'),
+                    "{start:?} {sequence}: {:?}",
+                    doc.text()
+                );
+            }
+        }
     }
 }

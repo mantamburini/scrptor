@@ -202,7 +202,8 @@ impl Document {
         let on_line = empty_line(&LinkedNode::new(self.source.root()), pos);
         // A selection can include the empty line it ends on.
         let mut pos = match on_line {
-            Some(_) if extend => pos,
+            Some(line) if extend && pos <= self.anchor => line.start,
+            Some(line) if extend => line.end,
             _ => self.canonical(pos),
         };
         if pos != self.caret {
@@ -558,6 +559,7 @@ impl Document {
                 d.insert(typed)
             });
         }
+        self.pass_marker();
         if is_after_block(&LinkedNode::new(self.source.root()), self.caret) {
             return self.as_one_step(|d| {
                 d.start_paragraph()?;
@@ -619,9 +621,20 @@ impl Document {
         (starts_line(root, range.start) && ends_line(root, mark.range().end)).then(|| mark.range())
     }
 
+    /// Writing before the sign of a heading or of an item would break it.
+    fn pass_marker(&mut self) {
+        let root = LinkedNode::new(self.source.root());
+        if after(&root, self.caret).is_some_and(|l| is_marker(l.kind()) && l.offset() == self.caret)
+        {
+            self.caret = skip_markers(&root, self.caret);
+            self.anchor = self.caret;
+        }
+    }
+
     /// Gets ready to write at the caret: under a table a new paragraph starts, and an
     /// empty line loses its mark.
     fn start_paragraph(&mut self) -> Outcome {
+        self.pass_marker();
         if is_after_block(&LinkedNode::new(self.source.root()), self.caret) {
             let at = self.caret;
             return self.commit(vec![Edit::new(at..at, "\n\n")], Some(at + 2), false);
@@ -658,6 +671,7 @@ impl Document {
         if self.selection().is_some() {
             self.delete_selection()?;
         }
+        self.pass_marker();
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
@@ -1052,10 +1066,16 @@ impl Document {
     }
 
     fn delete_selection(&mut self) -> Outcome {
-        let Some(range) = self.selection() else {
+        let Some(mut range) = self.selection() else {
             return Err(Refusal::Nothing);
         };
         let root = LinkedNode::new(self.source.root());
+        // Words joined to an empty line take its place.
+        if let Some(line) = empty_line(&root, range.end)
+            && self.text()[range.clone()].contains('\n')
+        {
+            range.end = line.end;
+        }
         let mut ranges = Vec::new();
         collect_deletions(&root, &range, &mut ranges);
         if ranges.is_empty() {
@@ -1563,6 +1583,20 @@ impl Document {
             if d.selection().is_some() {
                 let end = d.caret.max(d.anchor);
                 d.set_caret(end, false);
+            }
+            // An empty line, also one with the style of a heading, is taken over.
+            let root = LinkedNode::new(d.source.root());
+            let line = match empty_line(&root, d.caret) {
+                Some(line) => Some(line_start(&root, &line)..line.end),
+                None => before(&root, d.caret)
+                    .and_then(|l| marker_before(&root, &l))
+                    .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
+                    .filter(|_| ends_line(&root, d.caret))
+                    .map(|m| m.offset()..d.caret),
+            };
+            if let Some(line) = line {
+                let at = line.start;
+                d.commit(vec![Edit::new(line, "")], Some(at), false)?;
             }
             let block = |d: &Self| {
                 let root = LinkedNode::new(d.source.root());
@@ -2327,6 +2361,7 @@ impl Document {
         let mut edits = Vec::new();
         let mut nested = false;
         let mut contents = false;
+        let mut late = Vec::new();
         for block in &found {
             // A table or a figure is not a title, and a table of contents that is one
             // would list itself, without end.
@@ -2340,6 +2375,17 @@ impl Document {
             }
             if block.level == level {
                 continue;
+            }
+            // A hard space left at the end of a written line is of no use.
+            let mut tail = block.end;
+            while let Some(space) = before(&root, tail)
+                .filter(|l| is_line_mark(l) || (l.kind() == SyntaxKind::Space && tail < block.end))
+                .filter(|l| l.offset() > block.body)
+            {
+                tail = space.offset();
+            }
+            if tail < block.end {
+                late.push(Edit::new(tail..block.end, ""));
             }
             let prefix = if level == 0 {
                 String::new()
@@ -2391,6 +2437,10 @@ impl Document {
                     edits.push(Edit::new(block.start + i..block.start + i + 1, " "));
                 }
             }
+        }
+        if !late.is_empty() && !edits.is_empty() {
+            edits.append(&mut late);
+            edits.sort_by_key(|e| (e.range.start, e.range.end));
         }
         if edits.is_empty() {
             return Err(if nested {
@@ -3244,7 +3294,12 @@ fn starts_line(root: &LinkedNode, pos: usize) -> bool {
         return true;
     };
     match left.kind() {
-        SyntaxKind::Parbreak | SyntaxKind::LeftBracket => true,
+        // A space at the end of a line is one thing with the break after it: what
+        // counts is whether the line ended before.
+        SyntaxKind::Parbreak => {
+            left.leaf_text()[..pos.min(left.range().end) - left.offset()].contains('\n')
+        }
+        SyntaxKind::LeftBracket => true,
         // Right under a rule, such as the ones of the document settings.
         SyntaxKind::Space => {
             left.leaf_text().contains('\n')

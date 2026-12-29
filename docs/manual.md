@@ -48,6 +48,8 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Shift+Enter:** line break in the same paragraph.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
+What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
+
 In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25cm)`. Typst has no double spaces: pressing Space more than once has no effect.
 
 ### When something does not work
