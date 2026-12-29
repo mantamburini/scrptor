@@ -1,7 +1,7 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use scrptor::model::{Document, Refusal};
+use scrptor::model::{Document, ListKind, Refusal};
 use scrptor::syntax::Style;
 
 fn open(marked: &str) -> Document {
@@ -344,6 +344,7 @@ fn titles() {
         heading(0),
         "#columns(2)[\n  a|b\n]",
     );
+    check("== Ti|tle", heading(1), "= Ti|tle");
     check("un *te|xt*", heading(1), "= un *te|xt*");
     check("|", heading(1), "= |");
     check("= |", heading(0), "|");
@@ -383,6 +384,71 @@ fn title_level_follows_the_caret() {
         ("= a *b|*", 1),
     ] {
         assert_eq!(open(text).heading_level(), level, "{text:?}");
+    }
+}
+
+fn list(kind: ListKind) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.toggle_list(kind)
+}
+
+fn level(deeper: bool) -> impl FnOnce(&mut Document) {
+    move |d| _ = d.change_level(deeper)
+}
+
+#[test]
+fn making_lists() {
+    use ListKind::{Bulleted, Numbered};
+    check("a|b", list(Bulleted), "- a|b");
+    check("|", list(Numbered), "+ |");
+    check(
+        "x\n\na[[b\n\nc]]d\n\ny",
+        list(Bulleted),
+        "x\n\n- ab\n- c|d\n\ny",
+    );
+    check("= a|b", list(Bulleted), "- a|b");
+    check("a|b\nc", list(Bulleted), "- a|b c");
+    check("- a\n- b|", list(Numbered), "- a\n+ b|");
+    check("1. a|", list(Bulleted), "- a|");
+    check("#columns(2)[a|b]", list(Bulleted), "#columns(2)[- a|b]");
+}
+
+#[test]
+fn removing_lists() {
+    use ListKind::{Bulleted, Numbered};
+    check("- a|b", list(Bulleted), "a|b");
+    check("- a\n- b|\n- c", list(Bulleted), "- a\n\nb|\n\n- c");
+    check("[[- a\n- b]]", list(Bulleted), "a\n\nb|");
+    check("x\n+ a|", list(Numbered), "x\n\na|");
+    check("- a\n  - b|\n  - c", list(Bulleted), "- a\n\nb|\n\n  - c");
+    check("- a|\n  - b", list(Bulleted), "a|\n\n  - b");
+}
+
+#[test]
+fn list_levels() {
+    check("- a\n- b|", level(true), "- a\n  - b|");
+    check("1. a\n2. b|", level(true), "1. a\n   2. b|");
+    check(
+        "- a\n- b|\n  - c\n- d",
+        level(true),
+        "- a\n  - b|\n    - c\n- d",
+    );
+    check("- a\n  - b|\n  - c", level(false), "- a\n- b|\n  - c");
+    check("- a\n- [[b\n- c]]", level(true), "- a\n  - b\n  - c|");
+    assert_eq!(open("- a|").change_level(true), Err(Refusal::Nothing));
+    assert_eq!(open("- a|").change_level(false), Err(Refusal::Nothing));
+    assert_eq!(open("a|").change_level(true), Err(Refusal::Nothing));
+}
+
+#[test]
+fn list_kind_follows_the_caret() {
+    for (text, kind) in [
+        ("- a|", Some(ListKind::Bulleted)),
+        ("- a\n  + b|", Some(ListKind::Numbered)),
+        ("- |", Some(ListKind::Bulleted)),
+        ("a|", None),
+        ("- a\n\nb|", None),
+    ] {
+        assert_eq!(open(text).list_kind(), kind, "{text:?}");
     }
 }
 
@@ -511,7 +577,7 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
         let mut clip = None;
         for _ in 0..40 {
             let before = doc.text().to_owned();
-            let action = next(15);
+            let action = next(18);
             match action {
                 0 | 1 => drop(doc.insert(["a", " ", "*", "=", "è", "1.", "/"][next(7) as usize])),
                 2 => drop(doc.enter()),
@@ -525,6 +591,9 @@ styles_ and #note[code] and $x^2$.\n\n- one\n- due *three*\n  - four\n\n#figure(
                 10 => drop(doc.set_heading(next(4) as usize)),
                 12 => clip = doc.copy().or(clip),
                 13 => drop(clip.as_ref().map(|c| doc.paste(c))),
+                15 => drop(doc.toggle_list(ListKind::Bulleted)),
+                16 => drop(doc.toggle_list(ListKind::Numbered)),
+                17 => drop(doc.change_level(next(2) == 0)),
                 14 => drop(doc.paste_plain("x *y*\n- z")),
                 _ => {
                     let at = next(before.len() as u64 + 1) as usize;

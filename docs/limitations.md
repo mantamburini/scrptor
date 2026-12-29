@@ -2,8 +2,8 @@
 
 ## Limitations of the prototype
 
-- Missing: buttons for lists, images, notes, tables, PDF export.
-- Lists and notes already in the file can be edited, but there is no command to create them.
+- Missing: images, notes, tables, PDF export.
+- Notes already in the file can be edited, but there is no command to create them.
 - Formatting is kept when pasting only between windows of the same running program.
 - Code (formulas, `#set`, functions) is shown but cannot be edited: clicking it shows it in the bar at the bottom.
 - Double spaces and repeated empty paragraphs cannot be typed: Typst would ignore them.

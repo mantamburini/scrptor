@@ -29,6 +29,8 @@ fn main() -> glib::ExitCode {
             ("win.cut", "<Ctrl>x"),
             ("win.copy", "<Ctrl>c"),
             ("win.paste", "<Ctrl>v"),
+            ("win.bulleted", "<Ctrl><Shift>l"),
+            ("win.numbered", "<Ctrl><Shift>n"),
             ("win.select-all", "<Ctrl>a"),
             ("win.heading(0)", "<Ctrl><Alt>0"),
             ("win.heading(1)", "<Ctrl><Alt>1"),

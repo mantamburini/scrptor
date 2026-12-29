@@ -1065,8 +1065,172 @@ impl Document {
                 Refusal::Nothing
             });
         }
-        let caret = shift(self.caret, &edits);
-        let anchor = shift(self.anchor, &edits);
+        self.commit_blocks(edits)
+    }
+
+    // ---------------------------------------------------------------- lists
+
+    /// The kind of list the caret is in.
+    pub fn list_kind(&self) -> Option<ListKind> {
+        let root = LinkedNode::new(self.source.root());
+        ListKind::of(self.item_at(&root, self.caret)?.kind())
+    }
+
+    /// The innermost list item around `pos`.
+    fn item_at<'a>(&self, root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
+        let left = before(root, pos);
+        let marker = left.as_ref().and_then(|l| marker_before(root, l));
+        [marker, left, after(root, pos)]
+            .into_iter()
+            .flatten()
+            .find_map(|leaf| ancestor(&leaf, |k| ListKind::of(k).is_some()))
+    }
+
+    /// Turns the selected paragraphs into a list, changes its kind or, if they already
+    /// are such a list, turns them back into paragraphs.
+    pub fn toggle_list(&mut self, kind: ListKind) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let text = self.text();
+        let mut found = Vec::new();
+        units(text, &markup, &range, false, &mut found);
+        if found.is_empty() {
+            let line = text[..self.caret].rfind('\n').map_or(0, |i| i + 1);
+            if !text[line..self.caret].trim().is_empty() && !text[..self.caret].ends_with('[') {
+                return Err(Refusal::Code);
+            }
+            let edit = Edit::new(self.caret..self.caret, format!("{} ", kind.sign()));
+            return self.commit(vec![edit], Some(self.caret + 2), false);
+        }
+        let mut edits = Vec::new();
+        if found.iter().all(|u| u.kind == Some(kind)) {
+            for (i, unit) in found.iter().enumerate() {
+                let line = text[..unit.start].rfind('\n').map_or(0, |i| i + 1);
+                let head = &text[..line];
+                let lone = head.trim().is_empty()
+                    || head.ends_with("\n\n")
+                    || head.trim_end().ends_with('[')
+                    || i > 0 && found[i - 1].end + 1 >= line;
+                let lead = if lone { "" } else { "\n" };
+                edits.push(Edit::new(line..unit.body, lead));
+                let tail = text[unit.end..].strip_prefix('\n');
+                if tail.is_some_and(|t| {
+                    let next = t.trim_start_matches([' ', '\t']);
+                    !next.is_empty() && !next.starts_with(['\n', ']'])
+                }) {
+                    edits.push(Edit::new(unit.end..unit.end, "\n"));
+                }
+            }
+        } else {
+            for (i, unit) in found.iter().enumerate() {
+                if unit.kind == Some(kind) {
+                    continue;
+                }
+                if unit.kind.is_none() {
+                    let lead = text[..unit.start].trim_end_matches([' ', '\t']);
+                    if !(lead.is_empty() || lead.ends_with(['\n', '['])) {
+                        return Err(Refusal::Code);
+                    }
+                }
+                // Items one after the other, without the space of paragraphs.
+                if let Some(previous) = i.checked_sub(1).map(|i| &found[i])
+                    && text[previous.end..unit.start].trim().is_empty()
+                    && text[previous.end..unit.start].matches('\n').count() > 1
+                {
+                    edits.push(Edit::new(previous.end..unit.start, "\n"));
+                }
+                edits.push(Edit::new(
+                    unit.start..unit.body,
+                    format!("{} ", kind.sign()),
+                ));
+                if unit.kind.is_none() {
+                    for (at, _) in text[unit.body..unit.end].match_indices('\n') {
+                        edits.push(Edit::new(unit.body + at..unit.body + at + 1, " "));
+                    }
+                }
+            }
+        }
+        self.commit_blocks(edits)
+    }
+
+    /// Moves the selected items one level deeper or, with `deeper` false, back.
+    pub fn change_level(&mut self, deeper: bool) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let text = self.text();
+        let first = self.item_at(&root, range.start).ok_or(Refusal::Nothing)?;
+        let column = |at: usize| at - text[..at].rfind('\n').map_or(0, |i| i + 1);
+        // The items next to the first one that are selected too; what they contain
+        // moves along.
+        let siblings: Vec<_> = first
+            .parent()
+            .ok_or(Refusal::Nothing)?
+            .children()
+            .filter(|c| ListKind::of(c.kind()).is_some())
+            .filter(|c| {
+                c.offset() >= first.offset() && c.offset() < range.end.max(first.offset() + 1)
+            })
+            .collect();
+        let from = column(first.offset());
+        let to = if deeper {
+            let previous = first.prev_sibling().ok_or(Refusal::Nothing)?;
+            ListKind::of(previous.kind()).ok_or(Refusal::Nothing)?;
+            let marker = previous.children().next().map_or(1, |m| m.len());
+            column(previous.offset()) + marker + 1
+        } else {
+            let mut parent = first.parent().cloned();
+            loop {
+                let node = parent.ok_or(Refusal::Nothing)?;
+                if node.kind() == SyntaxKind::ContentBlock {
+                    return Err(Refusal::Nothing);
+                }
+                if ListKind::of(node.kind()).is_some() {
+                    break column(node.offset());
+                }
+                parent = node.parent().cloned();
+            }
+        };
+        let mut edits = Vec::new();
+        for item in &siblings {
+            let r = item.range();
+            let start = text[..r.start].rfind('\n').map_or(0, |i| i + 1);
+            if !text[start..r.start].trim().is_empty() {
+                return Err(Refusal::Code);
+            }
+            let mut line = start;
+            for part in text[start..r.end].split_inclusive('\n') {
+                let blank = part.trim().is_empty() && line != start;
+                if deeper && to > from && !blank {
+                    edits.push(Edit::new(line..line, " ".repeat(to - from)));
+                } else if from > to && !blank {
+                    let spaces = part.len() - part.trim_start_matches([' ', '\t']).len();
+                    edits.push(Edit::new(line..line + spaces.min(from - to), ""));
+                }
+                line += part.len();
+            }
+        }
+        self.commit_blocks(edits)
+    }
+
+    /// Commits edits to whole blocks, keeping the selection on the same text.
+    fn commit_blocks(&mut self, mut edits: Vec<Edit>) -> Outcome {
+        edits.retain(|e| !(e.range.is_empty() && e.text.is_empty()));
+        if edits.is_empty() {
+            return Err(Refusal::Nothing);
+        }
+        // Blank lines added right after the caret do not push it.
+        let place = |pos: usize| {
+            let before = |e: &&Edit| !(e.range == (pos..pos) && e.text == "\n");
+            shift(
+                pos,
+                &edits.iter().filter(before).cloned().collect::<Vec<_>>(),
+            )
+        };
+        let (caret, anchor) = (place(self.caret), place(self.anchor));
         self.commit(edits, Some(caret), false)?;
         self.anchor = anchor;
         if let Some(last) = self.undo.last_mut() {
@@ -1381,6 +1545,88 @@ struct Block {
     end: usize,
     level: usize,
     marked: bool,
+}
+
+/// The lists that can be made from the interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListKind {
+    Bulleted,
+    Numbered,
+}
+
+impl ListKind {
+    fn sign(self) -> char {
+        match self {
+            Self::Bulleted => '-',
+            Self::Numbered => '+',
+        }
+    }
+
+    fn of(kind: SyntaxKind) -> Option<Self> {
+        match kind {
+            SyntaxKind::ListItem => Some(Self::Bulleted),
+            SyntaxKind::EnumItem => Some(Self::Numbered),
+            _ => None,
+        }
+    }
+}
+
+/// A list item without the items nested in it, or a paragraph outside of lists.
+#[derive(Debug)]
+struct Unit {
+    start: usize,
+    body: usize,
+    end: usize,
+    kind: Option<ListKind>,
+}
+
+/// The items and paragraphs that touch `range`, nested ones included.
+fn units(
+    text: &str,
+    markup: &LinkedNode,
+    range: &Range<usize>,
+    in_item: bool,
+    out: &mut Vec<Unit>,
+) {
+    for block in blocks(text, markup, range) {
+        let node = markup
+            .children()
+            .find(|c| c.offset() == block.start && is_marked_block(c.kind()));
+        let kind = node.as_ref().and_then(|n| ListKind::of(n.kind()));
+        let Some(content) = node.as_ref().filter(|_| kind.is_some()).and_then(body) else {
+            if !in_item {
+                let Block {
+                    start, body, end, ..
+                } = block;
+                out.push(Unit {
+                    start,
+                    body,
+                    end,
+                    kind,
+                });
+            }
+            continue;
+        };
+        let nested = content
+            .children()
+            .find(|c| ListKind::of(c.kind()).is_some());
+        let end = nested.map_or(block.end, |n| n.offset());
+        let end = block.body + text[block.body..end.max(block.body)].trim_end().len();
+        let touched = if range.is_empty() {
+            range.start <= end
+        } else {
+            block.start < range.end && range.start < end
+        };
+        if touched {
+            out.push(Unit {
+                start: block.start,
+                body: block.body,
+                end,
+                kind,
+            });
+        }
+        units(text, &content, range, true, out);
+    }
 }
 
 /// The blocks directly inside `markup` that touch `range`.

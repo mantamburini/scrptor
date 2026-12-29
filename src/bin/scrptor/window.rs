@@ -8,7 +8,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use scrptor::map::Hit;
-use scrptor::model::{Copied, Document, Refusal, new_document};
+use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::syntax::Style;
 
 use crate::i18n::{document_language, tr, tr_with};
@@ -50,6 +50,8 @@ struct Editor {
     status: gtk::Label,
     bold: gtk::ToggleButton,
     italic: gtk::ToggleButton,
+    bulleted: gtk::ToggleButton,
+    numbered: gtk::ToggleButton,
     styles: gtk::DropDown,
     /// The style list is being updated by the program, not by the user.
     updating: Cell<bool>,
@@ -123,6 +125,8 @@ impl Editor {
             .build();
         let bold = style_button("format-text-bold-symbolic", &tr("tip-bold"));
         let italic = style_button("format-text-italic-symbolic", &tr("tip-italic"));
+        let bulleted = style_button("view-list-bullet-symbolic", &tr("tip-bulleted"));
+        let numbered = style_button("view-list-ordered-symbolic", &tr("tip-numbered"));
         let title = adw::WindowTitle::new(&tr("untitled"), "");
 
         let styles = {
@@ -156,6 +160,9 @@ impl Editor {
         tools.append(&styles);
         tools.append(&bold);
         tools.append(&italic);
+        tools.append(&separator());
+        tools.append(&bulleted);
+        tools.append(&numbered);
 
         let content = adw::ToolbarView::new();
         content.add_top_bar(&header);
@@ -179,6 +186,8 @@ impl Editor {
             status,
             bold,
             italic,
+            bulleted,
+            numbered,
             styles,
             updating: Cell::new(false),
             context_menu,
@@ -268,6 +277,9 @@ impl Editor {
         let doc = self.document.borrow();
         self.bold.set_active(doc.has_style(Style::Bold));
         self.italic.set_active(doc.has_style(Style::Italic));
+        let list = doc.list_kind();
+        self.bulleted.set_active(list == Some(ListKind::Bulleted));
+        self.numbered.set_active(list == Some(ListKind::Numbered));
         let level = doc.heading_level();
         self.updating.set(true);
         // Deeper titles exist in Typst but not in the list.
@@ -508,6 +520,9 @@ impl Editor {
         match key {
             gdk::Key::Return | gdk::Key::KP_Enter if extend => self.edit(Document::line_break),
             gdk::Key::Return | gdk::Key::KP_Enter => self.edit(Document::enter),
+            gdk::Key::Tab | gdk::Key::ISO_Left_Tab if !ctrl => {
+                self.edit(|d| d.change_level(key == gdk::Key::Tab && !extend));
+            }
             gdk::Key::BackSpace => self.edit(Document::backspace),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
             gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
@@ -736,7 +751,20 @@ impl Editor {
         add("zoom-in", |e| e.zoom(1.1));
         add("zoom-reset", |e| e.zoom(1.0 / e.view.zoom()));
         add("zoom-out", |e| e.zoom(1.0 / 1.1));
-        for (button, action) in [(&self.bold, "win.bold"), (&self.italic, "win.italic")] {
+        add("bulleted", |e| {
+            e.edit(|d| d.toggle_list(ListKind::Bulleted))
+        });
+        add("numbered", |e| {
+            e.edit(|d| d.toggle_list(ListKind::Numbered))
+        });
+        add("deeper", |e| e.edit(|d| d.change_level(true)));
+        add("shallower", |e| e.edit(|d| d.change_level(false)));
+        for (button, action) in [
+            (&self.bold, "win.bold"),
+            (&self.italic, "win.italic"),
+            (&self.bulleted, "win.bulleted"),
+            (&self.numbered, "win.numbered"),
+        ] {
             button.connect_clicked(move |b| {
                 let _ = b.activate_action(action, None);
             });

@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 1.1, trials still in progress; then 1.4
+- **Next item:** 1.1, trials still in progress; then 1.5
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -51,7 +51,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Includes what is not tested yet: selecting with the mouse, dead keys, Open and Save As windows, file changed on disk, high density screens. *Done when:* the reported defects are fixed, each with a test where possible.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
-- [ ] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
+- [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
 - [ ] **1.5 More character formats.** Underline, strikethrough, superscript, subscript, clear formatting. *Done when:* they can be combined with each other and with bold and italic.
 - [ ] **1.6 PDF export and printing.** *Done when:* the PDF has the same pages seen in the editor.
 - [ ] **1.7 Find and replace.** *Done when:* it searches the visible text and a replacement is undone in one step.
@@ -125,3 +125,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 1.2, 1.3, 1.9 | Cut, copy, paste; Normal and Heading 1-3; menu bar and right button. |
 | 2026-12-29 | 1.10 | Project converted to English; labels moved to `i18n/`, in English and Italian. |
 | 2026-12-29 | 5.1 | Name and licence chosen; program, folder and Codeberg repository renamed. |
+| 2026-12-29 | 1.4 | Bulleted and numbered lists from toolbar, menu and keyboard; Tab and Shift+Tab change the level. |

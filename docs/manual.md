@@ -4,6 +4,7 @@
 - [Writing](#writing)
 - [Selecting](#selecting)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
+- [Lists](#lists)
 - [Bold and italic](#bold-and-italic)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
@@ -39,6 +40,15 @@ The list in the toolbar shows the style of the paragraph with the caret: **Norma
 
 The look of the headings depends on the document: the editor only writes the level (`=`, `==`, `===`). An item of a nested list cannot become a heading.
 
+## Lists
+
+The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
+
+- **Enter** adds an item, or ends the list on an empty one.
+- **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back.
+
+Typst only allows an item to go deeper if there is another item above it at the same level.
+
 ## Bold and italic
 
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
@@ -72,6 +82,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+B, Ctrl+I | bold, italic |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+Alt+0 | normal text |
+| Ctrl+Shift+L, Ctrl+Shift+N | bulleted list, numbered list |
+| Tab, Shift+Tab | list item one level deeper, one level back |
 | Ctrl+arrows | previous or next word |
 | Ctrl+Home, Ctrl+End | start or end of the document |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size |

@@ -71,12 +71,20 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
+    def start(self, *arguments, wait: float = 3) -> subprocess.Popen:
+        """Starts the program and wakes the keyboard up: the first key would be lost."""
+        program = subprocess.Popen([PROGRAM, *arguments], env=self.env)
+        time.sleep(wait)
+        self.key("Shift_L")
+        time.sleep(0.2)
+        return program
+
     def picture(self, program, name: str) -> None:
         time.sleep(0.4)
         shot = OUT / "window.png"
         shot.unlink(missing_ok=True)
         (OUT / "window.request").touch()
-        for _ in range(50):
+        for _ in range(150):
             time.sleep(0.1)
             if shot.exists():
                 time.sleep(0.3)
@@ -89,9 +97,8 @@ def basics(session: Session) -> None:
     """Typing, bold, italics, clicking and saving."""
     document = OUT / "document.typ"
     document.write_text(START)
-    program = subprocess.Popen([PROGRAM, document], env=session.env)
+    program = session.start(document, wait=4)
     try:
-        time.sleep(4)
         session.picture(program, "1-open.png")
         session.key("Control_L", "Home")
         session.key("Down")
@@ -133,9 +140,8 @@ def long_document(session: Session) -> None:
     start = '#set page(paper: "a4")\n\nStart.\n\n' + f"{paragraph.strip()}.\n\n" * 500
     document = OUT / "long.typ"
     document.write_text(start)
-    program = subprocess.Popen([PROGRAM, document], env=session.env)
+    program = session.start(document, wait=6)
     try:
-        time.sleep(6)
         session.key("Control_L", "Home")
         session.key("End")
         typed = " This text is typed very fast, without waiting for the page."
@@ -177,7 +183,7 @@ def menus_and_selection(session: Session) -> None:
     """Deleting selections inside functions, right button, titles, copy and paste."""
     document = OUT / "columns.typ"
     document.write_text("#columns(2)[\n  First word here.\n\n  Second line.\n]\n")
-    program = subprocess.Popen([PROGRAM, document], env=session.env)
+    program = session.start(document, wait=3)
 
     def saved() -> str:
         session.key("Control_L", "s")
@@ -185,7 +191,6 @@ def menus_and_selection(session: Session) -> None:
         return document.read_text()
 
     try:
-        time.sleep(3)
         session.key("Control_L", "Home")
         session.key("Shift_L", "Control_L", "Right")
         session.key("Delete")
@@ -230,6 +235,32 @@ def menus_and_selection(session: Session) -> None:
         program.wait(5)
 
 
+def lists(session: Session) -> None:
+    """Making, nesting and leaving lists from the keyboard."""
+    document = OUT / "list.typ"
+    document.write_text("Shopping")
+    program = session.start(document, wait=3)
+    try:
+        session.key("Control_L", "End")
+        session.key("Return")
+        session.key("Control_L", "Shift_L", "l")
+        session.type("fruit")
+        session.key("Return")
+        session.key("Tab")
+        session.type("apples")
+        session.key("Return")
+        session.key("Shift_L", "Tab")
+        session.type("bread")
+        session.picture(program, "11-list.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "Shopping\n\n- fruit\n  - apples\n- bread", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -245,11 +276,8 @@ def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> 
 
 def new_document(session: Session) -> None:
     """The caret is visible where there is no text yet."""
-    program = subprocess.Popen([PROGRAM], env=session.env)
+    program = session.start()
     try:
-        time.sleep(3)
-        # The simulated keyboard, and so the focus, only exists after the first key.
-        session.key("Shift_L")
         session.picture(program, "7-new.png")
         assert caret_seen(session, program, top=216, bottom=251), "no caret in a new document"
         session.type("List")
@@ -266,7 +294,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
