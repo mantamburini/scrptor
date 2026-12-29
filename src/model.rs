@@ -954,6 +954,65 @@ impl Document {
         Ok(())
     }
 
+    // ----------------------------------------------------------------- code
+
+    /// The smallest piece of code around `pos`, with the `#` before it.
+    pub fn code_at(&self, pos: usize) -> Option<Range<usize>> {
+        let root = LinkedNode::new(self.source.root());
+        [after(&root, pos), before(&root, pos)]
+            .into_iter()
+            .flatten()
+            .filter_map(|leaf| code_around(&leaf))
+            .find(|code| code.start <= pos && pos <= code.end)
+            .or_else(|| self.code_outside(&(pos..pos)))
+    }
+
+    /// The code that contains the given range and more.
+    pub fn code_outside(&self, range: &Range<usize>) -> Option<Range<usize>> {
+        let root = LinkedNode::new(self.source.root());
+        let mut node = after(&root, range.start).or_else(|| before(&root, range.start))?;
+        loop {
+            // Going out one content block at a time.
+            node = node.parent()?.clone();
+            if node.kind() == SyntaxKind::ContentBlock
+                && let Some(code) = code_around(&node)
+                && code.start < range.start
+                && range.end < code.end
+            {
+                return Some(code);
+            }
+        }
+    }
+
+    /// Writes code in place of a piece of the document, as it is. Returns the new
+    /// range, or what is wrong with it.
+    pub fn replace_code(
+        &mut self,
+        range: &Range<usize>,
+        new: &str,
+    ) -> Result<Range<usize>, String> {
+        let mut candidate = self.source.clone();
+        candidate.edit(range.clone(), new);
+        let (errors, _) = candidate.root().errors_and_warnings();
+        if errors.len() > error_count(self.source.root()) {
+            // The new ones cannot be told from the old: usually there are none.
+            let error = errors.first().map(|e| e.message.to_string());
+            return Err(error.unwrap_or_default());
+        }
+        let edit = Edit::new(range.clone(), new);
+        let place = |pos: usize| {
+            if range.contains(&pos) {
+                range.start
+            } else {
+                shift(pos, std::slice::from_ref(&edit))
+            }
+        };
+        let caret = place(self.caret);
+        self.commit(vec![edit], Some(caret), false)
+            .map_err(|_| String::new())?;
+        Ok(range.start..range.start + new.len())
+    }
+
     // ------------------------------------------------------ find and replace
 
     /// The places where the text looked for is.

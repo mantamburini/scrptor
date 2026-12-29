@@ -595,6 +595,39 @@ fn replacing_everything_is_one_step() {
     assert_eq!(doc.replace_all(&query("z"), "y"), Err(Refusal::Nothing));
 }
 
+#[test]
+fn code_around_the_caret() {
+    let code = |marked: &str| {
+        let doc = open(marked);
+        doc.code_at(doc.caret()).map(|r| doc.text()[r].to_owned())
+    };
+    assert_eq!(code("a $x|^2$ b").as_deref(), Some("$x^2$"));
+    assert_eq!(code("a #f(|1) b").as_deref(), Some("#f(1)"));
+    assert_eq!(code("a #table([b $x|$]) c").as_deref(), Some("$x$"));
+    assert_eq!(code("a #table([b| d]) c").as_deref(), Some("#table([b d])"));
+    assert_eq!(code("a| b"), None);
+
+    let doc = Document::new("#f[a #g[$x$]]");
+    let inner = doc.code_at(9).unwrap();
+    assert_eq!(&doc.text()[inner.clone()], "$x$");
+    let middle = doc.code_outside(&inner).unwrap();
+    assert_eq!(&doc.text()[middle.clone()], "#g[$x$]");
+    assert_eq!(doc.code_outside(&middle), Some(0..13));
+    assert_eq!(doc.code_outside(&(0..13)), None);
+}
+
+#[test]
+fn replacing_code() {
+    let mut doc = open("a $x$ b|");
+    assert_eq!(doc.replace_code(&(2..5), "$x^2$"), Ok(2..7));
+    assert_eq!((doc.text(), doc.caret()), ("a $x^2$ b", 9));
+    let error = doc.replace_code(&(2..7), "$x^2").unwrap_err();
+    assert!(error.contains("unclosed"), "{error}");
+    assert_eq!(doc.text(), "a $x^2$ b");
+    doc.undo();
+    assert_eq!(doc.text(), "a $x$ b");
+}
+
 fn copied(from: &str) -> (String, String) {
     let c = open(from).copy().unwrap();
     (c.plain, c.typst)

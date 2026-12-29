@@ -12,6 +12,7 @@ use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::syntax::Style;
 
+use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
 use crate::i18n::{document_language, tr, tr_with};
 use crate::menus;
@@ -55,6 +56,11 @@ struct Editor {
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
     find_bar: FindBar,
+    code: CodePanel,
+    /// The code clicked last, until something else is.
+    /// Length of the text when the panel last followed it.
+    code_length: Cell<usize>,
+    clicked_code: RefCell<Option<std::ops::Range<usize>>>,
     /// Where the caret was when the search began.
     search_from: Cell<usize>,
     formats: Vec<(Style, gtk::ToggleButton)>,
@@ -273,7 +279,15 @@ impl Editor {
         content.add_top_bar(&tools);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
-        content.set_content(Some(&scroller));
+        let code = CodePanel::new();
+        let sides = gtk::Paned::builder()
+            .start_child(&scroller)
+            .end_child(&code.root)
+            .resize_end_child(false)
+            .shrink_start_child(false)
+            .shrink_end_child(false)
+            .build();
+        content.set_content(Some(&sides));
         content.add_bottom_bar(&status);
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -290,6 +304,9 @@ impl Editor {
             scroller,
             status,
             find_bar,
+            code,
+            code_length: Cell::new(0),
+            clicked_code: RefCell::default(),
             search_from: Cell::new(0),
             formats,
             bulleted,
@@ -317,6 +334,7 @@ impl Editor {
         editor.connect_keyboard();
         editor.connect_mouse();
         editor.connect_find();
+        editor.connect_code();
         editor.connect_window();
         editor.connect_safety_copy();
         editor
@@ -345,6 +363,9 @@ impl Editor {
                 self.failed.set(false);
                 if version == self.version.get() {
                     self.status.set_text("");
+                    if self.code.changed().is_none() {
+                        self.code.show_error(None);
+                    }
                     self.place_caret(true);
                     for action in self.pending.take() {
                         self.perform(action);
@@ -358,6 +379,7 @@ impl Editor {
                     self.pending.borrow_mut().clear();
                     self.status
                         .set_text(&tr_with("status-error", "message", &message));
+                    self.code.show_error(Some(&message));
                 }
             }
             Answer::Pages { keep, images } => self.view.update_pages(&keep, images),
@@ -368,6 +390,7 @@ impl Editor {
     fn refresh(&self) {
         let version = self.version.get() + 1;
         self.version.set(version);
+        self.follow_code();
         let (text, placeholder) = self.document.borrow().layout_text();
         self.requested.replace((text.clone(), placeholder));
         let _ = self.jobs.send(Job::Layout {
@@ -512,6 +535,7 @@ impl Editor {
         };
         let mut doc = self.document.borrow_mut();
         let mut message = String::new();
+        let mut opening = false;
         let mut column = None;
         match action {
             Move::Point {
@@ -539,8 +563,10 @@ impl Editor {
                         }
                     }
                     Some(Hit::Code(range)) => {
-                        let code: String = doc.text()[range].chars().take(120).collect();
+                        let code: String = doc.text()[range.clone()].chars().take(120).collect();
                         message = tr_with("status-code", "code", &code.replace('\n', " "));
+                        self.clicked_code.replace(Some(range.clone()));
+                        opening = clicks == 2;
                     }
                     None => {}
                 }
@@ -582,6 +608,13 @@ impl Editor {
         drop(doc);
         self.column.set(column);
         self.status.set_text(&message);
+        if message.is_empty() {
+            self.clicked_code.take();
+        } else if opening {
+            self.open_code();
+        } else if self.code.is_open() {
+            self.load_code();
+        }
         self.after_move();
     }
 
@@ -757,6 +790,19 @@ impl Editor {
             .any(|c| c.x0 <= x && x <= c.x1 && c.top <= y && y <= c.bottom)
     }
 
+    /// If the keyboard is on a text field, the command is for it and not for the page.
+    fn in_field(&self, action: &str) -> bool {
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
+        let field = focus.filter(|w| w.is::<gtk::Text>() || w.is::<gtk::TextView>());
+        match field {
+            Some(field) => {
+                let _ = field.activate_action(action, None);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn copy(&self, copied: Copied) {
         self.view.clipboard().set_text(&copied.plain);
         COPIED.with(|c| c.replace(Some(copied)));
@@ -804,6 +850,8 @@ impl Editor {
             glib::spawn_future_local(async move { editor.save(true).await });
         });
         add("setup", |e| e.open_setup());
+        add("code", |e| e.open_code());
+        add("code-close", |e| e.close_code());
         add("find", |e| e.open_find(false));
         add("replace", |e| e.open_find(true));
         add("find-next", |e| e.find_next(false));
@@ -835,6 +883,9 @@ impl Editor {
             glib::spawn_future_local(async move { e.print().await });
         });
         add("undo", |e| {
+            if e.in_field("text.undo") {
+                return;
+            }
             e.edit(|d| {
                 if d.undo() {
                     Ok(())
@@ -844,6 +895,9 @@ impl Editor {
             });
         });
         add("redo", |e| {
+            if e.in_field("text.redo") {
+                return;
+            }
             e.edit(|d| {
                 if d.redo() {
                     Ok(())
@@ -860,15 +914,24 @@ impl Editor {
         add("subscript", |e| e.edit(|d| d.toggle(Style::Subscript)));
         add("clear-styles", |e| e.edit(Document::clear_styles));
         add("copy", |e| {
+            if e.in_field("clipboard.copy") {
+                return;
+            }
             let copied = e.document.borrow().copy();
             if let Some(copied) = copied {
                 e.copy(copied);
             }
         });
         add("cut", |e| {
+            if e.in_field("clipboard.cut") {
+                return;
+            }
             e.edit(|d| d.cut().map(|copied| e.copy(copied)));
         });
         add("paste", |e| {
+            if e.in_field("clipboard.paste") {
+                return;
+            }
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.paste().await });
         });
@@ -893,7 +956,11 @@ impl Editor {
                 editor.view.grab_focus();
             }
         });
-        add("select-all", |e| e.navigate(Document::select_all));
+        add("select-all", |e| {
+            if !e.in_field("selection.select-all") {
+                e.navigate(Document::select_all);
+            }
+        });
         add("zoom-in", |e| e.zoom(1.1));
         add("zoom-reset", |e| e.zoom(1.0 / e.view.zoom()));
         add("zoom-out", |e| e.zoom(1.0 / 1.1));
@@ -916,6 +983,102 @@ impl Editor {
             button.connect_clicked(move |b| {
                 let _ = b.activate_action(action, None);
             });
+        }
+    }
+
+    // ----------------------------------------------------------------- code
+
+    fn connect_code(self: &Rc<Self>) {
+        let editor = Rc::downgrade(self);
+        let last = Rc::new(Cell::new(0));
+        self.code.view.buffer().connect_changed(move |_| {
+            // Wait for a pause: half written code is seldom valid.
+            last.set(last.get() + 1);
+            let (editor, last, this) = (editor.clone(), last.clone(), last.get());
+            glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                if let Some(editor) = editor.upgrade()
+                    && last.get() == this
+                {
+                    editor.apply_code();
+                }
+            });
+        });
+        let editor = Rc::downgrade(self);
+        self.code.wider.connect_clicked(move |_| {
+            if let Some(editor) = editor.upgrade() {
+                editor.apply_code();
+                let doc = editor.document.borrow();
+                let range = doc.code_outside(&editor.code.range());
+                let range = range.unwrap_or(0..doc.text().len());
+                editor.code.load(doc.text(), range);
+                drop(doc);
+                editor.code.view.grab_focus();
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        let editor = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| match editor.upgrade() {
+            Some(editor) if key == gdk::Key::Escape => {
+                editor.close_code();
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        });
+        self.code.root.add_controller(keys);
+    }
+
+    /// Opens the panel on the code clicked last or on the one around the caret; if
+    /// there is none, on the whole document.
+    fn open_code(&self) {
+        self.code.root.set_visible(true);
+        self.load_code();
+        self.code.view.grab_focus();
+    }
+
+    fn load_code(&self) {
+        self.apply_code();
+        let doc = self.document.borrow();
+        let clicked = self.clicked_code.borrow().clone();
+        let range = match clicked {
+            Some(code) => doc.code_at(code.start).or(Some(code)),
+            None => doc.code_at(doc.caret()),
+        };
+        let range = range.unwrap_or(0..doc.text().len());
+        self.code.load(doc.text(), range);
+    }
+
+    fn close_code(&self) {
+        self.apply_code();
+        self.code.root.set_visible(false);
+        self.view.grab_focus();
+    }
+
+    /// Puts in the document what was written in the panel.
+    fn apply_code(&self) {
+        let Some(new) = self.code.changed() else {
+            return;
+        };
+        let range = self.code.range();
+        let result = self.document.borrow_mut().replace_code(&range, &new);
+        match result {
+            Ok(range) => {
+                self.clicked_code.take();
+                self.code.accepted(new, range);
+                self.code_length.set(self.document.borrow().text().len());
+                self.refresh();
+            }
+            Err(message) => self.code.show_error(Some(&message)),
+        }
+    }
+
+    /// Keeps the panel on the same code while the document changes.
+    fn follow_code(&self) {
+        let doc = self.document.borrow();
+        let length = self.code_length.replace(doc.text().len());
+        if self.code.is_open() && !self.code.follow(length, doc.text()) {
+            let start = self.code.range().start.min(doc.text().len());
+            let range = doc.code_at(start).unwrap_or(0..doc.text().len());
+            self.code.load(doc.text(), range);
         }
     }
 
@@ -1178,6 +1341,7 @@ impl Editor {
 
     /// Saves; true if the document is safely on disk.
     async fn save(&self, choose: bool) -> bool {
+        self.apply_code();
         let known = self.file.borrow().clone();
         let (file, is_new) = match known {
             Some(file) if !choose => (file, false),
@@ -1249,6 +1413,7 @@ impl Editor {
 
     /// The PDF of the document as it is now, even if it is not saved.
     async fn pdf(&self) -> Option<Vec<u8>> {
+        self.apply_code();
         let (reply, answer) = async_channel::bounded(1);
         let text = self.document.borrow().text().to_owned();
         let _ = self.jobs.send(Job::Pdf { text, reply });

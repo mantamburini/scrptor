@@ -98,7 +98,12 @@ It opens a menu with Cut, Copy, Paste, Bold, Italic, Style and Select All. If th
 
 ## Typst code
 
-Formulas, images, tables of contents and anything else produced by code are shown typeset but cannot be edited on the page: clicking them shows the code in the bar at the bottom. The text *inside* a function, for example in a column or in a table cell, can be edited as usual.
+Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
+
+- The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
+- The arrow at the top shows the code around the current one, up to the whole document.
+- **Ctrl+E**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document.
+- **Esc** closes the panel and goes back to the page.
 
 ## Language
 
@@ -120,6 +125,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Ctrl+E | code panel |
 | Ctrl+Shift+E, Ctrl+P | export as PDF, print |
 | Ctrl+Shift+P | document settings |
 | Ctrl+Alt+0 | normal text |

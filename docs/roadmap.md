@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 1.1, the parts to be tried by hand; then 2.1
+- **Next item:** 2.2
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -48,7 +48,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 Leads to version 0.1: a simple text can be written from start to end without opening the code.
 
-- [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Includes what is not tested yet: selecting with the mouse, dead keys, Open and Save As windows, file changed on disk, high density screens. *Done when:* the reported defects are fixed, each with a test where possible.
+- [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Still to be tried: high density screens. *Done when:* the reported defects are fixed, each with a test where possible.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
@@ -63,7 +63,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 
 Leads to version 0.2: complete reports and articles.
 
-- [ ] **2.1 Code panel.** The code clicked is edited in a side panel, with errors reported. *Done when:* a formula or a function can be corrected without leaving the editor.
+- [x] **2.1 Code panel.** The code clicked is edited in a side panel, with errors reported. *Done when:* a formula or a function can be corrected without leaving the editor.
 - [ ] **2.2 Links.** Insert, edit, remove, open.
 - [ ] **2.3 Footnotes.** *Done when:* a note can be inserted, written at the bottom of the page, and the caret goes back to where it was.
 - [ ] **2.4 Images.** From file, clipboard or drag and drop, with width and caption. *Done when:* the path written in the `.typ` is relative to the document.
@@ -131,3 +131,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 1.6 | PDF export and print window. The print window opens; sending a document to a real printer is still to be tried. |
 | 2026-12-29 | 1.7 | Find and replace on the visible text, replace all in one undo step. Fixed a crash when turning into a list an empty item with another one nested in it. |
 | 2026-12-29 | 1.8 | Safety copy every 5 seconds, offered at the next start after a crash. |
+| 2026-12-29 | 2.1 | Code panel with live page, errors and the code around. Fixed: with the keyboard in the search field, clipboard and undo commands acted on the page. |

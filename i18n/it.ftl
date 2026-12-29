@@ -39,6 +39,7 @@ menu-shallower = Ri_duci livello
 menu-view = _Visualizza
 menu-zoom-in = _Ingrandisci
 menu-zoom-out = _Riduci
+menu-code = Modifica _codice
 menu-zoom-reset = _Dimensione reale
 
 ## Paragraph styles
@@ -67,8 +68,8 @@ tip-strike = Barrato
 ## Status bar
 
 status-error = Typst segnala un errore: { $message }
-status-is-code = Qui c’è codice Typst: non si modifica dalla pagina.
-status-code = Codice Typst, non modificabile dalla pagina: { $code }
+status-is-code = Questo è codice Typst: si modifica nel pannello del codice (Ctrl+E).
+status-code = Codice Typst, doppio clic per modificarlo: { $code }
 status-invalid = Modifica annullata: avrebbe reso non valido il documento.
 status-nested-list = Una voce di un elenco a più livelli non può diventare un titolo.
 status-exported = Esportato in { $name }.
@@ -136,3 +137,9 @@ replace-placeholder = Sostituisci con
 replace-one = Sostituisci
 replace-all = Sostituisci tutto
 status-replaced = Sostituiti: { $count }.
+
+## Code panel
+
+code-title = Codice Typst
+code-wider = Mostra il codice che lo contiene
+code-close = Chiudi (Esc)

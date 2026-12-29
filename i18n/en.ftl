@@ -43,6 +43,7 @@ menu-shallower = Move _Back a Level
 menu-view = _View
 menu-zoom-in = Zoom _In
 menu-zoom-out = Zoom _Out
+menu-code = Edit _Code
 menu-zoom-reset = _Actual Size
 
 ## Paragraph styles
@@ -71,8 +72,8 @@ tip-strike = Strikethrough
 ## Status bar
 
 status-error = Typst reports an error: { $message }
-status-is-code = This is Typst code: it cannot be edited on the page.
-status-code = Typst code, not editable on the page: { $code }
+status-is-code = This is Typst code: it can be edited in the code panel (Ctrl+E).
+status-code = Typst code, double-click to edit it: { $code }
 status-invalid = Change undone: it would have made the document invalid.
 status-nested-list = An item of a nested list cannot become a heading.
 status-exported = Exported to { $name }.
@@ -140,3 +141,9 @@ replace-placeholder = Replace with
 replace-one = Replace
 replace-all = Replace All
 status-replaced = Replaced: { $count }.
+
+## Code panel
+
+code-title = Typst code
+code-wider = Show the code around it
+code-close = Close (Esc)

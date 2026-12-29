@@ -75,6 +75,14 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
+    def double_click(self, x: float, y: float) -> None:
+        for dx, dy in [(-5000, -5000), (x, y)]:
+            self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
+            time.sleep(0.1)
+        for down in (True, False, True, False):
+            self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, down)))
+        time.sleep(0.4)
+
     def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
         """Moves the pointer from a point to another with the button pressed."""
         def move(dx: float, dy: float) -> None:
@@ -515,6 +523,68 @@ def italian(session: Session) -> None:
         session.env["LC_ALL"] = "C.UTF-8"
 
 
+def code_panel(session: Session) -> None:
+    """Code is edited in the panel, which reports errors and follows the page."""
+    document = OUT / "code.typ"
+    document.write_text("Area: $a b$ end")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        # Six steps right: before the formula. Ctrl+E would take the whole document,
+        # so the formula is clicked twice.
+        session.double_click(292, 236)
+        time.sleep(0.5)
+        session.key("Control_L", "a")
+        session.type("$a c$")
+        time.sleep(1)
+        session.picture(program, "21-code.png")
+        text = saved()
+        assert text == "Area: $a c$ end", repr(text)
+        session.key("BackSpace")
+        time.sleep(0.6)
+        session.picture(program, "22-code-error.png")
+        text = saved()
+        assert text == "Area: $a c$ end", "half written code was accepted"
+        session.type("$")
+        session.key("Escape")
+        session.key("Control_L", "Home")
+        session.type("X")
+        text = saved()
+        assert text == "XArea: $a c$ end", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def fields(session: Session) -> None:
+    """Clipboard and undo commands act on the field that has the keyboard."""
+    document = OUT / "fields.typ"
+    document.write_text("page")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "f")
+        time.sleep(0.4)
+        session.type("abc")
+        session.key("Control_L", "a")
+        session.key("Control_L", "x")
+        time.sleep(0.2)
+        session.key("Control_L", "v")
+        session.key("Control_L", "v")
+        time.sleep(0.3)
+        session.picture(program, "23-fields.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text() == "page", repr(document.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -548,7 +618,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

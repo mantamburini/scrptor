@@ -1,5 +1,6 @@
 //! Graphical interface of the editor (GTK 4 and libadwaita).
 
+mod code_panel;
 mod find_bar;
 mod i18n;
 mod menus;
@@ -37,6 +38,7 @@ fn main() -> glib::ExitCode {
             ("win.replace", "<Ctrl>h"),
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
+            ("win.code", "<Ctrl>e"),
             ("win.setup", "<Ctrl><Shift>p"),
             ("win.underline", "<Ctrl>u"),
             ("win.superscript", "<Ctrl>period"),

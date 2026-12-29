@@ -95,6 +95,11 @@ pub fn bar() -> gio::Menu {
         ("menu-zoom-reset", "win.zoom-reset"),
     ]);
 
+    let zoom = view;
+    let view = gio::Menu::new();
+    view.append_section(None, &zoom);
+    view.append_section(None, &section(&[("menu-code", "win.code")]));
+
     let bar = gio::Menu::new();
     bar.append_submenu(Some(&tr("menu-file")), &file);
     bar.append_submenu(Some(&tr("menu-edit")), &edit);
@@ -108,6 +113,10 @@ pub fn context() -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append_section(None, &clipboard());
     menu.append_section(None, &formats());
-    menu.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
+    let last = section(&[
+        ("menu-select-all", "win.select-all"),
+        ("menu-code", "win.code"),
+    ]);
+    menu.append_section(None, &last);
     menu
 }
