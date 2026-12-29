@@ -78,7 +78,11 @@ fn table() -> gio::Menu {
 pub fn bar() -> gio::Menu {
     let file = gio::Menu::new();
     for items in [
-        &[("menu-new", "win.new"), ("menu-open", "win.open")][..],
+        &[
+            ("menu-new", "win.new"),
+            ("menu-template", "win.template"),
+            ("menu-open", "win.open"),
+        ][..],
         &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
         &[("menu-export", "win.export"), ("menu-print", "win.print")],
         &[("menu-setup", "win.setup")],

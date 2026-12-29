@@ -839,6 +839,25 @@ def looks(session: Session) -> None:
         program.wait(5)
 
 
+def templates(session: Session) -> None:
+    """A new document from a template, in its own window."""
+    document = OUT / "templates.typ"
+    document.write_text("Text")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Shift_L", "t")
+        time.sleep(1)
+        session.type("rep")
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(3)
+        session.picture(program, "35-template.png")
+        assert document.read_text() == "Text"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -872,7 +891,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, looks, references, images, links, fields, italian, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, looks, templates, references, images, links, fields, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -9,6 +9,7 @@ default-file-name = document.typ
 
 menu-file = _File
 menu-new = _New
+menu-template = New from _Template…
 menu-open = _Open…
 menu-save = _Save
 menu-save-as = Save _As…
@@ -242,3 +243,23 @@ citation-title = Cite
 citation-file = Choose the Bibliography
 citation-type = Bibliographies (BibLaTeX, Hayagriva)
 citation-failed = Cannot read the bibliography
+
+## Templates
+
+template-title = New from Template
+template-create = Create
+template-letter = Letter
+template-letter-about = Sender, recipient, subject
+template-report = Report
+template-report-about = Title, contents, numbered headings and pages
+template-article = Article
+template-article-about = Abstract, notes, small print
+template-universe = Typst Universe…
+template-universe-about = A template made by others, from the internet
+universe-body = Write the name of a template: it is downloaded and copied to a new folder.
+universe-name = Name
+universe-browse = See the templates
+universe-folder = Choose Folder…
+universe-folder-title = Where to Create the Project
+universe-working = Downloading the template…
+universe-failed = Cannot create the project

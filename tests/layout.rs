@@ -231,3 +231,56 @@ fn references_and_citations_compile() {
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(result, Ok(()), "{}", doc.text());
 }
+
+#[test]
+fn templates_compile() {
+    use scrptor::templates::Template;
+    for template in Template::ALL {
+        for language in ["en", "it", "xx"] {
+            let doc = Document::new(template.text(language));
+            let result = Engine::new(None).layout(&doc).map(|_| ());
+            assert_eq!(result, Ok(()), "{template:?} {language}");
+        }
+    }
+}
+
+#[test]
+fn projects_from_packages() {
+    use scrptor::templates::start;
+    let base = std::env::temp_dir().join(format!("scrptor-package-{}", std::process::id()));
+    let package = base.join("package");
+    std::fs::create_dir_all(package.join("template/sub")).unwrap();
+    std::fs::write(package.join("template/main.typ"), "Hello").unwrap();
+    std::fs::write(package.join("template/sub/a.txt"), "a").unwrap();
+    let manifest = |path: &str| {
+        let text = format!("[template]\npath = \"{path}\"\nentrypoint = \"main.typ\"\n");
+        std::fs::write(package.join("typst.toml"), text).unwrap();
+    };
+    manifest("template");
+    let first = start(&package, &base, "x");
+    let second = start(&package, &base, "x");
+    let copied = base.join("x/sub/a.txt").exists();
+    manifest("../package");
+    let outside = start(&package, &base, "y");
+    std::fs::remove_dir_all(&base).unwrap();
+    assert_eq!(first, Ok(base.join("x/main.typ")));
+    assert_eq!(second, Ok(base.join("x-2/main.typ")));
+    assert!(copied && outside.is_err());
+}
+
+/// Needs the internet: `cargo test --test layout -- --ignored`.
+#[test]
+#[ignore = "downloads a package"]
+fn project_from_universe() {
+    let base = std::env::temp_dir().join(format!("scrptor-universe-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    let made = scrptor::templates::from_universe("charged-ieee", &base);
+    let missing = scrptor::templates::from_universe("no-such-template-at-all", &base);
+    let result = made.map(|path| {
+        let doc = Document::new(&std::fs::read_to_string(&path).unwrap());
+        Engine::new(Some(&path)).layout(&doc).map(|_| ())
+    });
+    std::fs::remove_dir_all(&base).unwrap();
+    assert_eq!(result, Ok(Ok(())));
+    assert!(missing.is_err());
+}

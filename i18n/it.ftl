@@ -5,6 +5,7 @@ default-file-name = documento.typ
 
 menu-file = _File
 menu-new = _Nuovo
+menu-template = Nuovo da _modello…
 menu-open = _Apri…
 menu-save = _Salva
 menu-save-as = Salva _con nome…
@@ -238,3 +239,23 @@ citation-title = Cita
 citation-file = Scegli la bibliografia
 citation-type = Bibliografie (BibLaTeX, Hayagriva)
 citation-failed = Impossibile leggere la bibliografia
+
+## Templates
+
+template-title = Nuovo da modello
+template-create = Crea
+template-letter = Lettera
+template-letter-about = Mittente, destinatario, oggetto
+template-report = Relazione
+template-report-about = Titolo, sommario, titoli e pagine numerati
+template-article = Articolo
+template-article-about = Sommario, note, carattere piccolo
+template-universe = Typst Universe…
+template-universe-about = Un modello fatto da altri, da internet
+universe-body = Scrivi il nome di un modello: viene scaricato e copiato in una nuova cartella.
+universe-name = Nome
+universe-browse = Guarda i modelli
+universe-folder = Scegli la cartella…
+universe-folder-title = Dove creare il progetto
+universe-working = Scaricamento del modello…
+universe-failed = Impossibile creare il progetto

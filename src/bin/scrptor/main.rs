@@ -23,6 +23,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         for (action, keys) in [
             ("win.new", "<Ctrl>n"),
+            ("win.template", "<Ctrl><Shift>t"),
             ("win.open", "<Ctrl>o"),
             ("win.save", "<Ctrl>s"),
             ("win.save-as", "<Ctrl><Shift>s"),

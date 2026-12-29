@@ -14,6 +14,7 @@ use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
+use scrptor::templates::{Template, from_universe};
 
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
@@ -97,6 +98,12 @@ struct Editor {
 
 /// Opens a window on a file, or on a new document.
 pub fn open(app: &adw::Application, file: Option<gio::File>) {
+    let text = new_document(&document_language());
+    open_window(app, file, &text);
+}
+
+/// Opens a window with a file or, without one, with a new document.
+fn open_window(app: &adw::Application, file: Option<gio::File>, text: &str) {
     let editor = Editor::build(app);
     editor.window.present();
     #[cfg(debug_assertions)]
@@ -104,7 +111,7 @@ pub fn open(app: &adw::Application, file: Option<gio::File>) {
     editor.view.grab_focus();
     match file {
         Some(file) => editor.load(&file),
-        None => editor.replace_document(&new_document(&document_language()), None),
+        None => editor.replace_document(text, None),
     }
 }
 
@@ -904,6 +911,10 @@ impl Editor {
                 open(&app, None);
             }
         });
+        add("template", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_template().await });
+        });
         add("open", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_and_open().await });
@@ -1129,7 +1140,9 @@ impl Editor {
                 }
             })
             .collect();
-        if let Some(index) = pick(&self.window, &tr("place-title"), &items).await {
+        if let Some(index) =
+            pick(&self.window, &tr("place-title"), &items, &tr("pick-insert")).await
+        {
             self.edit(|d| d.insert_reference(&places[index]));
         }
         self.view.grab_focus();
@@ -1157,7 +1170,14 @@ impl Editor {
             .iter()
             .map(|e| (e.title.clone(), format!("{} [{}]", e.about, e.key)))
             .collect();
-        if let Some(index) = pick(&self.window, &tr("citation-title"), &items).await {
+        if let Some(index) = pick(
+            &self.window,
+            &tr("citation-title"),
+            &items,
+            &tr("pick-insert"),
+        )
+        .await
+        {
             let group = self.document.borrow_mut().start_group();
             if is_new {
                 self.edit(|d| d.add_bibliography(&path));
@@ -1824,6 +1844,83 @@ impl Editor {
                     self.replace_document(&new_document(&document_language()), None);
                 }
                 self.alert(&tr("open-failed"), &error);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- templates
+
+    async fn choose_template(&self) {
+        let Some(app) = self.window.application().and_downcast::<adw::Application>() else {
+            return;
+        };
+        let items = [
+            ("template-letter", "template-letter-about"),
+            ("template-report", "template-report-about"),
+            ("template-article", "template-article-about"),
+            ("template-universe", "template-universe-about"),
+        ]
+        .map(|(name, about)| (tr(name), tr(about)));
+        let title = tr("template-title");
+        let Some(index) = pick(&self.window, &title, &items, &tr("template-create")).await else {
+            self.view.grab_focus();
+            return;
+        };
+        if let Some(template) = Template::ALL.get(index) {
+            let text = template.text(&document_language());
+            open_window(&app, None, text);
+        } else if let Some(path) = self.template_from_universe().await {
+            open(&app, Some(gio::File::for_path(path)));
+        }
+    }
+
+    /// Asks for a package and a folder, and makes a project there.
+    async fn template_from_universe(&self) -> Option<std::path::PathBuf> {
+        let name = adw::EntryRow::builder()
+            .title(tr("universe-name"))
+            .activates_default(true)
+            .build();
+        let rows = adw::PreferencesGroup::new();
+        rows.add(&name);
+        let link = gtk::LinkButton::with_label(
+            "https://typst.app/universe/search?kind=templates",
+            &tr("universe-browse"),
+        );
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        content.append(&rows);
+        content.append(&link);
+        let dialog =
+            adw::AlertDialog::new(Some(&tr("template-universe")), Some(&tr("universe-body")));
+        dialog.set_extra_child(Some(&content));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("apply", &tr("universe-folder")),
+        ]);
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        dialog.set_focus(Some(&name));
+        let answer = dialog.choose_future(Some(&self.window)).await;
+        let name = name.text().trim().to_owned();
+        if answer != "apply" || name.is_empty() {
+            return None;
+        }
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("universe-folder-title"))
+            .build();
+        let folder = dialog
+            .select_folder_future(Some(&self.window))
+            .await
+            .ok()?
+            .path()?;
+        self.status.set_text(&tr("universe-working"));
+        let made = gio::spawn_blocking(move || from_universe(&name, &folder)).await;
+        self.status.set_text("");
+        match made.unwrap_or_else(|_| Err(String::new())) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                self.alert(&tr("universe-failed"), &error);
+                None
             }
         }
     }

@@ -10,6 +10,7 @@ pub async fn pick(
     window: &adw::ApplicationWindow,
     title: &str,
     items: &[(String, String)],
+    action: &str,
 ) -> Option<usize> {
     let search = gtk::SearchEntry::builder()
         .placeholder_text(tr("pick-search"))
@@ -48,10 +49,7 @@ pub async fn pick(
 
     let dialog = adw::AlertDialog::new(Some(title), None);
     dialog.set_extra_child(Some(&content));
-    dialog.add_responses(&[
-        ("cancel", &tr("answer-cancel")),
-        ("apply", &tr("pick-insert")),
-    ]);
+    dialog.add_responses(&[("cancel", &tr("answer-cancel")), ("apply", action)]);
     dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("apply"));
     dialog.set_close_response("cancel");

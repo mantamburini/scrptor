@@ -2580,6 +2580,7 @@ dependencies = [
  "gtk4",
  "hayagriva",
  "libadwaita",
+ "toml 0.8.23",
  "typst",
  "typst-kit",
  "typst-layout",

@@ -1,6 +1,7 @@
 # Manual
 
 - [Opening and saving](#opening-and-saving)
+- [Templates](#templates)
 - [Writing](#writing)
 - [Selecting](#selecting)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
@@ -28,6 +29,12 @@ The commands are in the **File** menu and in the toolbar. A file can also be ope
 The dot before the file name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
 
 Every few seconds the changes that are not saved are copied to a private folder (`~/.local/share/scrptor/recovery`). If the program or the computer stops unexpectedly, the next start offers to recover them. The copy never touches the original file, and it is deleted when the document is saved or closed.
+
+## Templates
+
+**File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report or an article, in the language of the system (Italian and English for now). The text in it is only an example to write over.
+
+**Typst Universe** in the same list uses one of the [templates made by others](https://typst.app/universe/search?kind=templates). It asks for the name, for example `charged-ieee`, and for a folder: the template is downloaded from the internet and copied there in a folder of its own. Without a version, the latest one is taken; for another write `name:1.0.0`.
 
 ## Writing
 
@@ -192,6 +199,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+R | cross-reference |
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
+| Ctrl+Shift+T | new from template |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |
 | Ctrl+K | link |

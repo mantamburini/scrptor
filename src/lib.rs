@@ -10,4 +10,5 @@ pub mod search;
 pub mod settings;
 pub mod syntax;
 pub mod tables;
+pub mod templates;
 pub mod world;
