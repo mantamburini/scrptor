@@ -9,6 +9,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use scrptor::map::Hit;
 use scrptor::model::{Copied, Document, ListKind, Refusal, new_document};
+use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::syntax::Style;
 
 use crate::find_bar::FindBar;
@@ -38,6 +39,9 @@ enum Move {
     },
 }
 
+/// How often what is not saved is copied.
+const SAFETY_COPY_SECONDS: u32 = 5;
+
 thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
@@ -66,6 +70,8 @@ struct Editor {
     /// Identifies the version on disk, to notice changes made by other programs.
     etag: RefCell<Option<glib::GString>>,
     bom: Cell<bool>,
+    /// Safety copy of what is not saved; none if it cannot be written.
+    slot: RefCell<Option<Slot>>,
     jobs: Sender<Job>,
     version: Cell<u64>,
     shown: Cell<u64>,
@@ -89,6 +95,78 @@ pub fn open(app: &adw::Application, file: Option<gio::File>) {
         Some(file) => editor.load(&file),
         None => editor.replace_document(&new_document(&document_language()), None),
     }
+}
+
+fn recovery_folder() -> std::path::PathBuf {
+    glib::user_data_dir().join("scrptor").join("recovery")
+}
+
+/// If the program ended badly, offers what was not saved.
+pub fn offer_recovery(app: &adw::Application) {
+    let found = orphans(&recovery_folder());
+    let Some(window) = app.active_window().filter(|_| !found.is_empty()) else {
+        return;
+    };
+    let names: Vec<_> = found
+        .iter()
+        .map(|orphan| {
+            let name = orphan.path.as_ref().and_then(|p| p.file_name());
+            name.map_or(tr("untitled"), |n| n.to_string_lossy().into_owned())
+        })
+        .collect();
+    let body = tr_with("recover-body", "names", &names.join(", "));
+    let dialog = adw::AlertDialog::new(Some(&tr("recover-title")), Some(&body));
+    dialog.add_responses(&[
+        ("later", &tr("answer-later")),
+        ("delete", &tr("answer-delete")),
+        ("recover", &tr("answer-recover")),
+    ]);
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_response_appearance("recover", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("recover"));
+    dialog.set_close_response("later");
+    let app = app.clone();
+    glib::spawn_future_local(async move {
+        match dialog.choose_future(Some(&window)).await.as_str() {
+            "recover" => found.into_iter().for_each(|orphan| recover(&app, orphan)),
+            "delete" => found.into_iter().for_each(Orphan::discard),
+            _ => {}
+        }
+    });
+}
+
+fn recover(app: &adw::Application, orphan: Orphan) {
+    let editor = Editor::build(app);
+    editor.window.present();
+    #[cfg(debug_assertions)]
+    editor.connect_snapshot();
+    editor.view.grab_focus();
+    let file = orphan.path.as_ref().map(gio::File::for_path);
+    if let Some(file) = &file {
+        let attributes = "etag::value";
+        let info = file.query_info(
+            attributes,
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        );
+        let changed = orphan
+            .path
+            .as_ref()
+            .and_then(|path| path.metadata().ok()?.modified().ok())
+            .is_some_and(|time| time > orphan.time);
+        // With an impossible tag, saving asks before overwriting newer changes.
+        let etag = info.ok().and_then(|info| info.etag());
+        editor.etag.replace(if changed {
+            Some("changed".into())
+        } else {
+            etag
+        });
+    }
+    editor.replace_document(&orphan.text, file);
+    editor.document.borrow_mut().mark_unsaved();
+    editor.update_state();
+    editor.copy_for_safety();
+    orphan.discard();
 }
 
 fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
@@ -224,6 +302,7 @@ impl Editor {
             file: RefCell::default(),
             etag: RefCell::default(),
             bom: Cell::new(false),
+            slot: RefCell::new(Slot::new(&recovery_folder()).ok()),
             jobs,
             version: Cell::new(0),
             shown: Cell::new(0),
@@ -239,6 +318,7 @@ impl Editor {
         editor.connect_mouse();
         editor.connect_find();
         editor.connect_window();
+        editor.connect_safety_copy();
         editor
     }
 
@@ -947,6 +1027,7 @@ impl Editor {
         let sure = Rc::new(sure);
         self.window.connect_close_request(move |window| {
             if sure.get() || !editor.document.borrow().is_modified() {
+                editor.slot.take();
                 return glib::Propagation::Proceed;
             }
             let (editor, window, sure) = (editor.clone(), window.clone(), sure.clone());
@@ -958,6 +1039,31 @@ impl Editor {
             });
             glib::Propagation::Stop
         });
+    }
+
+    fn connect_safety_copy(self: &Rc<Self>) {
+        let editor = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(SAFETY_COPY_SECONDS, move || match editor.upgrade() {
+            Some(editor) => {
+                editor.copy_for_safety();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+    }
+
+    fn copy_for_safety(&self) {
+        if let Some(slot) = self.slot.borrow_mut().as_mut() {
+            let doc = self.document.borrow();
+            if doc.is_modified() {
+                let path = self.file.borrow().as_ref().and_then(gio::File::path);
+                if let Err(error) = slot.write(doc.text(), path.as_deref()) {
+                    glib::g_warning!("scrptor", "no safety copy: {error}");
+                }
+            } else {
+                slot.clear();
+            }
+        }
     }
 
     /// For automatic tests: saves a picture of the window to the path in
@@ -1129,6 +1235,7 @@ impl Editor {
                     self.file.replace(Some(file));
                     self.refresh();
                 }
+                self.copy_for_safety();
                 self.update_state();
                 self.status.set_text(&tr("status-saved"));
                 true

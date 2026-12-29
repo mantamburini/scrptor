@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 1.8
+- **Next item:** 1.1, the parts to be tried by hand; then 2.1
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -55,7 +55,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.5 More character formats.** Underline, strikethrough, superscript, subscript, clear formatting. *Done when:* they can be combined with each other and with bold and italic.
 - [x] **1.6 PDF export and printing.** *Done when:* the PDF has the same pages seen in the editor.
 - [x] **1.7 Find and replace.** *Done when:* it searches the visible text and a replacement is undone in one step.
-- [ ] **1.8 Safety copy.** Automatic copy that can be recovered after a crash. *Done when:* the work is recovered after killing the program.
+- [x] **1.8 Safety copy.** Automatic copy that can be recovered after a crash. *Done when:* the work is recovered after killing the program.
 - [x] **1.9 Menus and right button.** Menu bar, separate toolbar and right button menu. *Done when:* every existing command is in a menu.
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
@@ -130,3 +130,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 3.1 | Moved ahead of the rest: document settings window with paper, orientation, margins, page numbers, font, size, language, justified text and line spacing. |
 | 2026-12-29 | 1.6 | PDF export and print window. The print window opens; sending a document to a real printer is still to be tried. |
 | 2026-12-29 | 1.7 | Find and replace on the visible text, replace all in one undo step. Fixed a crash when turning into a list an empty item with another one nested in it. |
+| 2026-12-29 | 1.8 | Safety copy every 5 seconds, offered at the next start after a crash. |

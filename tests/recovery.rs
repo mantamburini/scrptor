@@ -1,0 +1,92 @@
+//! Safety copies of unsaved documents.
+
+use std::path::{Path, PathBuf};
+
+use scrptor::recovery::{Slot, orphans};
+
+/// A new empty folder, deleted at the end.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("scrptor-{name}-{}", std::process::id()));
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn files(folder: &Path) -> usize {
+    std::fs::read_dir(folder).unwrap().count()
+}
+
+/// What a crash does: the lock is freed and nothing is deleted.
+fn crash(slot: Slot, folder: &Path) {
+    let saved: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| (p.clone(), std::fs::read(p).unwrap()))
+        .collect();
+    drop(slot);
+    for (path, content) in saved {
+        std::fs::write(path, content).unwrap();
+    }
+}
+
+#[test]
+fn a_copy_in_use_is_not_an_orphan() {
+    let folder = Folder::new("used");
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("text", None).unwrap();
+    assert!(orphans(&folder.0).is_empty());
+    drop(slot);
+    assert_eq!(files(&folder.0), 0);
+}
+
+#[test]
+fn after_a_crash() {
+    let folder = Folder::new("crash");
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("one", Some(Path::new("/a/b.typ"))).unwrap();
+    slot.write("due è", Some(Path::new("/a/b.typ"))).unwrap();
+    crash(slot, &folder.0);
+    let mut found = orphans(&folder.0);
+    assert_eq!(found.len(), 1);
+    // Another instance leaves it alone.
+    assert!(orphans(&folder.0).is_empty());
+    let orphan = found.remove(0);
+    assert_eq!(orphan.text, "due è");
+    assert_eq!(orphan.path.as_deref(), Some(Path::new("/a/b.typ")));
+    orphan.discard();
+    assert_eq!(files(&folder.0), 0);
+}
+
+#[test]
+fn nothing_is_left_for_a_saved_document() {
+    let folder = Folder::new("saved");
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("text", None).unwrap();
+    slot.clear();
+    crash(slot, &folder.0);
+    assert!(orphans(&folder.0).is_empty());
+    assert_eq!(files(&folder.0), 0);
+    assert!(orphans(Path::new("/nonexistent")).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn copies_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new("private");
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("text", None).unwrap();
+    for entry in std::fs::read_dir(&folder.0).unwrap() {
+        let mode = entry.unwrap().metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+    }
+}

@@ -6,6 +6,7 @@ Needs mutter and PyGObject. The debug build must exist.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -27,6 +28,8 @@ class Session:
             "WAYLAND_DISPLAY": "test-0",
             "GSETTINGS_BACKEND": "memory",
             "GDK_BACKEND": "wayland",
+            # Mutter alone, without IBus, does not compose accents.
+            "GTK_IM_MODULE": "gtk-im-context-simple",
             "SCRPTOR_SNAPSHOT": str(OUT / "window.png"),
         }
         self.mutter = subprocess.Popen(
@@ -72,8 +75,24 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
-    def start(self, *arguments, wait: float = 3) -> subprocess.Popen:
+    def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+        """Moves the pointer from a point to another with the button pressed."""
+        def move(dx: float, dy: float) -> None:
+            self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
+            time.sleep(0.03)
+
+        move(-5000, -5000)
+        move(*start)
+        self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, True)))
+        for _ in range(10):
+            move((end[0] - start[0]) / 10, (end[1] - start[1]) / 10)
+        self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, False)))
+        time.sleep(0.4)
+
+    def start(self, *arguments, wait: float = 3, recover: bool = False) -> subprocess.Popen:
         """Starts the program and wakes the keyboard up: the first key would be lost."""
+        if not recover:  # what the previous test left would open a dialog
+            shutil.rmtree(Path(self.env["XDG_DATA_HOME"]) / "scrptor", ignore_errors=True)
         program = subprocess.Popen([PROGRAM, *arguments], env=self.env)
         time.sleep(wait)
         self.key("Shift_L")
@@ -84,8 +103,9 @@ class Session:
         time.sleep(0.4)
         shot = OUT / "window.png"
         shot.unlink(missing_ok=True)
-        (OUT / "window.request").touch()
-        for _ in range(150):
+        for attempt in range(150):
+            if attempt % 30 == 0:  # there is nothing to draw while a dialog opens
+                (OUT / "window.request").touch()
             time.sleep(0.1)
             if shot.exists():
                 time.sleep(0.3)
@@ -368,6 +388,133 @@ def find(session: Session) -> None:
         program.wait(5)
 
 
+def recovery(session: Session) -> None:
+    """What was not saved survives the death of the program."""
+    document = OUT / "recovery.typ"
+    document.write_text("saved")
+    program = session.start(document)
+    session.type("not ")
+    time.sleep(6)
+    program.kill()
+    program.wait(5)
+    assert document.read_text() == "saved"
+
+    program = session.start(recover=True)
+    try:
+        session.picture(program, "16-recovery.png")
+        session.key("Return")
+        time.sleep(3)
+        session.key("Shift_L")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "not saved", repr(text)
+        left = list(Path(session.env["XDG_DATA_HOME"]).rglob("*.typ"))
+        assert not left, f"copies left behind: {left}"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def mouse_and_accents(session: Session) -> None:
+    """Selecting by dragging and typing with dead keys."""
+    document = OUT / "mouse.typ"
+    document.write_text("First line\n\nSecond line")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Control_L", "a")
+        x, y = highlight_centre(session, program)
+        session.key("Control_L", "Home")
+        # From above the first line to its right: everything on the first line.
+        session.drag((x - 60, y - 13), (x + 200, y - 13))
+        session.picture(program, "17-drag.png")
+        session.key("Delete")
+        text = saved()
+        assert "Second line" in text and len(text) < 20, repr(text)
+        session.key("Control_L", "z")
+        session.key("Control_L", "End")
+        session.key("dead_acute")
+        session.key("e")
+        session.key("dead_grave")
+        session.key("a")
+        text = saved()
+        assert text.endswith("Second lineéà"), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def files(session: Session) -> None:
+    """Save As, Open and the warning when the file has changed on disk."""
+    for name in ("first.typ", "second.typ"):
+        (OUT / name).unlink(missing_ok=True)
+    first, second = OUT / "first.typ", OUT / "second.typ"
+    first.write_text("one")
+    program = session.start(first)
+    try:
+        session.type("A ")
+        session.key("Control_L", "Shift_L", "s")
+        time.sleep(1.5)
+        session.key("Control_L", "a")
+        session.type(str(second))
+        session.key("Return")
+        time.sleep(1.5)
+        assert second.read_text() == "A one", repr(second.read_text())
+        assert first.read_text() == "one", "Save As changed the old file"
+
+        # Another program changes it: Cancel leaves it alone, Overwrite does not.
+        second.write_text("changed elsewhere")
+        session.type("B ")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        session.picture(program, "18-changed.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        assert second.read_text() == "changed elsewhere"
+        session.key("Control_L", "s")
+        time.sleep(1)
+        session.key("Tab")
+        session.key("Return")
+        time.sleep(1)
+        assert second.read_text() == "A B one", repr(second.read_text())
+
+        session.key("Control_L", "o")
+        time.sleep(1.5)
+        session.type(str(first))
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(2)
+        session.type("C ")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        session.picture(program, "19-opened.png")
+        assert first.read_text() == "C one", repr(first.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def italian(session: Session) -> None:
+    """The labels follow the language of the system."""
+    session.env |= {"LANGUAGE": "it", "LC_ALL": "it_IT.UTF-8"}
+    program = session.start()
+    try:
+        session.key("Control_L", "Shift_L", "p")
+        session.picture(program, "20-italian.png")
+        assert program.poll() is None
+    finally:
+        program.terminate()
+        program.wait(5)
+        del session.env["LANGUAGE"]
+        session.env["LC_ALL"] = "C.UTF-8"
+
+
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for _ in range(5):
@@ -401,7 +548,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, long_document, new_document):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, italian, long_document, new_document):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

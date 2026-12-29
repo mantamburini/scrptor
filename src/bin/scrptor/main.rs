@@ -57,11 +57,15 @@ fn main() -> glib::ExitCode {
             app.set_accels_for_action(action, &[keys]);
         }
     });
-    app.connect_activate(|app| window::open(app, None));
+    app.connect_activate(|app| {
+        window::open(app, None);
+        window::offer_recovery(app);
+    });
     app.connect_open(|app, files, _| {
         for file in files {
             window::open(app, Some(file.clone()));
         }
+        window::offer_recovery(app);
     });
     app.run()
 }

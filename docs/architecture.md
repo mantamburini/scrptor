@@ -11,6 +11,7 @@
 | --- | --- |
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
+| `src/recovery.rs` | safety copies of what is not saved |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
@@ -37,6 +38,10 @@ The settings are the `#set page`, `#set text` and `#set par` rules before the fi
 ## PDF
 
 The PDF is made by the same thread and the same Typst that lay out the page, from the text without the placeholder. Printing sends that PDF to the print window of the system.
+
+## Safety copies
+
+Every window has a slot in the recovery folder: the text, the path of its file and a lock held as long as the program lives. At the start, a copy whose lock is free was left by a crash. If the file on disk is newer than the copy, saving asks before overwriting it.
 
 ## Clipboard
 

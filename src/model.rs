@@ -122,6 +122,11 @@ impl Document {
         }
     }
 
+    /// Records that the current state is not on disk, whatever is undone.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     /// Whether the character at the caret (or the selection) has `style`.
     pub fn has_style(&self, style: Style) -> bool {
         let root = LinkedNode::new(self.source.root());
