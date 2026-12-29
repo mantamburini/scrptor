@@ -198,7 +198,11 @@ impl PageView {
 
     /// The caret area in widget coordinates.
     pub fn caret_rect(&self) -> Option<graphene::Rect> {
-        let spot = self.imp().caret.get()?;
+        self.rect_of(self.imp().caret.get()?)
+    }
+
+    /// Where a place of the page is in the view.
+    pub fn rect_of(&self, spot: Spot) -> Option<graphene::Rect> {
         let page = *self.page_rects().get(spot.page)?;
         Some(self.spot_rect(page, spot))
     }

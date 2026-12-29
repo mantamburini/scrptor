@@ -275,5 +275,6 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Left, Ctrl+Right | previous or next word |
 | Ctrl+Up, Ctrl+Down | start of the paragraph, next paragraph |
 | Ctrl+Backspace, Ctrl+Delete | delete the word before or after |
+| Page Up, Page Down | as much as is seen in the window |
 | Ctrl+Home, Ctrl+End | start or end of the document |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size (also at the bottom right) |

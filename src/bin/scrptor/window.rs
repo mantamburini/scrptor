@@ -42,7 +42,8 @@ enum Move {
     },
     Vertical {
         down: bool,
-        lines: usize,
+        /// Only one line, or as many as are seen at once.
+        screen: bool,
         extend: bool,
     },
     Edge {
@@ -1032,7 +1033,7 @@ impl Editor {
             }
             Move::Vertical {
                 down,
-                lines,
+                screen,
                 extend,
             } => {
                 let Some(mut spot) = self.view.caret() else {
@@ -1041,12 +1042,20 @@ impl Editor {
                 let x = self.column.get().unwrap_or(spot.x);
                 column = Some(x);
                 let mut target = None;
-                for _ in 0..lines {
-                    let Some((next, at)) = layout.map.step(doc.text(), spot, x, down) else {
-                        break;
-                    };
+                let height = |spot| self.view.rect_of(spot).map_or(0.0, |r| f64::from(r.y()));
+                let start = height(spot);
+                let adjustment = self.scroller.vadjustment();
+                let far = 0.85 * adjustment.page_size();
+                while let Some((next, at)) = layout.map.step(doc.text(), spot, x, down) {
                     spot = at;
                     target = Some(next);
+                    if !screen || (height(spot) - start).abs() >= far {
+                        break;
+                    }
+                }
+                if screen {
+                    // The caret stays where it was in the window: the pages go under it.
+                    adjustment.set_value(adjustment.value() + height(spot) - start);
                 }
                 if target.is_none() && down && doc.in_table() {
                     target = doc.after_last_block();
@@ -1181,22 +1190,22 @@ impl Editor {
             gdk::Key::Down if ctrl => self.navigate(|d| d.move_paragraph(true, extend)),
             gdk::Key::Up => self.request(Move::Vertical {
                 down: false,
-                lines: 1,
+                screen: false,
                 extend,
             }),
             gdk::Key::Down => self.request(Move::Vertical {
                 down: true,
-                lines: 1,
+                screen: false,
                 extend,
             }),
             gdk::Key::Page_Up => self.request(Move::Vertical {
                 down: false,
-                lines: 30,
+                screen: true,
                 extend,
             }),
             gdk::Key::Page_Down => self.request(Move::Vertical {
                 down: true,
-                lines: 30,
+                screen: true,
                 extend,
             }),
             _ => return glib::Propagation::Proceed,
