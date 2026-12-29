@@ -82,6 +82,11 @@ impl PageMap {
         Self { pages }
     }
 
+    /// A map of a single page.
+    pub(crate) fn from_cells(cells: Vec<Cell>) -> Self {
+        Self { pages: vec![cells] }
+    }
+
     /// The cells of a page.
     pub fn cells(&self, page: usize) -> &[Cell] {
         self.pages.get(page).map_or(&[], Vec::as_slice)

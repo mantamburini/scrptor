@@ -284,3 +284,60 @@ fn project_from_universe() {
     assert_eq!(result, Ok(Ok(())));
     assert!(missing.is_err());
 }
+
+#[test]
+fn quick_previews_are_like_the_real_page() {
+    use scrptor::engine::render;
+    use scrptor::quick::{Base, Quick};
+    use std::sync::Arc;
+
+    let before = "#set page(numbering: \"1\")\n#set par(justify: true, first-line-indent: 1em)\n#let x = 3\n\n= One\n\nFirst paragraph.\n\n";
+    let words = "some *bold* words and #emph[others] to fill the line ".repeat(6);
+    let text = format!("{before}{words}\n\nLast #x.");
+    let scale = 2.0;
+    let mut engine = Engine::new(None);
+    let mut quick = Quick::new(None);
+    let base = |engine: &mut Engine| {
+        let layout = Arc::new(engine.layout_text(&text, Vec::new()).unwrap());
+        Base {
+            text: text.clone(),
+            images: vec![(0, render(&layout.document.pages()[0], scale))],
+            layout,
+            scale,
+        }
+    };
+    let first = base(&mut engine);
+    quick.set_base(first);
+    let place = before.len() + 60;
+    // A letter, a word that may add a line, a deletion.
+    for (cut, new) in [(0, "a"), (0, &"longer ".repeat(12)[..]), (3, "")] {
+        let edited = format!("{}{new}{}", &text[..place], &text[place + cut..]);
+        let caret = place + new.len();
+        let preview = quick.preview(&edited, caret).expect("a preview");
+        let real = engine.layout_text(&edited, Vec::new()).unwrap();
+        let spot = real.map.locate(&edited, caret, None).unwrap();
+        assert_eq!(preview.page, spot.page);
+        let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+        assert!(near(preview.spot.x, spot.x) && near(preview.spot.top, spot.top));
+        let real = render(&real.document.pages()[0], scale);
+        let (a, b) = (preview.image.data.as_ref(), real.data.as_ref());
+        let different = a
+            .iter()
+            .zip(b)
+            .filter(|(a, b)| a.abs_diff(**b) > 60)
+            .count();
+        // Lines moved by a fraction of a pixel are drawn a little differently.
+        let allowed = if new.len() > 1 { a.len() / 100 } else { 0 };
+        assert!(different <= allowed, "{different} for {new:?}");
+    }
+    // Changes that are not in one plain paragraph.
+    for (from, to) in [
+        ("= One", "= Ones"),
+        ("Last #x.", "Last #x.\n\nNew"),
+        ("x = 3", "x = 4"),
+    ] {
+        let edited = text.replacen(from, to, 1);
+        let caret = edited.find(to).unwrap() + to.len();
+        assert!(quick.preview(&edited, caret).is_none(), "{to}");
+    }
+}

@@ -919,14 +919,15 @@ def spelling(session: Session) -> None:
 
 def caret_seen(session: Session, program, top: int = 251, bottom: int = 281) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
-    for _ in range(5):
+    for attempt in range(8):
         session.picture(program, "8-empty-paragraph.png")
         image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "8-empty-paragraph.png"))
         pixels, stride, step = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
         dark = sum(pixels[y * stride + x * step] < 90 for y in range(top, bottom) for x in range(244, 252))
         if dark >= 10:
             return True
-        time.sleep(0.25)
+        # Uneven pauses: even ones can keep the pace of the blinking.
+        time.sleep(0.13 * attempt)
     return False
 
 

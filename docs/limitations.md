@@ -19,11 +19,14 @@
 
 Invented document with table of contents, notes and justified text; optimized build, 29 December 2026, laptop with 8 threads. Median times for each key.
 
-| Step | 11 pages | 92 pages |
-| --- | --- | --- |
-| Text edit | 0.4 ms | 3 ms |
-| Layout and map | 13 ms | 102 ms |
-| Caret lookup | 0.1 ms | 1 ms |
-| Page drawing | not measured | 5 ms |
+| Step | 11 pages | 89 pages | 292 pages |
+| --- | --- | --- | --- |
+| Text edit | 0.3 ms | 2 ms | 8 ms |
+| Preview of the paragraph | not used | 13 ms | 13 ms |
+| Layout and map | 8 ms | 90 ms | 306 ms |
+| Caret lookup | 0.1 ms | 1 ms | 3 ms |
+| Page drawing | 4 ms | 5 ms | 5 ms |
 
-The first layout of the 92 pages takes about 0.9 s. The time grows with the length of the document because Typst, although it reuses the work already done, checks everything again after each change.
+The first layout takes about 0.6 s for 89 pages and 1.9 s for 292. The time grows with the length of the document because Typst, although it reuses the work already done, checks everything again after each change.
+
+When a layout takes more than 40 ms, the paragraph being written is laid out alone and shown at once, and the rest of the page follows with the complete layout. This works in plain paragraphs that are all on one page: in headings, lists, tables, notes and paragraphs across two pages the letters appear with the complete layout. While the complete layout is on its way, the lines below the paragraph can be a little off if it became longer.

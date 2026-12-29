@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1
-- **Next item:** 4.1
+- **Next item:** 4.3
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -88,7 +88,7 @@ Leads to version 0.3: the document can be set up without knowing Typst.
 
 Leads to version 0.4: writing a book is as smooth as writing a letter.
 
-- [ ] **4.1 Speed.** Today about 100 ms for each key on 92 pages. To be studied: show the current page at once and complete the rest later. *Done when:* a key shows up within 30 ms on 300 pages, or it is documented why that is not possible.
+- [x] **4.1 Speed.** Today about 100 ms for each key on 92 pages. To be studied: show the current page at once and complete the rest later. *Done when:* a key shows up within 30 ms on 300 pages, or it is documented why that is not possible.
 - [x] **4.2 Document outline.** Side panel with the headings, to move around.
 - [ ] **4.3 Documents in more files.** Editing on the page also the text of files included with `#include`.
 - [x] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
@@ -141,3 +141,4 @@ Ideas, not promises: Windows, revisions and comments, complex tables, visual for
 | 2026-12-29 | 3.5 | Templates: letter, report and article in English and Italian, and any template of Typst Universe. |
 | 2026-12-29 | 3.6, 4.2, 4.5 | Buttons for link, image, table and outline; dark theme tried; panel with the headings; page and words in the status bar. Phase 3 is complete. |
 | 2026-12-29 | 4.4 | Spell checking with Hunspell dictionaries, tried with the Italian one: suggestions with the right button, own words, F7 to turn it off. |
+| 2026-12-29 | 4.1 | Quick preview of the paragraph being written: 13 ms on 292 pages, where the complete layout takes 306. Outside plain paragraphs the time is still the one of the complete layout. |

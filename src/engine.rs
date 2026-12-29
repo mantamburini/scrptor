@@ -22,11 +22,28 @@ pub struct Layout {
     pub map: PageMap,
 }
 
+/// Pixels that can be shared without copying them.
+#[derive(Clone)]
+pub struct Pixels(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for Pixels {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl From<Vec<u8>> for Pixels {
+    fn from(data: Vec<u8>) -> Self {
+        Self(Arc::new(data))
+    }
+}
+
 /// An RGBA image with premultiplied alpha.
+#[derive(Clone)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
-    pub data: Vec<u8>,
+    pub data: Pixels,
 }
 
 /// Compiles the versions of one document.
@@ -34,7 +51,7 @@ pub struct Engine {
     world: EditorWorld,
 }
 
-fn shared_fonts() -> Arc<FontStore> {
+pub(crate) fn shared_fonts() -> Arc<FontStore> {
     static FONTS: OnceLock<Arc<FontStore>> = OnceLock::new();
     FONTS.get_or_init(load_fonts).clone()
 }
@@ -106,6 +123,6 @@ pub fn render(page: &Page, pixels_per_point: f64) -> Image {
     Image {
         width: pixmap.width(),
         height: pixmap.height(),
-        data: pixmap.take(),
+        data: pixmap.take().into(),
     }
 }

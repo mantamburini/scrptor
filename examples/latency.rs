@@ -2,11 +2,13 @@
 //!
 //! Usage: `cargo run --example latency [paragraphs]`
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, render};
 use scrptor::map::PageMap;
 use scrptor::model::Document;
+use scrptor::quick::{Base, Quick};
 use scrptor::world::{EditorWorld, load_fonts};
 
 fn sample(paragraphs: usize) -> String {
@@ -72,6 +74,37 @@ fn split(text: &str) {
     report("map alone", &mut map);
 }
 
+/// The preview of the paragraph, shown before the complete layout.
+fn preview(text: &str) {
+    let mut engine = Engine::new(None);
+    let layout = Arc::new(engine.layout_text(text, Vec::new()).expect("compiles"));
+    let mut quick = Quick::new(None);
+    // The first paragraph after the middle that is all on one page.
+    let places = text[text.len() / 2..].match_indices("mountain ");
+    let at = places
+        .map(|(at, _)| text.len() / 2 + at)
+        .find(|&at| {
+            let page = layout.map.locate(text, at, None).expect("visible").page;
+            quick.set_base(Base {
+                text: text.to_owned(),
+                images: vec![(page, render(&layout.document.pages()[page], 2.0))],
+                layout: layout.clone(),
+                scale: 2.0,
+            });
+            let edited = format!("{}a{}", &text[..at], &text[at..]);
+            quick.preview(&edited, at + 1).is_some()
+        })
+        .expect("a preview");
+    let mut times = vec![];
+    for i in 1..20 {
+        let edited = format!("{}{}{}", &text[..at], "a".repeat(i), &text[at..]);
+        let t = Instant::now();
+        quick.preview(&edited, at + i).expect("a preview");
+        times.push(t.elapsed());
+    }
+    report("quick preview", &mut times);
+}
+
 fn main() {
     let paragraphs = std::env::args()
         .nth(1)
@@ -130,4 +163,5 @@ fn main() {
     }
     println!("-- parts");
     split(&text);
+    preview(&text);
 }

@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::{Rc, Weak};
-use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -26,7 +25,7 @@ use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::setup;
-use crate::worker::{self, Answer, Job};
+use crate::worker::{self, Answer, Job, Jobs};
 
 /// What needs an up to date layout; it waits if there is none yet.
 #[derive(Debug, Clone, Copy)]
@@ -99,7 +98,9 @@ struct Editor {
     bom: Cell<bool>,
     /// Safety copy of what is not saved; none if it cannot be written.
     slot: RefCell<Option<Slot>>,
-    jobs: Sender<Job>,
+    jobs: Jobs,
+    /// The version and the page of the last preview shown.
+    previewed: Cell<(u64, usize)>,
     version: Cell<u64>,
     shown: Cell<u64>,
     failed: Cell<bool>,
@@ -412,6 +413,7 @@ impl Editor {
             bom: Cell::new(false),
             slot: RefCell::new(Slot::new(&recovery_folder()).ok()),
             jobs,
+            previewed: Cell::default(),
             version: Cell::new(0),
             shown: Cell::new(0),
             failed: Cell::new(false),
@@ -485,7 +487,29 @@ impl Editor {
                     self.code.show_error(Some(&message));
                 }
             }
-            Answer::Pages { keep, images } => self.view.update_pages(&keep, images),
+            Answer::Quick { version, preview } => {
+                // Otherwise something else was written, or the real one is there.
+                if version == self.version.get() && !self.is_current() {
+                    self.previewed.set((version, preview.page));
+                    self.jobs.cover(preview.page);
+                    self.view.set_page(preview.page, preview.image);
+                    self.view.set_caret(Some(preview.spot), None);
+                    self.show_caret(true);
+                }
+            }
+            Answer::Pages {
+                version,
+                keep,
+                mut images,
+            } => {
+                // An older drawing would take away the letters just written.
+                let (newer, page) = self.previewed.get();
+                if version < newer {
+                    images.retain(|(index, _)| *index != page);
+                    self.jobs.cover(page);
+                }
+                self.view.update_pages(&keep, images);
+            }
         }
     }
 
@@ -496,10 +520,11 @@ impl Editor {
         self.follow_code();
         let (text, placeholders) = self.document.borrow().layout_text();
         self.requested.replace((text.clone(), placeholders.clone()));
-        let _ = self.jobs.send(Job::Layout {
+        self.jobs.send(Job::Layout {
             version,
             text,
             placeholders,
+            caret: self.document.borrow().caret(),
         });
         self.update_state();
     }
@@ -561,12 +586,18 @@ impl Editor {
             .locate(doc.text(), doc.caret(), self.view.caret());
         self.view.set_caret(spot, doc.selection());
         drop(doc);
+        self.show_caret(scroll);
+    }
+
+    /// Tells the input method where the caret is, and brings it into view.
+    fn show_caret(&self, scroll: bool) {
         if let Some(rect) = self.view.caret_rect() {
             let area =
                 gdk::Rectangle::new(rect.x() as i32, rect.y() as i32, 1, rect.height() as i32);
             self.im.set_cursor_location(&area);
-            if scroll {
-                let adjustment = self.scroller.vadjustment();
+            let adjustment = self.scroller.vadjustment();
+            // Before the window has its size, everything seems out of view.
+            if scroll && adjustment.page_size() > f64::from(rect.height()) + 96.0 {
                 let (top, bottom) = (f64::from(rect.y()), f64::from(rect.y() + rect.height()));
                 // Pages just added are not measured yet: allow for them.
                 adjustment.set_upper(adjustment.upper().max(bottom + 48.0));
@@ -582,7 +613,7 @@ impl Editor {
             .set_visible_area(adjustment.value(), adjustment.page_size());
         if self.last_view.borrow().as_ref() != Some(&view) {
             let (pages, scale) = view.clone();
-            let _ = self.jobs.send(Job::View { pages, scale });
+            self.jobs.send(Job::View { pages, scale });
             self.last_view.replace(Some(view));
         }
     }
@@ -2181,8 +2212,7 @@ impl Editor {
 
     fn replace_document(&self, text: &str, file: Option<gio::File>) {
         self.document.replace(Document::new(text));
-        let _ = self
-            .jobs
+        self.jobs
             .send(Job::Open(file.as_ref().and_then(|f| f.path())));
         self.file.replace(file);
         self.pending.borrow_mut().clear();
@@ -2247,7 +2277,7 @@ impl Editor {
                     self.document.borrow_mut().mark_saved();
                 }
                 if is_new {
-                    let _ = self.jobs.send(Job::Open(file.path()));
+                    self.jobs.send(Job::Open(file.path()));
                     self.file.replace(Some(file));
                     self.refresh();
                 }
@@ -2268,7 +2298,7 @@ impl Editor {
         self.apply_code();
         let (reply, answer) = async_channel::bounded(1);
         let text = self.document.borrow().text().to_owned();
-        let _ = self.jobs.send(Job::Pdf { text, reply });
+        self.jobs.send(Job::Pdf { text, reply });
         match answer.recv().await {
             Ok(Ok(pdf)) => Some(pdf),
             Ok(Err(message)) => {

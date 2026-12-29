@@ -4,6 +4,7 @@ pub mod engine;
 pub mod images;
 pub mod map;
 pub mod model;
+pub mod quick;
 pub mod recovery;
 pub mod references;
 pub mod search;

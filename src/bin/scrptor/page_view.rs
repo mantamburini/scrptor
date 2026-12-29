@@ -216,18 +216,20 @@ impl PageView {
         self.queue_draw();
     }
 
+    /// Shows another image for a page, until its real one.
+    pub fn set_page(&self, page: usize, image: Image) {
+        self.imp()
+            .textures
+            .borrow_mut()
+            .insert(page, texture(image));
+        self.queue_draw();
+    }
+
     pub fn update_pages(&self, keep: &Range<usize>, images: Vec<(usize, Image)>) {
         let mut textures = self.imp().textures.borrow_mut();
         textures.retain(|page, _| keep.contains(page));
         for (page, image) in images {
-            let texture = gdk::MemoryTexture::new(
-                image.width as i32,
-                image.height as i32,
-                gdk::MemoryFormat::R8g8b8a8Premultiplied,
-                &glib::Bytes::from_owned(image.data),
-                image.width as usize * 4,
-            );
-            textures.insert(page, texture);
+            textures.insert(page, texture(image));
         }
         self.queue_draw();
     }
@@ -299,4 +301,14 @@ impl PageView {
             .min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1)))?;
         Some((page, (x - rect.x()) / zoom, (y - rect.y()) / zoom))
     }
+}
+
+fn texture(image: Image) -> gdk::MemoryTexture {
+    gdk::MemoryTexture::new(
+        image.width as i32,
+        image.height as i32,
+        gdk::MemoryFormat::R8g8b8a8Premultiplied,
+        &glib::Bytes::from_owned(image.data),
+        image.width as usize * 4,
+    )
 }
