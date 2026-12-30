@@ -151,8 +151,27 @@ def bars_by_keys(session) -> None:
         session.key("F10")
         time.sleep(0.8)
         session.picture(program, "97-full-screen-menus.png")
-        session.key("Escape")
+
+        def menus_shown(name: str) -> bool:
+            """Whether the top of the window is a white bar, and not the grey desk."""
+            image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+            return image.get_pixels()[12 * image.get_rowstride() + 800 * image.get_n_channels()] > 245
+
+        assert menus_shown("97-full-screen-menus.png")
+        # The second menu is Edit, and its first command Undo.
+        session.key("Right")
         time.sleep(0.4)
+        session.key("Home")
+        session.key("Return")
+        time.sleep(0.6)
+        assert saved().startswith("Some"), repr(saved())
+        session.key("Control_L", "Shift_L", "z")
+        session.key("F10")
+        time.sleep(0.5)
+        session.key("Escape")
+        time.sleep(0.6)
+        session.picture(program, "98-full-screen-page.png")
+        assert not menus_shown("98-full-screen-page.png")
         session.key("Escape")
         time.sleep(0.6)
         session.type("B")

@@ -107,6 +107,8 @@ struct Editor {
     /// The bars above and below, which go away with the whole screen.
     bars: adw::ToolbarView,
     menus: gtk::PopoverMenuBar,
+    /// In full screen the menus were opened with the keys: the pointer does not hide them.
+    in_menus: Cell<bool>,
     /// The line of the caret stays in the middle of the window.
     typewriter: Cell<bool>,
     scroller: gtk::ScrolledWindow,
@@ -659,6 +661,7 @@ impl Editor {
             view,
             bars,
             menus: bar,
+            in_menus: Cell::new(false),
             typewriter: Cell::new(false),
             scroller,
             status,
@@ -1921,7 +1924,9 @@ impl Editor {
                 let height = f64::from(editor.bars.top_bar_height());
                 let find = editor.find_bar.root.reveals_child();
                 let near = y < 4.0 || shown && y < height + 24.0;
-                editor.bars.set_reveal_top_bars(find || near);
+                editor
+                    .bars
+                    .set_reveal_top_bars(find || near || editor.in_menus.get());
             }
         });
         self.window.add_controller(motion);

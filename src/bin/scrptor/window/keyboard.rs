@@ -25,6 +25,7 @@ impl Editor {
             if let Some(editor) = editor.upgrade()
                 && editor.window.is_fullscreen()
             {
+                editor.in_menus.set(false);
                 let find = editor.find_bar.root.reveals_child();
                 editor.bars.set_reveal_top_bars(find);
             }
@@ -66,7 +67,17 @@ impl Editor {
 
     /// In full screen the menus are out of sight, and GTK does not open them.
     pub(super) fn show_menus(&self) {
+        self.in_menus.set(true);
         self.bars.set_reveal_top_bars(true);
-        self.menus.grab_focus();
+        // The first one opens as soon as the bar is seen.
+        let (menus, tries) = (self.menus.clone(), Cell::new(0));
+        self.bars.add_tick_callback(move |_, _| {
+            tries.set(tries.get() + 1);
+            let first = menus.first_child().filter(gtk::Widget::is_mapped);
+            match first.is_some_and(|menu| menu.activate()) || tries.get() > 30 {
+                true => glib::ControlFlow::Break,
+                false => glib::ControlFlow::Continue,
+            }
+        });
     }
 }
