@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{Document, Outcome, Refusal};
+use super::{Document, Edit, Outcome, Refusal};
 
 impl Document {
     /// Selects from the word or the paragraph `origin` to the one at `pos`, whole.
@@ -46,10 +46,23 @@ impl Document {
                 let at = d.caret;
                 let near = |c: Option<char>| c.is_none_or(|c| c == ' ' || c == '\n');
                 let (before, after) = d.text().split_at(at);
-                if words && before.ends_with(' ') && near(after.chars().next()) {
-                    d.backspace()?;
-                } else if words && after.starts_with(' ') && near(before.chars().next_back()) {
-                    d.delete_forward()?;
+                // The space after the sign of a heading or of an item is not between words.
+                let line = before[before.rfind('\n').map_or(0, |i| i + 1)..].trim();
+                let signs = line.trim_start_matches(['=', '-', '+', '/']);
+                let sign = signs.trim_start_matches(|c: char| c.is_ascii_digit());
+                let first = sign.is_empty() || sign == "." && signs != sign;
+                let space = if !words {
+                    None
+                } else if after.starts_with(' ') && near(before.chars().next_back()) {
+                    Some(at..at + 1)
+                } else if before.ends_with(' ') && near(after.chars().next()) && !first {
+                    Some(at - 1..at)
+                } else {
+                    None
+                };
+                if let Some(space) = space {
+                    let start = space.start;
+                    d.commit(vec![Edit::new(space, "")], Some(start), false)?;
                 }
                 // Where it goes must be as it was.
                 target = match target < range.start {

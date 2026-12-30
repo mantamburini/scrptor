@@ -379,3 +379,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.2 | `1.50` pasted at the start of a cell or of a paragraph is written as it is, without a sign before the point. |
 | 2026-12-31 | 1.4 | A right click with the menu already open opens it at the new place: before, it only closed it. |
 | 2026-12-31 | 1.4, 2.9 | On pages with columns a click beside a title goes to the title, and one between the columns or in the margin to the closest column: before, a selection that went a little out of its column jumped up to the title. |
+| 2026-12-31 | 1.4 | The first word of an item or of a heading, carried elsewhere with the mouse, leaves the item or the heading as it is; the first word of a paragraph no longer takes the first letter of the next one with it. |

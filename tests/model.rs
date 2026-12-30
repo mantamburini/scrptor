@@ -4208,6 +4208,14 @@ fn words_are_carried_with_the_mouse() {
     // The formats go along.
     assert_eq!(carry("a [[*b*]] c\n\nd e", "e", false), "a c\n\nd *b* e");
     assert_eq!(carry("= a [[b]] c\n\nd e", "d", false), "= a c\n\nb d e");
+    // The first word: the sign of an item or of a heading stays, and so does what follows.
+    assert_eq!(
+        carry("More.\n\n- [[one]] two\n- three", "More", false),
+        "one More.\n\n- two\n- three"
+    );
+    assert_eq!(carry("= [[One]] two\n\nx", "x", false), "= two\n\nOne x");
+    assert_eq!(carry("+ [[a]] b c", "c", false), "+ b a c");
+    assert_eq!(carry("[[One]] two\n\nx", "x", false), "two\n\nOne x");
     // On itself nothing happens.
     let mut d = open("One [[two]] three.");
     assert!(d.carry(5, false).is_err());
