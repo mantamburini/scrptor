@@ -2178,6 +2178,13 @@ impl Document {
             if ends_line(&root, pos) {
                 text = text.trim_end_matches('\n').to_owned();
             }
+            // A comment at the end must not hide what follows.
+            let source = Source::detached(text.as_str());
+            if before(&LinkedNode::new(source.root()), text.len())
+                .is_some_and(|l| l.kind() == SyntaxKind::LineComment)
+            {
+                text.push('\n');
+            }
             // Into a paragraph that already has the same alignment.
             if let Some((call, content)) = d.align_call()
                 && let Some(words) = text

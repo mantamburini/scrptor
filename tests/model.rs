@@ -2700,6 +2700,11 @@ fn comments_are_pasted_as_comments() {
     let cut = doc.cut().unwrap();
     doc.paste(&cut).unwrap();
     assert_eq!(show(&doc), "a\n\n// c\nEnd.|");
+    let mut doc = open("[[a\n\n// c\n]]End.");
+    let cut = doc.cut().unwrap();
+    doc.paste(&cut).unwrap();
+    assert!(doc.text().contains("\n// c"), "{}", doc.text());
+    assert!(doc.text().ends_with("\nEnd."), "{}", doc.text());
 }
 
 #[test]
