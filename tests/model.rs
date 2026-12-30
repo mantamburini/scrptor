@@ -1315,7 +1315,7 @@ fn font_size_and_colour() {
     check(
         "#text(size: 9pt)[a [[b]] c]",
         look(Look::Size(None)),
-        "#text(size: 9pt)[a #text(size: 11pt)[b|] c]",
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
     );
     check("#text(size: 9pt)[[[b]]]", look(Look::Size(None)), "b|");
     check(
@@ -5660,4 +5660,115 @@ fn a_format_ended_at_the_start_of_its_words() {
         doc.text(),
         "see #text(fill: rgb(\"#ff0000\"))[https://a.b] now"
     );
+}
+
+#[test]
+fn a_format_on_words_with_a_note_or_a_reference() {
+    let big = look(Look::Size(Some(14.0)));
+    check("[[See @tab and]] on", bold, "*See @tab and|* on");
+    check("[[a#footnote[b] and]] on", bold, "*a#footnote[b] and|* on");
+    check(
+        "[[a $x + y$ b]] on",
+        big,
+        "#text(size: 14pt)[a $x + y$ b|] on",
+    );
+    check(
+        "[[a #link(\"https://x.org\")[b] `c` d]] on",
+        bold,
+        "*a #link(\"https://x.org\")[b] `c` d|* on",
+    );
+    check("[[a \\\nb]] c", bold, "*a \\\nb|* c");
+    // The name of a reference would take the sign.
+    check("[[see @tab]] on", italic, "#emph[see @tab|] on");
+    // Taken from a part, the rest keeps it.
+    check("*[[See]] @tab and*", bold, "See| *@tab and*");
+    // A note does not look like the words around it.
+    let doc = open("#text(size: 14pt)[a#footnote[b|]]");
+    assert_eq!(doc.size(), Some(11.0));
+}
+
+#[test]
+fn a_format_on_tables_and_captions_selected_from_outside() {
+    let table = |a: &str, b: &str| format!("#table(\n  columns: 2,\n  [{a}], [{b}],\n)");
+    let all = |from: &str, to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        doc.toggle(Style::Bold).unwrap();
+        assert_eq!(doc.text(), to);
+        assert!(doc.has_style(Style::Bold));
+        doc.toggle(Style::Bold).unwrap();
+        assert_eq!(doc.text(), from);
+    };
+    let text = |a, b, c, d| format!("{a}\n\n{}\n\n{d}", table(b, c));
+    all(&text("a", "b", "c", "d"), &text("*a*", "*b*", "*c*", "*d*"));
+    all(
+        "a\n\n#figure(rect(), caption: [b])\n\nc",
+        "*a*\n\n#figure(rect(), caption: [*b*])\n\n*c*",
+    );
+}
+
+#[test]
+fn a_look_changed_or_taken_off_leaves_no_other_inside() {
+    let big = || look(Look::Size(Some(14.0)));
+    let none = || look(Look::Size(None));
+    check(
+        "#text(size: 9pt)[*[[a]]*]",
+        big(),
+        "#text(size: 14pt)[*a|*]",
+    );
+    check("#text(size: 9pt)[*[[a]]*]", none(), "*a|*");
+    check("#text(size: 9pt)[_*[[a]]*_ ] b", none(), "_*a|*_  b");
+    check(
+        "#text(size: 14pt)[a [[b] c]] d",
+        big(),
+        "#text(size: 14pt)[a b c|] d",
+    );
+    check("*a [[b* c]] d", bold, "*a b c|* d");
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        none(),
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
+    );
+}
+
+#[test]
+fn a_style_taken_off_around_another() {
+    check(
+        "a#underline[_[[b c]]_]",
+        |d| _ = d.toggle(Style::Underline),
+        "a#emph[b c|]",
+    );
+}
+
+#[test]
+fn a_size_for_what_is_typed_next() {
+    let size = |s: Option<f64>| move |d: &mut Document| d.set_look(&Look::Size(s)).unwrap();
+    // As bold does, at the start of a word too.
+    check("|ab", size(Some(14.0)), "#text(size: 14pt)[|]ab");
+    let small = |s: &str| format!("#text(size: 9pt)[{s}]");
+    check(
+        &small("ab|"),
+        size(Some(14.0)),
+        "#text(size: 9pt)[ab]#text(size: 14pt)[|]",
+    );
+    check(&small("|ab"), size(None), "|#text(size: 9pt)[ab]");
+    check(
+        &small("ab |cd"),
+        size(None),
+        "#text(size: 9pt)[ab ]|#text(size: 9pt)[cd]",
+    );
+    check(
+        "#text(size: 9pt, fill: red)[ab|]",
+        size(None),
+        "#text(size: 9pt, fill: red)[ab]#text(fill: red)[|]",
+    );
+}
+
+#[test]
+fn the_size_of_a_selection() {
+    let size = |from: &str| open(from).size();
+    assert_eq!(size("a[[ #text(size: 14pt)[b]]] c"), Some(14.0));
+    assert_eq!(size("[[a #text(size: 14pt)[b]]] c"), None);
+    assert_eq!(size("= T\n\n[[a b]] c"), Some(11.0));
+    assert_eq!(size("= [[T\n\na]] b c"), None);
 }
