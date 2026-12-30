@@ -135,6 +135,13 @@ pub(crate) fn numbered_headings(root: &LinkedNode) -> bool {
 
 /// A new label made from a text, different from the ones in use.
 pub(crate) fn new_label(root: &LinkedNode, place: &Place) -> String {
+    let mut used = Vec::new();
+    labels(root, &mut used);
+    label_apart(place, &used)
+}
+
+/// The same, with the labels in use.
+pub(crate) fn label_apart(place: &Place, used: &[String]) -> String {
     let base: String = place
         .text
         .to_lowercase()
@@ -148,8 +155,6 @@ pub(crate) fn new_label(root: &LinkedNode, place: &Place) -> String {
         PlaceKind::Figure => format!("fig-{base}").trim_end_matches('-').to_owned(),
         PlaceKind::Table => format!("tab-{base}").trim_end_matches('-').to_owned(),
     };
-    let mut used = Vec::new();
-    labels(root, &mut used);
     (1..)
         .map(|n| match n {
             1 => base.clone(),
@@ -159,7 +164,8 @@ pub(crate) fn new_label(root: &LinkedNode, place: &Place) -> String {
         .expect("there is always another number")
 }
 
-fn labels(node: &LinkedNode, out: &mut Vec<String>) {
+/// The labels in a text.
+pub(crate) fn labels(node: &LinkedNode, out: &mut Vec<String>) {
     if let Some(label) = node.cast::<ast::Label>() {
         out.push(label.get().to_string());
     }
@@ -185,16 +191,31 @@ pub(crate) fn label_code(label: &str) -> String {
 
 /// The path of the first bibliography of the document, and the call.
 pub(crate) fn bibliography(node: &LinkedNode) -> Option<(String, Range<usize>)> {
+    bibliographies(node).into_iter().next()
+}
+
+/// The paths of all the bibliographies of the document, and their calls.
+pub(crate) fn bibliographies(node: &LinkedNode) -> Vec<(String, Range<usize>)> {
+    let mut found = Vec::new();
+    collect_bibliographies(node, &mut found);
+    found
+}
+
+fn collect_bibliographies(node: &LinkedNode, out: &mut Vec<(String, Range<usize>)>) {
     if node.kind() == SyntaxKind::FuncCall && call_name(node).as_deref() == Some("bibliography") {
-        let args = node.children().next_back()?;
-        let mut items = args.children().flat_map(|c| match c.kind() {
-            SyntaxKind::Array => c.children().collect::<Vec<_>>(),
+        let items = node.children().next_back().into_iter();
+        let items = items.flat_map(|args| args.children().collect::<Vec<_>>());
+        let items = items.flat_map(|c| match c.kind() {
+            SyntaxKind::Array => c.children().collect(),
             _ => vec![c],
         });
-        let path = items.find_map(|c| c.cast::<ast::Str>().map(|s| s.get().to_string()))?;
-        return Some((path, node.range()));
+        let paths = items.filter_map(|c| c.cast::<ast::Str>().map(|s| s.get().to_string()));
+        out.extend(paths.map(|path| (path, node.range())));
+        return;
     }
-    node.children().find_map(|c| bibliography(&c))
+    for child in node.children() {
+        collect_bibliographies(&child, out);
+    }
 }
 
 /// Reads a bibliography: BibLaTeX, or Hayagriva if the extension says so.

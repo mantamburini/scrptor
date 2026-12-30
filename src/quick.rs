@@ -1,15 +1,19 @@
 //! A quick preview of the paragraph being written, for documents that take long to lay
 //! out: only that paragraph is laid out, and drawn over the page of before.
 //!
+//! In a chapter of a project it gets the rules of the files it is included in, up to the
+//! `#include`, and then its own.
+//!
 //! It is only given if the same work, done on the paragraph as it was, gives exactly
 //! what is on the page. The real layout always follows and takes its place.
 
+use std::fmt::Write;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
 use typst::layout::{Abs, Frame, Point};
-use typst::syntax::{LinkedNode, Source, SyntaxKind};
+use typst::syntax::{FileId, LinkedNode, Source, SyntaxKind};
 use typst_layout::PagedDocument;
 
 use crate::engine::{Image, Layout, compile, render, shared_fonts};
@@ -26,7 +30,7 @@ const AROUND: f32 = 1.5;
 
 /// The last complete layout, with what is needed to draw on it.
 pub struct Base {
-    /// The text of the document, without stand-ins.
+    /// The text of the active file, without stand-ins.
     pub text: String,
     pub layout: Arc<Layout>,
     /// The pages on screen, at `scale` pixels per point.
@@ -41,12 +45,15 @@ pub struct Preview {
     pub spot: Spot,
 }
 
-/// Makes previews of one document.
+/// Makes previews of one project.
 pub struct Quick {
     world: EditorWorld,
-    /// The document of the last complete layout.
+    /// The active file of the last complete layout.
     source: Source,
     base: Option<Base>,
+    /// The files it is included in, only with their rules. Nothing if they cannot be
+    /// known: there are no previews.
+    around: Option<Vec<(FileId, String)>>,
 }
 
 /// A paragraph laid out alone.
@@ -56,22 +63,64 @@ struct Part {
 }
 
 impl Quick {
+    /// For the project with this main file.
     pub fn new(path: Option<&Path>) -> Self {
         Self {
             world: EditorWorld::new(path, shared_fonts()),
             source: Source::detached(""),
             base: None,
+            around: None,
         }
     }
 
     pub fn set_base(&mut self, base: Base) {
+        let same = self
+            .base
+            .as_ref()
+            .is_some_and(|b| Arc::ptr_eq(&b.layout, &base.layout));
         self.source.replace(&base.text);
+        if !same {
+            self.around = base.layout.chain().map(|chain| {
+                let files = chain.into_iter().map(|(source, link)| {
+                    let mut text = rules(&source, link.code.start);
+                    let _ = writeln!(text, "{}", &source.text()[link.code]);
+                    (source.id(), text)
+                });
+                files.collect()
+            });
+            let sources = base.layout.sources();
+            let known = self.base.as_ref().map(|base| base.layout.sources());
+            for file in known.into_iter().flat_map(|known| known.keys()) {
+                if !sources.contains_key(file) {
+                    self.world.set_file(*file, None);
+                }
+            }
+            let active = base.layout.active_id();
+            let around = || self.around.iter().flatten().map(|(file, _)| *file);
+            for (file, source) in sources {
+                if *file != active && !around().any(|other| other == *file) {
+                    self.world.set_file(*file, Some(source.text()));
+                }
+            }
+            for (file, text) in self.around.iter().flatten() {
+                self.world.set_file(*file, Some(text));
+            }
+            self.world.set_active(active);
+        }
         self.base = Some(base);
     }
 
-    /// The page with the caret for a new text, or nothing if the change is not all in
-    /// one plain paragraph.
+    /// Whether what it draws on is the page with this active file; none is the document
+    /// without a name.
+    pub fn is_of(&self, file: Option<&Path>) -> bool {
+        let base = self.base.as_ref();
+        base.is_some_and(|base| file.is_none_or(|file| base.layout.active() == file))
+    }
+
+    /// The page with the caret for a new text of the active file, or nothing if the change
+    /// is not all in one plain paragraph.
     pub fn preview(&mut self, text: &str, caret: usize) -> Option<Preview> {
+        self.around.as_ref()?;
         let base = self.base.take()?;
         let preview = self.preview_on(&base, text, caret);
         self.base = Some(base);
@@ -162,7 +211,8 @@ impl Quick {
         if document.pages().len() != 1 {
             return None;
         }
-        let map = PageMap::new(&document, self.world.main_source(), Vec::new());
+        let source = self.world.active_source().ok()?;
+        let map = PageMap::new(&document, &source, Vec::new());
         let cells = map
             .cells(0)
             .iter()

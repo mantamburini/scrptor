@@ -53,16 +53,16 @@ pub struct Spot {
 pub enum Hit {
     Text(usize),
     Code(Range<usize>),
-    /// Text of another file of the project, included in this one.
+    /// Text of another file of the project.
     File(String),
 }
 
-/// Glyph positions of a whole document.
+/// Glyph positions of a whole document, for the text of one of its files.
 #[derive(Debug, Default)]
 pub struct PageMap {
     pages: Vec<Vec<Cell>>,
-    /// The text that comes from other files, and which ones.
-    foreign: Vec<Vec<(Area, FileId)>>,
+    /// The text and the images that come from other files, and which ones.
+    foreign: Vec<Vec<(Area, FileId, Thing)>>,
     /// The vertical lines of the tables of each page, with the code of their table.
     lines: Vec<Vec<(Range<usize>, Area)>>,
 }
@@ -83,6 +83,13 @@ pub struct Border {
     pub bottom: f32,
 }
 
+/// What another file has at a place of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Thing {
+    Text,
+    Image,
+}
+
 /// Left, top, right and bottom, in points.
 type Area = [f32; 4];
 
@@ -90,8 +97,8 @@ struct Builder {
     index: HashMap<Span, Target>,
     placeholders: Vec<usize>,
     cells: Vec<Cell>,
-    main: FileId,
-    foreign: Vec<(Area, FileId)>,
+    file: FileId,
+    foreign: Vec<(Area, FileId, Thing)>,
     /// The last node looked up: consecutive glyphs share it.
     last: Option<(Span, Option<Target>)>,
     /// What leads to another place of the document, on this page.
@@ -112,7 +119,7 @@ struct Target {
 }
 
 impl PageMap {
-    /// Builds the map. Offsets refer to the document without the
+    /// Builds the map of the file `source`. Offsets refer to its text without the
     /// placeholders, which are at the given ones.
     pub fn new(document: &PagedDocument, source: &Source, placeholders: Vec<usize>) -> Self {
         let mut index = HashMap::new();
@@ -121,7 +128,7 @@ impl PageMap {
             index,
             placeholders,
             cells: Vec::new(),
-            main: source.id(),
+            file: source.id(),
             foreign: Vec::new(),
             last: None,
             links: Vec::new(),
@@ -165,6 +172,116 @@ impl PageMap {
             foreign,
             lines,
         }
+    }
+
+    /// The file of what is at a point of a page, or closer to it than any text of this
+    /// one, if it is another file.
+    pub(crate) fn foreign_near(&self, page: usize, x: f32, y: f32) -> Option<FileId> {
+        let foreign = self.foreign.get(page)?;
+        // As for the letters of this file: see `hit_within`.
+        let far = |[x0, top, x1, bottom]: &Area| {
+            let dy = (top - y).max(y - bottom).max(0.0);
+            (dy, *x0 > x, (x0 - x).max(x - x1).max(0.0))
+        };
+        let over = |[x0, top, x1, bottom]: &Area| *x0 <= x && x < *x1 && *top <= y && y < *bottom;
+        if let Some((_, file, _)) = foreign.iter().find(|(area, ..)| over(area)) {
+            return Some(*file);
+        }
+        let order = |a: &(f32, bool, f32), b: &(f32, bool, f32)| {
+            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+        };
+        let own = self.cells(page).iter().filter(|c| c.editable);
+        let own = own
+            .map(|c| far(&[c.x0, c.top, c.x1, c.bottom]))
+            .min_by(order);
+        foreign
+            .iter()
+            .filter(|(.., thing)| *thing == Thing::Text)
+            .map(|(area, file, _)| (far(area), *file))
+            .min_by(|(a, _), (b, _)| order(a, b))
+            .filter(|(foreign, _)| own.is_none_or(|own| order(foreign, &own).is_lt()))
+            .map(|(_, file)| file)
+    }
+
+    /// The other files with something on a page between two heights, if given.
+    pub(crate) fn foreign_between(
+        &self,
+        page: usize,
+        start: Option<f32>,
+        end: Option<f32>,
+        down: bool,
+    ) -> Vec<FileId> {
+        let (top, bottom) = if down { (start, end) } else { (end, start) };
+        let mut files = Vec::new();
+        for (area, file, _) in self.foreign.get(page).map_or(&[][..], Vec::as_slice) {
+            let middle = (area[1] + area[3]) / 2.0;
+            let inside = top.is_none_or(|top| middle > top) && bottom.is_none_or(|b| middle < b);
+            if inside && !files.contains(file) {
+                files.push(*file);
+            }
+        }
+        files
+    }
+
+    /// The height of the first line of text after another one, or of the page.
+    pub(crate) fn line_after(&self, page: usize, line: Option<f32>, down: bool) -> Option<f32> {
+        self.cells(page)
+            .iter()
+            .filter(|c| in_text(c))
+            .map(Cell::middle)
+            .filter(|m| match line {
+                Some(line) if down => *m > line + 3.0,
+                Some(line) => *m < line - 3.0,
+                None => true,
+            })
+            .reduce(|a, b| if down { a.min(b) } else { a.max(b) })
+    }
+
+    /// The place in the text on a line of a page.
+    pub(crate) fn on_line(
+        &self,
+        text: &str,
+        page: usize,
+        x: f32,
+        line: f32,
+    ) -> Option<(usize, Spot)> {
+        let offset = match self.hit_within(text, page, (x, line), &(0..text.len()), None)? {
+            Hit::Text(offset) => offset,
+            _ => self.nearest_on_line(page, x, line, None)?,
+        };
+        let near = Spot {
+            page,
+            x,
+            top: line,
+            bottom: line,
+        };
+        Some((offset, self.locate(text, offset, Some(near))?))
+    }
+
+    /// Whether a place is on a line made by a rule, such as a header.
+    pub(crate) fn is_aside(&self, spot: &Spot) -> bool {
+        let middle = (spot.top + spot.bottom) / 2.0;
+        let line = self.cells(spot.page).iter();
+        let mut line = line
+            .filter(|c| c.editable && c.top <= middle && middle <= c.bottom)
+            .peekable();
+        line.peek().is_some() && line.all(|c| c.aside)
+    }
+
+    /// The pages from the first to the last with something of this file.
+    pub(crate) fn written_pages(&self) -> Option<Range<usize>> {
+        let pages = |fits: &dyn Fn(&Cell) -> bool| {
+            let mut pages = (0..self.pages.len()).filter(|page| self.pages[*page].iter().any(fits));
+            let first = pages.next()?;
+            Some(first..pages.next_back().unwrap_or(first) + 1)
+        };
+        let made = pages(&|c| !c.editable);
+        let Some(text) = pages(&in_text) else {
+            return made;
+        };
+        // What code makes before the text is where a heading is listed.
+        let end = made.map_or(0, |made| made.end);
+        Some(text.start..text.end.max(end))
     }
 
     /// A map of a single page.
@@ -331,10 +448,10 @@ impl PageMap {
     /// What is at a point of a page; falls back to the closest text.
     pub fn hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
         let over = |[x0, top, x1, bottom]: [f32; 4]| x0 <= x && x < x1 && top <= y && y < bottom;
-        if let Some((_, file)) = self
+        if let Some((_, file, _)) = self
             .foreign
             .get(page)
-            .and_then(|all| all.iter().find(|(area, _)| over(*area)))
+            .and_then(|all| all.iter().find(|(area, ..)| over(*area)))
         {
             let path = file.get().vpath().get_without_slash();
             return Some(Hit::File(path.to_owned()));
@@ -412,7 +529,7 @@ impl PageMap {
         if cells.iter().any(|c| aside(c) && c.x0 <= x && x < c.x1) {
             return None;
         }
-        let areas = column_areas(cells);
+        let areas = column_areas(cells.iter());
         (areas.len() > 1).then(|| under(&areas, x, y)).flatten()
     }
 
@@ -743,6 +860,16 @@ fn in_text(cell: &Cell) -> bool {
 fn find_columns(cells: &mut [Cell], text: &str) {
     let mut order: Vec<usize> = (0..cells.len()).filter(|i| in_text(&cells[*i])).collect();
     order.sort_by_key(|i| cells[*i].range.start);
+    // The same text again, as from a file included twice, is not where it goes on.
+    let mut repeated = Vec::new();
+    order.dedup_by(|b, a| {
+        let (first, again) = (&cells[*a].range, &cells[*b].range);
+        let same = first.start == again.start && !first.is_empty() && !again.is_empty();
+        if same {
+            repeated.push(*b);
+        }
+        same
+    });
     // The cells of every column, and where the column on its left ends.
     let mut columns: Vec<(Vec<usize>, f32)> = vec![(Vec::new(), f32::MIN)];
     let mut current = 0;
@@ -830,9 +957,16 @@ fn find_columns(cells: &mut [Cell], text: &str) {
     if columns.len() < 2 {
         return;
     }
+    if !repeated.is_empty() {
+        let areas = column_areas(columns.iter().flat_map(|(all, _)| all).map(|i| &cells[*i]));
+        for index in repeated {
+            let cell = &mut cells[index];
+            cell.column = under(&areas, cell.x0, cell.middle()).unwrap_or(0);
+        }
+    }
     // What a template writes, such as an abstract, goes with the column it is in: a line
     // of it always as a whole.
-    let areas = column_areas(cells);
+    let areas = column_areas(cells.iter());
     let mut line: Option<(f32, f32, usize)> = None;
     for cell in cells.iter_mut().filter(|c| c.editable && c.aside) {
         let column = match line {
@@ -850,9 +984,9 @@ fn find_columns(cells: &mut [Cell], text: &str) {
 }
 
 /// How large the columns of a page are.
-fn column_areas(cells: &[Cell]) -> Vec<Area> {
+fn column_areas<'a>(cells: impl Iterator<Item = &'a Cell>) -> Vec<Area> {
     let mut areas: Vec<Area> = Vec::new();
-    for cell in cells.iter().filter(|c| in_text(c)) {
+    for cell in cells.filter(|c| in_text(c)) {
         let empty = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         areas.resize(areas.len().max(cell.column + 1), empty);
         let [x0, top, x1, bottom] = &mut areas[cell.column];
@@ -948,20 +1082,29 @@ impl Builder {
                 }
                 FrameItem::Text(text) => {
                     let size = text.size.to_pt();
-                    if let Some(file) = text.glyphs.iter().find_map(|g| g.span.0.id())
-                        && file != self.main
-                        && *file.get().root() == VirtualRoot::Project
-                    {
-                        let width = text.width().to_pt();
-                        let area = area(ts, [0.0, -0.8 * size, width, 0.25 * size]);
-                        self.foreign.push((area, file));
-                        continue;
-                    }
+                    // Where the letters of another file start, on this line: they can be
+                    // side by side with those of this one.
+                    let mut foreign: Option<(f64, FileId)> = None;
+                    let bounds = |start, end| area(ts, [start, -0.8 * size, end, 0.25 * size]);
                     let mut x = 0.0;
                     for glyph in &text.glyphs {
                         let width = glyph.x_advance.at(text.size).to_pt();
                         let start = x;
                         x += width;
+                        let file = glyph.span.0.id().filter(|id| *id != self.file);
+                        let known = foreign.map(|(_, file)| file);
+                        if file.is_some() && file == known {
+                            continue;
+                        }
+                        if let Some((from, file)) = foreign.take() {
+                            self.foreign.push((bounds(from, start), file, Thing::Text));
+                        }
+                        if let Some(file) = file {
+                            if *file.get().root() == VirtualRoot::Project {
+                                foreign = Some((start, file));
+                            }
+                            continue;
+                        }
                         let Some(target) = self.target(glyph.span.0) else {
                             continue;
                         };
@@ -994,16 +1137,24 @@ impl Builder {
                             target.aside,
                         );
                     }
+                    if let Some((from, file)) = foreign {
+                        self.foreign.push((bounds(from, x), file, Thing::Text));
+                    }
                 }
                 FrameItem::Image(_, size, span) => {
-                    if let Some(target) = self.target(*span)
+                    if let Some(file) = span.id().filter(|id| *id != self.file) {
+                        if *file.get().root() == VirtualRoot::Project {
+                            let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
+                            self.foreign.push((area(ts, bounds), file, Thing::Image));
+                        }
+                    } else if let Some(target) = self.target(*span)
                         && let Some(range) = self.without_placeholder(target.range)
                     {
                         let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
                         self.push(ts, bounds, range, false, false);
                     }
                 }
-                FrameItem::Shape(shape, span) if span.id() == Some(self.main) => {
+                FrameItem::Shape(shape, span) if span.id() == Some(self.file) => {
                     if let Geometry::Line(to) = shape.geometry
                         && to.x == Abs::zero()
                     {

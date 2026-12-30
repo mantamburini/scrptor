@@ -7,7 +7,7 @@ How a page made by a compiler becomes something to write on. The short version: 
 1. `model.rs` turns the key into a change to the Typst text. Special characters are escaped: `#` becomes `\#`.
 2. If the change introduces a syntax error that was not there before, it is undone.
 3. A separate thread (`worker.rs`) lays out the new text with Typst and draws only the visible pages that changed. If more keys arrive together, only the last version is laid out. For documents that take longer than 40 ms, another thread lays out only the paragraph being written (`quick.rs`) and draws it over the last page. It first does the same with the paragraph as it was: if the letters are not exactly where they are on the page, there is no preview.
-4. `map.rs` reads from the page the position of every glyph and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret. The columns of a page are not written in it: they are found from the order of the text, where it goes back up and to the right without a cell of a table or a note in between.
+4. `map.rs` reads from the page the position of every glyph of the file being written and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret. The columns of a page are not written in it: they are found from the order of the text, where it goes back up and to the right without a cell of a table or a note in between.
 
 Which file does what is in [Development](development.md#where-things-are).
 
@@ -18,6 +18,19 @@ In an empty paragraph, or after a trailing space, Typst draws nothing: the caret
 ## Code that does not work
 
 When Typst reports an error, `Engine::layout_anyway` finds the expression it comes from, puts `#("⚠")` in its place in the copy sent to the compiler and tries again, up to eight times. The sign is padded to the same length, so offsets on the page and in the document stay the same. The PDF is made from the real text and reports the error.
+
+The sign goes in the file the error is in, whichever it is: the innermost one that is part of the text. For what goes wrong inside a function of an imported file, that is where the function is called. The message starts with the name of the file if it is not the one being written.
+
+## Projects of more files
+
+A `Document` is the text of one file. A project has a main file, which is always the one laid out, and an *active* file, where the caret is. A document alone is a project whose main file is the active one: there is no other path in the code.
+
+- **Texts** (`world.rs`). The files open in the editor are given to Typst from memory, the others are read from disk before each layout, so what another program writes there is seen. The ends of line of Windows are made plain in both, or the same letter would have two places. The files a layout was made from are kept with it: the letters on the page can be traced only with exactly those.
+- **Maps** (`map.rs`, `Layout` in `engine.rs`). A `PageMap` is about one file: its letters are cells with offsets in its text, the letters and the images of the others are only areas with the name of their file. `Layout::for_file` gives the same pages with the map of another file: nothing is laid out again, and each map is made once. Only the active file has stand-ins; when another one becomes active, the text of the first stays in memory without them.
+- **From one file to another.** `Layout::hit` says what is at a point and in which file. If the point is on nothing, the closest text decides, of whatever file. `Layout::step` moves the caret by a line: if between the line it is on and the next of the same file there is a line of another file, it goes there. With an `x` far to the left or to the right it gives the start or the end of that line, for the arrows at the end of a chapter.
+- **Structure** (`project.rs`). `find_mains` looks for the main file in the folder of a file and in three above it: not below, because Typst lets a file include only what is under the folder of the main one. `Project` is the tree of the `#include` lines, with headings, places to refer to, bibliographies, words and search; `read_again` works only on the files that changed. Adding, moving and taking away a chapter are a `Change` to the text of the file that includes it, which its document does and undoes like any other.
+- **Previews** (`quick.rs`). The paragraph is laid out in its own file, with the rules of that file, included by a main file with only the rules before the `#include`. If the `#include` is inside something else, or the file is included twice, the rules are not known for sure and there is no preview.
+- **PDF of a chapter.** The whole project is laid out and only the pages of the chapter are written, so numbers, citations and references are those of the book.
 
 ## Empty lines, tabs, alignment
 

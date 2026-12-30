@@ -1,6 +1,7 @@
 //! Measures how long a keystroke takes to show up, on an invented long document.
 //!
-//! Usage: `cargo run --example latency [paragraphs]`
+//! Usage: `cargo run --release --example latency [paragraphs [book]]`; with `book`, one file
+//! against a project of ten chapters.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 use scrptor::engine::{Engine, render};
 use scrptor::map::PageMap;
 use scrptor::model::Document;
+use scrptor::project::Project;
 use scrptor::quick::{Base, Quick};
 use scrptor::world::{EditorWorld, load_fonts};
 
@@ -67,7 +69,7 @@ fn split(text: &str) {
             compile.push(t.elapsed());
         }
         let t = Instant::now();
-        PageMap::new(&document, world.main_source(), Vec::new());
+        PageMap::new(&document, &world.active_source().unwrap(), Vec::new());
         map.push(t.elapsed());
     }
     report("Typst alone", &mut compile);
@@ -105,11 +107,100 @@ fn preview(text: &str) {
     report("quick preview", &mut times);
 }
 
+/// The same text in one file and in a main file with ten chapters: each key in the middle
+/// one.
+fn book(paragraphs: usize) {
+    const CHAPTERS: usize = 10;
+    let text = sample(paragraphs);
+    let (rules, body) = text.split_once("#outline()\n\n").expect("a start");
+    let titles: Vec<_> = body.match_indices("= Chapter").map(|(at, _)| at).collect();
+    let starts = (0..CHAPTERS).map(|i| titles[i * titles.len() / CHAPTERS]);
+    let mut starts: Vec<_> = starts.collect();
+    starts.push(body.len());
+    let folder = std::env::temp_dir().join(format!("scrptor-latency-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let mut main_text = format!("{rules}#outline()\n\n");
+    let mut chapters = vec![];
+    for (i, part) in starts.windows(2).enumerate() {
+        let path = folder.join(format!("{i}.typ"));
+        std::fs::write(&path, &body[part[0]..part[1]]).expect("written");
+        main_text += &format!("#include \"{i}.typ\"\n");
+        chapters.push((path, body[part[0]..part[1]].to_owned()));
+    }
+    let main = folder.join("main.typ");
+    std::fs::write(&main, &main_text).expect("written");
+    let single = folder.join("single.typ");
+
+    let (path, chapter) = &chapters[CHAPTERS / 2];
+    for (name, main, active, text) in [
+        ("one file", &single, &single, &text),
+        ("ten files", &main, path, chapter),
+    ] {
+        let mut engine = Engine::new(Some(main));
+        engine.set_active(active);
+        let mut doc = Document::new(text);
+        let at = text.len() / 2 + text[text.len() / 2..].find(' ').expect("a space");
+        doc.set_caret(at, false);
+        let start = Instant::now();
+        let pages = engine
+            .layout(&doc)
+            .expect("compiles")
+            .document
+            .pages()
+            .len();
+        println!(
+            "-- {name}: {pages} pages, first layout {:.0} ms",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+        let (mut edit, mut layout, mut other) = (vec![], vec![], vec![]);
+        for ch in " some new words here and there".chars() {
+            let t = Instant::now();
+            doc.insert(&ch.to_string()).expect("typed");
+            edit.push(t.elapsed());
+            let t = Instant::now();
+            let result = engine.layout(&doc).expect("compiles");
+            layout.push(t.elapsed());
+            if name == "ten files" {
+                let t = Instant::now();
+                result.for_file(&chapters[2].0).expect("a map");
+                other.push(t.elapsed());
+            }
+        }
+        report("text edit", &mut edit);
+        report("layout and map", &mut layout);
+        if !other.is_empty() {
+            report("map of another file", &mut other);
+            let read = &scrptor::project::from_disk;
+            let start = Instant::now();
+            let mut project = Project::read(main, read);
+            println!(
+                "reading the project: {:.1} ms",
+                start.elapsed().as_secs_f64() * 1000.0
+            );
+            let mut again = vec![];
+            for i in 0..10 {
+                let new = format!("{}\n\n{i}", doc.text());
+                let t = Instant::now();
+                project.read_again(&|p| match p == path {
+                    true => Some(new.clone()),
+                    false => read(p),
+                });
+                again.push(t.elapsed());
+            }
+            report("reading it again", &mut again);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 fn main() {
     let paragraphs = std::env::args()
         .nth(1)
         .and_then(|a| a.parse().ok())
         .unwrap_or(500);
+    if std::env::args().nth(2).is_some_and(|a| a == "book") {
+        return book(paragraphs);
+    }
     let text = sample(paragraphs);
     let start = Instant::now();
     let mut engine = Engine::new(None);
