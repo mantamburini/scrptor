@@ -2297,8 +2297,12 @@ impl Document {
             }
             let caret = pos + text.len();
             let apart = opens_block(&root, pos) && !text.ends_with('\n');
+            // Words with the colon of their term take the place of the one that is there.
+            let description = after(&root, pos)
+                .filter(|l| l.offset() == pos && is_term_colon(l) && text.contains(": "))
+                .map_or(pos, |colon| skip_spaces(d.text(), colon.range().end));
             let text = text + if apart { "\n\n" } else { "" };
-            d.commit(vec![Edit::new(pos..pos, text)], Some(caret), false)
+            d.commit(vec![Edit::new(pos..description, text)], Some(caret), false)
         });
         // The sign and some words of a term, without its colon.
         if rich == Err(Refusal::Invalid) && !copied.typst.ends_with(':') {
@@ -6889,6 +6893,11 @@ fn description<'a>(item: &LinkedNode<'a>) -> Option<(usize, LinkedNode<'a>)> {
         .then(|| (colon.offset(), words))
 }
 
+/// The end of the spaces that start at a place.
+fn skip_spaces(text: &str, pos: usize) -> usize {
+    pos + text[pos..].len() - text[pos..].trim_start_matches(' ').len()
+}
+
 /// Whether it is the colon between a term and its description.
 fn is_term_colon(leaf: &LinkedNode) -> bool {
     leaf.kind() == SyntaxKind::Colon && leaf.parent_kind() == Some(SyntaxKind::TermItem)
@@ -6955,10 +6964,10 @@ fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Rang
                 let next = node_after(markup.parent().unwrap_or(&markup), range.end)
                     .and_then(|l| ancestor(&l, |k| k == SyntaxKind::TermItem))
                     .and_then(|item| self::description(&item));
-                if range.start <= colon
-                    && r.end <= range.end
-                    && next.is_some_and(|(c, _)| range.end <= c)
-                {
+                let replaced = r.end <= range.end && next.is_some_and(|(c, _)| range.end <= c);
+                // Without the sign of the term, it would be a colon of the text.
+                let joined = range.start <= r.start && colon < range.end;
+                if range.start <= colon && (replaced || joined) {
                     push(out, colon..description.offset());
                 }
                 collect_deletions(&description, range, out);

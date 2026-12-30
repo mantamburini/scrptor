@@ -3044,6 +3044,29 @@ fn a_quote_of_a_list_with_an_empty_item() {
 }
 
 #[test]
+fn a_term_cut_in_the_middle_of_its_description() {
+    let from = "a t[[wo\n\n/ B: thr]]ee";
+    check(from, |d| _ = d.cut().unwrap(), "a t|ee");
+    check(
+        "/ A: t[[wo\n/ B: thr]]ee",
+        |d| _ = d.cut().unwrap(),
+        "/ A: t|ee",
+    );
+    check(
+        "/ A[[a: two\n/ B: thr]]ee",
+        |d| _ = d.cut().unwrap(),
+        "/ A|: ee",
+    );
+    let back = |d: &mut Document| {
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+    };
+    check(from, back, "a two\n\n/ B: thr|ee");
+    check("/ A[[a: two\n/ B: thr]]ee", back, "/ Aa: two\n/ B: thr|ee");
+    check("/ B[[b: thr]]ee", back, "/ Bb: thr|ee");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
