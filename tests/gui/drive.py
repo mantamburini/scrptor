@@ -2261,7 +2261,7 @@ def spelling(session: Session) -> None:
     """Wrong words are underlined; the right button corrects them."""
     # The private data folder of this session: see run.sh.
     folder = Path(os.environ["XDG_DATA_HOME"]) / "scrptor" / "dictionaries"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "en.aff").write_text("SET UTF-8\nTRY aeiou\n")
     (folder / "en.dic").write_text("3\nhouse\ntree\nthe\n")
     document = OUT / "spelling.typ"
