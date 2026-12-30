@@ -1,0 +1,69 @@
+# Maintainer: mantamburini <mantamburini@noreply.codeberg.org>
+
+pkgname=scrptor
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Word processor that shows the typeset page and writes plain Typst files'
+arch=(x86_64 aarch64)
+url='https://codeberg.org/mantamburini/scrptor'
+license=(GPL-3.0-only)
+depends=(cairo
+         glib2
+         glibc
+         graphene
+         gtk4
+         hicolor-icon-theme
+         libadwaita
+         libgcc
+         openssl
+         pango)
+makedepends=(cargo
+             git)
+optdepends=('hunspell-en_us: spell checking in English'
+            'hunspell-it: spell checking in Italian')
+# The release profile of the project already strips the program.
+options=(!debug)
+source=("git+$url.git#tag=v$pkgver")
+b2sums=('cf3b3eaf367d8c7d4ec4254dbc8d353ed39db5ca4a0b835d74f424cb28d8a4a6802242a4752891ca482acfde423007e81275904800691d68d12fa652fb463df7')
+
+_id=page.codeberg.mantamburini.Scrptor
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target host-tuple
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  export OPENSSL_NO_VENDOR=1
+  cargo build --frozen --release
+}
+
+# Only the tests that are quick and need no display. In release mode, because
+# otherwise Typst would be compiled a second time.
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  export OPENSSL_NO_VENDOR=1
+  cargo test --frozen --release --lib \
+    --test html --test images --test model --test recovery \
+    --test remembered --test settings --test spelling --test universe
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/scrptor -t "$pkgdir/usr/bin/"
+  install -Dm644 "data/$_id.desktop" -t "$pkgdir/usr/share/applications/"
+  install -Dm644 "data/$_id.xml" -t "$pkgdir/usr/share/mime/packages/"
+  install -Dm644 "data/icons/scalable/apps/$_id.svg" \
+    -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+  # Not in the tag v0.1.0: it came right after.
+  if [[ -f data/$_id.metainfo.xml ]]; then
+    install -Dm644 "data/$_id.metainfo.xml" -t "$pkgdir/usr/share/metainfo/"
+  fi
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

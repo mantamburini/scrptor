@@ -18,5 +18,6 @@
 - [Contributing](../CONTRIBUTING.md): how to report a problem or propose a change
 - [Development](development.md): building, testing, where things are
 - [Architecture](architecture.md): how a typeset page becomes editable
+- [Packaging](packaging.md): Arch Linux, Flatpak, description for the software centres
 - [Translations](translations.md): how to translate the interface
 - [AGENTS.md](../AGENTS.md): the working rules, for people and for coding agents
