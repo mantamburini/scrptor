@@ -29,7 +29,7 @@ use crate::find_bar::FindBar;
 use crate::gallery;
 use crate::i18n::{document_language, tr, tr_in, tr_with};
 use crate::menus;
-use crate::on_disk::{OnDisk, Unwritten};
+use crate::on_disk::{OnDisk, State, Unwritten};
 use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
@@ -107,6 +107,8 @@ struct Editor {
     /// The line of the caret stays in the middle of the window.
     typewriter: Cell<bool>,
     scroller: gtk::ScrolledWindow,
+    /// Says that the file on disk is not the one that was opened.
+    banner: adw::Banner,
     status: gtk::Label,
     /// Page and words, at the bottom right.
     counts: gtk::Label,
@@ -245,6 +247,7 @@ fn recover(app: &adw::Application, orphan: Orphan) {
     editor.document.borrow_mut().mark_unsaved();
     editor.update_state();
     editor.copy_for_safety();
+    editor.look_at_file();
 }
 
 fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
@@ -564,6 +567,8 @@ impl Editor {
         content.add_top_bar(&below_scroller);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
+        let banner = adw::Banner::new("");
+        content.add_top_bar(&banner);
         code.connect_pieces();
         let sides = gtk::Paned::builder()
             .start_child(&scroller)
@@ -627,6 +632,7 @@ impl Editor {
             bars,
             typewriter: Cell::new(false),
             scroller,
+            banner,
             status,
             counts,
             zoom_label,
@@ -677,6 +683,7 @@ impl Editor {
                 && window.is_active()
             {
                 editor.show_recent();
+                editor.look_at_file();
             }
             // Included files may have been changed elsewhere, also in this program.
             if let Some(editor) = weak.upgrade()
@@ -705,6 +712,12 @@ impl Editor {
         editor.outline.connect_menu(move |place| {
             if let Some(editor) = weak.upgrade() {
                 editor.navigate(|d| d.set_caret(place, false));
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.banner.connect_button_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.reload();
             }
         });
         editor.connect_keyboard();
@@ -887,7 +900,7 @@ impl Editor {
         }
         let disk = self.disk.borrow();
         let name = disk.name().unwrap_or_else(|| tr("untitled"));
-        let unsaved = doc.is_modified() || self.code.is_refused();
+        let unsaved = doc.is_modified() || self.code.is_refused() || disk.is_gone();
         let mark = if unsaved { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
         let folder = disk.parent();
@@ -2881,7 +2894,12 @@ impl Editor {
 
     /// Whether something would be lost by leaving the document as it is.
     fn is_unsaved(&self) -> bool {
-        self.document.borrow().is_modified() || self.code.is_refused()
+        self.is_modified() || self.code.is_refused()
+    }
+
+    /// Whether the text is not on disk, because it changed or because its file went away.
+    fn is_modified(&self) -> bool {
+        self.document.borrow().is_modified() || self.disk.borrow().is_gone()
     }
 
     /// Keeps the panel on the same code while the document changes.
@@ -3096,7 +3114,7 @@ impl Editor {
 
     fn copy_for_safety(&self) {
         let doc = self.document.borrow();
-        let unsaved = doc.is_modified().then(|| doc.text());
+        let unsaved = self.is_modified().then(|| doc.text());
         let result = self.disk.borrow_mut().copy(unsaved);
         if let Err(error) = result {
             glib::g_warning!("scrptor", "no safety copy: {error}");
@@ -3162,7 +3180,7 @@ impl Editor {
         if !self.is_unsaved() {
             return true;
         }
-        let modified = self.document.borrow().is_modified();
+        let modified = self.is_modified();
         let (title, body, discard) = match (modified, self.code.is_refused()) {
             (true, false) => ("unsaved-title", "unsaved-body", "answer-discard"),
             (true, true) => ("unsaved-title", "refused-rest", "answer-discard"),
@@ -3253,6 +3271,7 @@ impl Editor {
             Ok(text) => {
                 self.replace_document(&text);
                 self.remember_file(file);
+                self.look_at_file();
             }
             Err(error) => {
                 if let Some(path) = file.path() {
@@ -3265,6 +3284,40 @@ impl Editor {
                 self.alert(&tr("open-failed"), &error);
             }
         }
+    }
+
+    /// Says if the file was changed or taken away by another program. Nothing is read
+    /// again without being asked.
+    fn look_at_file(&self) {
+        let gone = self.disk.borrow().is_gone();
+        let state = self.disk.borrow_mut().look();
+        let reload = state == State::Changed && !self.is_unsaved();
+        match state {
+            State::Same => {}
+            State::Changed if reload => self.banner.set_title(&tr("disk-changed")),
+            State::Changed => self.banner.set_title(&tr("disk-changed-unsaved")),
+            State::Gone => self.banner.set_title(&tr("disk-gone")),
+        }
+        let label = reload.then(|| tr("disk-reload"));
+        self.banner.set_button_label(label.as_deref());
+        self.banner.set_revealed(state != State::Same);
+        if gone != self.disk.borrow().is_gone() {
+            self.update_state();
+        }
+    }
+
+    /// Reads the file again after another program changed it.
+    fn reload(&self) {
+        self.apply_code();
+        let file = self.disk.borrow().file().cloned();
+        let Some(file) = file.filter(|_| !self.is_unsaved()) else {
+            // Something was written while the offer was there.
+            return self.look_at_file();
+        };
+        let caret = self.document.borrow().caret();
+        self.load(&file);
+        self.navigate(|d| d.set_caret(caret, false));
+        self.view.grab_focus();
     }
 
     /// Opens a file whose text is part of this document.
@@ -3408,6 +3461,7 @@ impl Editor {
                     self.refresh();
                 }
                 self.copy_for_safety();
+                self.look_at_file();
                 self.update_state();
                 match self.code.is_refused() {
                     true => self.warn(&tr("status-saved-rest")),

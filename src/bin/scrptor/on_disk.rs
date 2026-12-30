@@ -22,11 +22,25 @@ pub enum Unwritten {
     Failed(String),
 }
 
+/// How the file is, compared with what was read or written last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Same,
+    /// Another program changed it.
+    Changed,
+    /// It was deleted, renamed, or its folder is not there.
+    Gone,
+}
+
 /// The file of a text.
 pub struct OnDisk {
     file: Option<gio::File>,
     /// The version read or written last, to notice changes made by other programs.
     version: Option<Version>,
+    /// The content read or written last: a file that was only touched is the same.
+    content: Option<String>,
+    /// The file is not there: the text is only here.
+    gone: bool,
     shape: Shape,
     /// The folder of the safety copies.
     folder: PathBuf,
@@ -40,6 +54,8 @@ impl OnDisk {
         Self {
             file: None,
             version: None,
+            content: None,
+            gone: false,
             shape: Shape::default(),
             slot: Slot::new(folder).ok(),
             folder: folder.to_owned(),
@@ -72,6 +88,8 @@ impl OnDisk {
         let (shape, text) = Shape::read(content);
         self.shape = shape;
         self.version = version;
+        self.content = Some(content.to_owned());
+        self.gone = false;
         self.file = Some(file.clone());
         Ok(text)
     }
@@ -88,6 +106,7 @@ impl OnDisk {
         if let Ok(content) = std::fs::read_to_string(path) {
             self.shape = Shape::read(&content).0;
         }
+        self.content = None;
         self.version = match &orphan.version {
             Some(version) => Some(Version::known(version)),
             // Only the times can tell. No file has the version without a name: saving will
@@ -100,10 +119,41 @@ impl OnDisk {
         self.file = Some(gio::File::for_path(path));
     }
 
-    /// Whether another program has changed the file.
-    fn is_changed(&self) -> bool {
-        let now = self.file.as_ref().and_then(version);
-        now.is_some() && self.version.is_some() && now != self.version
+    /// Looks at the file again.
+    pub fn look(&mut self) -> State {
+        let Some(file) = &self.file else {
+            return State::Same;
+        };
+        let now = version(file);
+        self.gone = matches!(now, Err(true));
+        if self.gone {
+            return State::Gone;
+        }
+        let now = now.unwrap_or_default();
+        if now.is_none() || self.version.is_none() || now == self.version {
+            return State::Same;
+        }
+        let same = self
+            .content
+            .as_deref()
+            .is_some_and(|content| read(file).is_ok_and(|(bytes, _)| bytes == content.as_bytes()));
+        if same {
+            self.version = now;
+            return State::Same;
+        }
+        State::Changed
+    }
+
+    /// Whether the text is only here because its file went away.
+    pub fn is_gone(&self) -> bool {
+        self.gone
+    }
+
+    /// Whether this is the file, maybe called with another name.
+    pub fn is(&self, file: &gio::File) -> bool {
+        let Some(own) = &self.file else { return false };
+        let real = |file: &gio::File| file.path()?.canonicalize().ok();
+        own.equal(file) || real(own).is_some_and(|path| real(file) == Some(path))
     }
 
     /// Writes the text in its file, or in another one that becomes its own. With `over`,
@@ -116,11 +166,13 @@ impl OnDisk {
     ) -> Result<(), Unwritten> {
         let file = other.or(self.file.as_ref());
         let file = file.cloned().ok_or(Unwritten::Failed(String::new()))?;
-        if other.is_none() && !over && self.is_changed() {
+        if other.is_none() && !over && self.look() == State::Changed {
             return Err(Unwritten::Changed);
         }
         let content = self.shape.write(text);
         self.version = write(&file, content.as_bytes()).map_err(Unwritten::Failed)?;
+        self.content = Some(content);
+        self.gone = false;
         self.file = Some(file);
         Ok(())
     }
@@ -161,14 +213,19 @@ fn words(error: &io::Error) -> String {
     text[..end].to_owned()
 }
 
-/// The version of a file now. Those that are not on this computer say it themselves.
-fn version(file: &gio::File) -> Option<Version> {
+/// The version of a file now, or whether the error is that it is not there. Those that are
+/// not on this computer say it themselves.
+fn version(file: &gio::File) -> Result<Option<Version>, bool> {
     if let Some(path) = file.path() {
-        return Version::of(&path).ok();
+        let version = Version::of(&path).map(Some);
+        return version.map_err(|error| error.kind() == io::ErrorKind::NotFound);
     }
     let flags = gio::FileQueryInfoFlags::NONE;
     let info = file.query_info("etag::value", flags, gio::Cancellable::NONE);
-    info.ok()?.etag().map(Version::known)
+    match info {
+        Ok(info) => Ok(info.etag().map(Version::known)),
+        Err(error) => Err(error.matches(gio::IOErrorEnum::NotFound)),
+    }
 }
 
 fn read(file: &gio::File) -> Result<(Vec<u8>, Option<Version>), String> {
@@ -191,4 +248,125 @@ fn write(file: &gio::File, content: &[u8]) -> Result<Option<Version>, String> {
     let etag = file.replace_contents(content, None, false, flags, none);
     let etag = etag.map_err(|error| error.message().to_owned())?;
     Ok(etag.map(Version::known))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// A file in a new folder, deleted at the end with the folder.
+    struct Trial(PathBuf);
+
+    impl Trial {
+        fn new(name: &str, content: &str) -> (Self, OnDisk, gio::File) {
+            let folder = std::env::temp_dir();
+            let folder = folder.join(format!("scrptor-disk-{name}-{}", std::process::id()));
+            fs::create_dir(&folder).unwrap();
+            let path = folder.join("a.typ");
+            fs::write(&path, content).unwrap();
+            let disk = OnDisk::new(&folder.join("recovery"));
+            (Self(folder), disk, gio::File::for_path(path))
+        }
+
+        fn path(&self) -> PathBuf {
+            self.0.join("a.typ")
+        }
+    }
+
+    impl Drop for Trial {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn changes_of_other_programs_are_seen() {
+        let (trial, mut disk, file) = Trial::new("changed", "one\r\n");
+        assert_eq!(disk.open(&file).unwrap(), "one\n");
+        assert_eq!(disk.look(), State::Same);
+        fs::write(trial.path(), "other").unwrap();
+        assert_eq!(disk.look(), State::Changed);
+        assert_eq!(disk.write("two\n", None, false), Err(Unwritten::Changed));
+        assert_eq!(fs::read_to_string(trial.path()).unwrap(), "other");
+        disk.write("two\n", None, true).unwrap();
+        assert_eq!(fs::read_to_string(trial.path()).unwrap(), "two\r\n");
+        // Written again as it was: nothing to say.
+        fs::write(trial.path(), "two\r\n").unwrap();
+        assert_eq!(disk.look(), State::Same);
+        disk.write("three\n", None, false).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_went_away_is_made_again() {
+        let (trial, mut disk, file) = Trial::new("gone", "one");
+        disk.open(&file).unwrap();
+        fs::rename(trial.path(), trial.0.join("b.typ")).unwrap();
+        assert_eq!(disk.look(), State::Gone);
+        assert!(disk.is_gone());
+        disk.write("two", None, false).unwrap();
+        assert!(!disk.is_gone());
+        assert_eq!(fs::read_to_string(trial.path()).unwrap(), "two");
+        assert_eq!(fs::read_to_string(trial.0.join("b.typ")).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_failure_changes_nothing() {
+        let (trial, mut disk, file) = Trial::new("failure", "one");
+        disk.open(&file).unwrap();
+        fs::write(trial.0.join("b.typ"), b"\xe8").unwrap();
+        let other = gio::File::for_path(trial.0.join("b.typ"));
+        assert!(disk.open(&other).is_err());
+        let away = gio::File::for_path(trial.0.join("away/b.typ"));
+        assert!(matches!(
+            disk.write("two", Some(&away), false),
+            Err(Unwritten::Failed(_))
+        ));
+        assert_eq!(disk.path(), Some(trial.path()));
+        disk.write("two", None, false).unwrap();
+        assert_eq!(fs::read_to_string(trial.path()).unwrap(), "two");
+    }
+
+    #[test]
+    fn a_file_has_more_names() {
+        let (trial, mut disk, file) = Trial::new("names", "one");
+        assert!(!disk.is(&file));
+        disk.open(&file).unwrap();
+        assert!(disk.is(&gio::File::for_path(trial.0.join("./recovery/../a.typ"))));
+        assert!(!disk.is(&gio::File::for_path(trial.0.join("b.typ"))));
+        #[cfg(unix)]
+        {
+            let link = trial.0.join("link.typ");
+            std::os::unix::fs::symlink("a.typ", &link).unwrap();
+            assert!(disk.is(&gio::File::for_path(link)));
+        }
+    }
+
+    #[test]
+    fn after_a_crash_a_newer_file_is_not_overwritten() {
+        use scrptor::recovery::orphans;
+        let (trial, mut disk, file) = Trial::new("crash", "one");
+        disk.open(&file).unwrap();
+        disk.copy(Some("mine")).unwrap();
+        // The same text left by a program that is not there any more.
+        let folder = trial.0.join("left");
+        fs::create_dir(&folder).unwrap();
+        for entry in fs::read_dir(trial.0.join("recovery")).unwrap() {
+            let entry = entry.unwrap();
+            fs::copy(entry.path(), folder.join(entry.file_name())).unwrap();
+        }
+        // Changed before the last copy was made: the times would not tell.
+        fs::write(trial.path(), "other").unwrap();
+        let old = fs::File::open(trial.path()).unwrap();
+        old.set_modified(std::time::UNIX_EPOCH).unwrap();
+        let mut after = OnDisk::new(&folder);
+        after.recover(orphans(&folder).remove(0));
+        assert_eq!(after.path(), Some(trial.path()));
+        assert_eq!(after.write("mine", None, false), Err(Unwritten::Changed));
+        after.write("mine", None, true).unwrap();
+        after.copy(None).unwrap();
+        after.close();
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    }
 }

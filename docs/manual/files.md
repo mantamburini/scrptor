@@ -14,6 +14,8 @@ The commands are in the **File** menu and in the toolbar. A file can also be ope
 
 The title shows the name of the file and, below it, its folder. A dot before the name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
 
+When you come back to the window and another program has changed the file, a bar above the page says so. If there is nothing to save here, **Load Again** shows the new text, with the caret where it was; Undo starts again from there. Nothing is loaded without asking. If the file was deleted or renamed, the bar says that too: what is in the window counts as not saved, and saving writes the file again with its old name.
+
 A file is written whole or not at all: if the disk is full or the file can only be read, the old one stays as it was and the editor says why. A link goes on leading to its file, and permissions do not change.
 
 Every few seconds the changes that are not saved are copied to a private folder (`~/.local/share/scrptor/recovery`). If the program or the computer stops unexpectedly, the next start offers to recover them. The copy never touches the original file, and it is deleted when the document is saved or closed. If it cannot be written, for example because the disk is full, the bar at the bottom says so.

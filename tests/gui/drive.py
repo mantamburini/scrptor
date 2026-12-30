@@ -592,6 +592,53 @@ def files(session: Session) -> None:
         program.wait(5)
 
 
+def changed_outside(session: Session) -> None:
+    """Coming back to the window, it says that another program changed the file."""
+    document, other = OUT / "outside.typ", OUT / "elsewhere.typ"
+    document.write_text("one two")
+    other.write_text("other")
+    program = session.start(document)
+
+    def go_and_come_back() -> None:
+        second = session.start(other)
+        second.terminate()
+        second.wait(5)
+        time.sleep(1)
+
+    try:
+        session.type("A ")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        document.write_text("changed elsewhere")
+        go_and_come_back()
+        session.picture(program, "99-changed.png")
+        # Nothing is loaded by itself.
+        assert document.read_text() == "changed elsewhere"
+        session.click(1036, 106)
+        time.sleep(1)
+        session.picture(program, "99-loaded.png")
+        session.type("B")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == "chBanged elsewhere", repr(text)
+
+        # Deleted: what is in the window is not saved any more.
+        document.unlink()
+        go_and_come_back()
+        session.picture(program, "99-gone.png")
+        session.key("Control_L", "w")
+        time.sleep(1)
+        assert program.poll() is None, "the only copy was lost without asking"
+        session.key("Return")
+        time.sleep(1.5)
+        assert document.read_text() == "chBanged elsewhere"
+        assert program.poll() is not None, "still open"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def italian(session: Session) -> None:
     """The labels follow the language of the system."""
     session.env |= {"LANGUAGE": "it", "LC_ALL": "it_IT.UTF-8"}
@@ -2352,7 +2399,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, changed_outside, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
