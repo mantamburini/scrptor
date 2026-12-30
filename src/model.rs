@@ -289,6 +289,21 @@ impl Document {
         while let Some(w) = ending_at(&root, pos) {
             pos = w.inner.end;
         }
+        // And end on the line before.
+        if let Some(space) = before(&root, pos)
+            && space.range().end == pos
+            && space.kind() == SyntaxKind::Space
+            && space.leaf_text().contains('\n')
+            && closed_at(&root, pos).is_some_and(|w| {
+                w.inner.end == pos && !self.text()[w.inner.start..pos].trim().is_empty()
+            })
+            && before(&root, space.offset()).is_some_and(|l| l.kind() != SyntaxKind::Linebreak)
+        {
+            pos = space.offset();
+            while let Some(w) = ending_at(&root, pos) {
+                pos = w.inner.end;
+            }
+        }
         // Between the sign of a line break and the space it needs.
         if let Some(space) = after(&root, pos).filter(|l| l.kind() == SyntaxKind::Space)
             && before(&root, space.offset()).is_some_and(|l| l.kind() == SyntaxKind::Linebreak)
@@ -687,6 +702,15 @@ impl Document {
                     let leads_on = next.as_ref().is_some_and(is_textual)
                         || starting_at(&root, target).is_some();
                     if leads_on || target != end || leaf.kind() == SyntaxKind::Linebreak {
+                        // Before a rule or a table inside a command there is no line.
+                        let place = self.canonical(target);
+                        if starting_at(&root, target).is_some()
+                            && place > target
+                            && self.starts_code(&root, place)
+                        {
+                            (pos, origin) = (place, place);
+                            continue;
+                        }
                         return target;
                     }
                     if next.is_none() {
@@ -704,8 +728,9 @@ impl Document {
                     Some(code) if code.start <= pos && code.end > pos && code.start >= origin => {
                         if let Some(first) = stops(self.text(), &root, &code).first() {
                             let start = first_place(&root, first);
-                            let on = starting_at(&root, start).is_some()
-                                || starts_block(&root, start) && !first.is_empty();
+                            let on = !first.is_empty()
+                                && (starting_at(&root, start).is_some()
+                                    || self.starts_code(&root, start));
                             if on {
                                 (pos, origin) = (start, start);
                                 continue;
@@ -864,6 +889,17 @@ impl Document {
                 },
             }
         }
+    }
+
+    /// Whether a rule, a table, a space or the like starts at `pos`: a line of its own.
+    fn starts_code(&self, root: &LinkedNode, pos: usize) -> bool {
+        starts_block(root, pos)
+            || after(root, pos)
+                .filter(|l| l.kind() == SyntaxKind::Hash && l.offset() == pos)
+                .and_then(|l| code_around(&l))
+                .is_some_and(|code| {
+                    self.is_statement_at(&code) || self.text()[code].starts_with("#v(")
+                })
     }
 
     /// Whether the code is a rule or a definition, which is not a place in the text.
@@ -5627,7 +5663,7 @@ fn first_text(node: &LinkedNode) -> Option<usize> {
             return Some(child.offset());
         }
         if let Some(w) = wrapper(&child) {
-            return Some(w.inner.start);
+            return first_text(&child).or(Some(w.inner.start));
         }
         if is_statement(child.kind()) {
             continue;

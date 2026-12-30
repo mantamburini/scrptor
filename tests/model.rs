@@ -2293,6 +2293,31 @@ fn a_new_row_starts_where_the_others_do() {
 }
 
 #[test]
+fn the_edges_of_the_text_are_in_the_words() {
+    let edge = |end| move |d: &mut Document| d.move_to_edge(end, false);
+    let text = |a, b| format!("#align(center)[\n  #v(1cm)\n  #emph[{a}a]\n\n  b *c{b}*\n]\n");
+    check(&text("", "|"), edge(false), &text("|", ""));
+    check(&text("|", ""), edge(true), &text("", "|"));
+}
+
+#[test]
+fn no_line_before_the_code_that_starts_a_block() {
+    let right = |d: &mut Document| d.move_by(true, false);
+    for code in [
+        "#set text(red)\n  ",
+        "#v(1em)\n  ",
+        "#table([",
+        "#v(1em)\n\n  #table([",
+    ] {
+        let end = if code.ends_with('[') { "])" } else { "" };
+        for call in ["#align(center)", "#block(width: 1cm)"] {
+            let text = |a, b| format!("a{a}\n\n{call}[\n  {code}{b}b{end}\n]\n\nc");
+            check(&text("|", ""), right, &text("", "|"));
+        }
+    }
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
