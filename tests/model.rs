@@ -1287,7 +1287,7 @@ fn font_size_and_colour() {
     check(
         "#text(size: 14pt)[[[ab]]]",
         look(red()),
-        "#text(fill: rgb(\"#c00000\"), size: 14pt)[ab|]",
+        "#text(size: 14pt, fill: rgb(\"#c00000\"))[ab|]",
     );
     check(
         "#text(size: 9pt)[[[ab]]]",
@@ -1297,7 +1297,7 @@ fn font_size_and_colour() {
     check(
         "[[a #text(size: 9pt, fill: red)[b] c]]",
         look(big()),
-        "#text(size: 14pt)[a] #text(fill: red)[#text(size: 14pt)[b]] #text(size: 14pt)[c|]",
+        "#text(size: 14pt)[a #text(fill: red)[b] c|]",
     );
     check(
         "#text(size: 9pt)[a [[b]] c]",
@@ -5004,4 +5004,68 @@ fn a_space_takes_the_place_of_the_selected_words() {
     assert_eq!(words, ["One", "three"]);
     doc.undo();
     assert_eq!(doc.text(), "One two three");
+}
+
+#[test]
+fn a_second_look_joins_the_first() {
+    let all = |from: &str, commands: &[&dyn Fn(&mut Document)], to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        commands.iter().for_each(|command| command(&mut doc));
+        assert_eq!(doc.text(), to);
+        while doc.undo() {}
+        assert_eq!(doc.text(), from);
+    };
+    let big = |d: &mut Document| d.set_look(&Look::Size(Some(20.0))).unwrap();
+    let red = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    let font = |d: &mut Document| d.set_look(&Look::Font(Some("X".into()))).unwrap();
+    let clean = |d: &mut Document| d.clear_styles().unwrap();
+    let both = |s: &str| format!("#text(size: 20pt, fill: rgb(\"#ff0000\"))[{s}]");
+    let from = "= Head\n\nPara\n\nEnd";
+    let to = format!("= {}\n\n{}\n\n{}", both("Head"), both("Para"), both("End"));
+    all(from, &[&big, &red], &to);
+    all(from, &[&red, &big], &to);
+    all(from, &[&big, &red, &clean], from);
+    all("Uno\n\nDue", &[&big, &red, &clean], "Uno\n\nDue");
+    all(
+        "a",
+        &[&big, &red, &font],
+        "#text(font: \"X\", size: 20pt, fill: rgb(\"#ff0000\"))[a]",
+    );
+    all("*a*", &[&big, &red], &format!("*{}*", both("a")));
+    // Those that were chosen before typing, too.
+    check(
+        "a |",
+        |d| {
+            big(d);
+            red(d);
+            typed("b")(d)
+        },
+        &format!("a {}", both("b|")),
+    );
+    check(
+        "a |",
+        |d| [big, red, big].iter().for_each(|f| f(d)),
+        &format!("a {}", both("|")),
+    );
+}
+
+#[test]
+fn clearing_a_part_of_the_words_with_a_look() {
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        clear,
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
+    );
+    check(
+        "#text(red)[one t|wo #text(size: 9pt)[six]]",
+        clear,
+        "#text(fill: red)[one] t|wo #text(size: 9pt, fill: red)[six]",
+    );
+    check(
+        "#text(lang: \"en\", red)[[[a]]]",
+        clear,
+        "#text(lang: \"en\")[a|]",
+    );
+    check("[[#text(weight: \"bold\")[a]]]", clear, "a|");
 }

@@ -3056,28 +3056,10 @@ impl Document {
                     }
                 }
             };
-            let same = text_calls(&root).into_iter().find(|(w, _)| {
-                (w.outer.start..=w.inner.start).contains(&range.start)
-                    && (w.inner.end..=w.outer.end).contains(&range.end)
-            });
             let mut edits = Vec::new();
-            if let Some((_, args)) = same {
-                let first = args.children().next().ok_or(Refusal::Nothing)?;
-                edits.push(if first.kind() == SyntaxKind::LeftParen {
-                    let at = first.range().end;
-                    Edit::new(at..at, format!("{name}: {code}, "))
-                } else {
-                    let at = args.offset();
-                    Edit::new(at..at, format!("({name}: {code})"))
-                });
-            } else {
-                let wrap = Wrapping {
-                    style: None,
-                    open: format!("#text({name}: {code})["),
-                };
-                wrap_runs(d.text(), &root, &wrap, &range, &mut edits);
-                edits.sort_by_key(|e| (e.range.start, e.range.end));
-            }
+            let wrap = Wrapping::look(vec![(name, code)]);
+            wrap_runs(d.text(), &root, &wrap, &range, &mut edits);
+            edits.sort_by_key(|e| (e.range.start, e.range.end));
             if edits.is_empty() {
                 return Err(Refusal::Nothing);
             }
@@ -3092,6 +3074,25 @@ impl Document {
         }
         let name = look.name();
         // Another choice before typing takes the place of the first.
+        let empty = |w: &Wrapper| w.inner.is_empty() && w.inner.start == self.caret;
+        let looks = text_calls(&root).into_iter().find(|(w, _)| empty(w));
+        // It goes in the command of the others that were chosen.
+        if let Some((w, args)) = &looks
+            && look_arguments(args).iter().any(|arg| *arg != name)
+        {
+            let edit = match (text_argument(args, name), look.code()) {
+                (Some((pair, _)), Some(code)) => Edit::new(pair.range(), format!("{name}: {code}")),
+                (Some((pair, _)), None) => Edit::new(settings::without_comma(args, &pair), ""),
+                (None, Some(code)) => {
+                    let edits = with_arguments(args, &[(name, code)]);
+                    let caret = shift(w.inner.start, &edits);
+                    return self.commit(edits, Some(caret), false);
+                }
+                (None, None) => return Err(Refusal::Nothing),
+            };
+            let caret = shift(w.inner.start, std::slice::from_ref(&edit));
+            return self.commit(vec![edit], Some(caret), false);
+        }
         let old = wrappers_at(&root, self.caret).into_iter().find(|w| {
             let open = &self.text()[w.outer.start..w.inner.start];
             w.inner.is_empty()
@@ -4842,6 +4843,7 @@ impl Document {
                 let wrap = Wrapping {
                     style: None,
                     open: format!("#link({target})["),
+                    look: Vec::new(),
                 };
                 let mut edits = Vec::new();
                 wrap_runs(self.text(), &root, &wrap, &(start..end), &mut edits);
@@ -5913,10 +5915,21 @@ impl Document {
             for style in Style::ALL {
                 range = d.remove_style(style, range.clone())?;
             }
-            if selected {
-                for look in [Look::Font(None), Look::Size(None), Look::Color(None)] {
-                    let _ = d.set_look(&look);
-                }
+            range = d.remove_looks(range.clone())?;
+            // What is around more than a paragraph stays, with another inside.
+            let caret = d.caret.saturating_sub(range.start);
+            let cleared = d.text().to_owned();
+            (d.anchor, d.caret) = (range.start, range.end);
+            for look in [Look::Font(None), Look::Size(None), Look::Color(None)] {
+                let _ = d.set_look(&look);
+            }
+            if !selected {
+                let start = match d.text() == cleared {
+                    true => range.start,
+                    false => d.anchor,
+                };
+                d.caret = d.canonical(start + caret);
+                d.anchor = d.caret;
             }
             if d.text() == before {
                 Err(Refusal::Nothing)
@@ -5924,6 +5937,81 @@ impl Document {
                 Ok(())
             }
         })
+    }
+
+    /// Takes the looks off `range`, giving them back to the words around it that had them,
+    /// and returns where the range is afterwards.
+    fn remove_looks(&mut self, range: Range<usize>) -> Result<Range<usize>, Refusal> {
+        let root = LinkedNode::new(self.source.root());
+        let mut edits = Vec::new();
+        let mut rest = Vec::new();
+        let mut calls = text_calls(&root);
+        calls.sort_by_key(|(w, _)| (w.outer.start, std::cmp::Reverse(w.outer.end)));
+        for (w, args) in calls {
+            let names = look_arguments(&args);
+            if names.is_empty() || w.inner.start.max(range.start) >= w.inner.end.min(range.end) {
+                continue;
+            }
+            let covered = range.start <= w.inner.start && w.inner.end <= range.end;
+            if !covered && has_blocks(self.text(), &root, &w.inner) {
+                continue;
+            }
+            let given: Vec<_> = names
+                .iter()
+                .filter_map(|name| Some((*name, text_argument(&args, name)?.1)))
+                .map(|(name, value)| (name, self.text()[value.range()].to_owned()))
+                .collect();
+            if arguments(&args).count() == names.len() {
+                edits.push(Edit::new(w.outer.start..w.inner.start, ""));
+                edits.push(Edit::new(w.inner.end..w.outer.end, ""));
+            } else {
+                let others: Vec<_> = arguments(&args)
+                    .filter(|a| {
+                        let mut looks = names.iter().filter_map(|n| text_argument(&args, n));
+                        !looks.any(|(pair, _)| pair.offset() == a.offset())
+                    })
+                    .map(|a| &self.text()[a.range()])
+                    .collect();
+                let open = format!("#text({})[", others.join(", "));
+                edits.push(Edit::new(w.outer.start..w.inner.start, open));
+            }
+            rest.push((w.inner.start..range.start, given.clone()));
+            rest.push((range.end..w.inner.end, given));
+        }
+        if edits.is_empty() {
+            return Ok(range);
+        }
+        edits.sort_by_key(|e| (e.range.start, e.range.end));
+        let moved =
+            |r: &Range<usize>, edits: &[Edit]| shift(r.start, edits)..shift_end(r.end, edits);
+        rest.retain(|(r, _)| r.start < r.end);
+        for (part, _) in &mut rest {
+            *part = moved(part, &edits);
+        }
+        let mut range = moved(&range, &edits);
+        self.commit(edits, None, false)?;
+        for i in 0..rest.len() {
+            let root = LinkedNode::new(self.source.root());
+            let (part, given) = rest[i].clone();
+            let mut edits = Vec::new();
+            wrap_runs(
+                self.text(),
+                &root,
+                &Wrapping::look(given),
+                &part,
+                &mut edits,
+            );
+            if edits.is_empty() {
+                continue;
+            }
+            edits.sort_by_key(|e| (e.range.start, e.range.end));
+            range = moved(&range, &edits);
+            for (part, _) in &mut rest[i + 1..] {
+                *part = moved(part, &edits);
+            }
+            self.commit(edits, None, false)?;
+        }
+        Ok(range)
     }
 
     /// Removes a style from `range` and returns where the range is afterwards.
@@ -6554,6 +6642,69 @@ fn text_argument<'a>(
         Some((plain.clone(), plain))
     })
 }
+
+/// The arguments of a call, without its content.
+fn arguments<'a>(args: &LinkedNode<'a>) -> impl Iterator<Item = LinkedNode<'a>> {
+    args.children().filter(|c| {
+        !c.kind().is_trivia()
+            && !matches!(
+                c.kind(),
+                SyntaxKind::LeftParen
+                    | SyntaxKind::RightParen
+                    | SyntaxKind::Comma
+                    | SyntaxKind::ContentBlock
+            )
+    })
+}
+
+/// The looks that the arguments of a `#text(..)` give.
+fn look_arguments(args: &LinkedNode) -> Vec<&'static str> {
+    let mut found = LOOKS.to_vec();
+    found.retain(|name| text_argument(args, name).is_some());
+    found
+}
+
+/// Whether there is more than a paragraph in a range, or a table or the like.
+fn has_blocks(text: &str, root: &LinkedNode, range: &Range<usize>) -> bool {
+    let Some(markup) = markup_at(root, range.start) else {
+        return true;
+    };
+    markup
+        .children()
+        .any(|c| is_marked_block(c.kind()) || is_block_call(&c))
+        || text[range.clone()].contains("\n\n")
+}
+
+/// Adds looks to the arguments of `#text(..)`, in the order of [`LOOKS`], but not those
+/// that are there already.
+fn with_arguments(args: &LinkedNode, looks: &[(&'static str, String)]) -> Vec<Edit> {
+    let new = looks
+        .iter()
+        .filter(|(name, _)| text_argument(args, name).is_none())
+        .map(|(name, code)| (*name, format!("{name}: {code}")));
+    let last = arguments(args).last();
+    let Some(last) = last else {
+        let new: Vec<_> = new.map(|(_, argument)| argument).collect();
+        let (at, new) = match args.children().next() {
+            Some(open) if open.kind() == SyntaxKind::LeftParen => {
+                (open.range().end, new.join(", "))
+            }
+            _ => (args.offset(), format!("({})", new.join(", "))),
+        };
+        return vec![Edit::new(at..at, new)];
+    };
+    new.map(|(name, argument)| {
+        let mut later = LOOKS.iter().skip_while(|n| **n != name).skip(1);
+        match later.find_map(|name| text_argument(args, name)) {
+            Some((next, _)) => Edit::new(next.offset()..next.offset(), format!("{argument}, ")),
+            None => Edit::new(last.range().end..last.range().end, format!(", {argument}")),
+        }
+    })
+    .collect()
+}
+
+/// The arguments of `#text(..)` that change how the words look.
+const LOOKS: [&str; 5] = ["font", "size", "weight", "style", "fill"];
 
 /// The value of a named argument.
 fn named_argument<'a>(args: &LinkedNode<'a>, name: &str) -> Option<LinkedNode<'a>> {
@@ -8727,6 +8878,8 @@ struct Wrapping {
     style: Option<Style>,
     /// The start of the function call.
     open: String,
+    /// The arguments of a look: words that have another get them in the same command.
+    look: Vec<(&'static str, String)>,
 }
 
 impl Wrapping {
@@ -8734,6 +8887,19 @@ impl Wrapping {
         Self {
             style: Some(style),
             open: format!("#{}[", style.function()),
+            look: Vec::new(),
+        }
+    }
+
+    fn look(look: Vec<(&'static str, String)>) -> Self {
+        let arguments: Vec<_> = look
+            .iter()
+            .map(|(n, code)| format!("{n}: {code}"))
+            .collect();
+        Self {
+            style: None,
+            open: format!("#text({})[", arguments.join(", ")),
+            look,
         }
     }
 }
@@ -8765,6 +8931,13 @@ fn wrap_runs(
         let start = r.start + (slice.len() - slice.trim_start().len());
         let end = r.end - (slice.len() - slice.trim_end().len());
         if start >= end {
+            return;
+        }
+        // Only words with another look: this one goes with it.
+        if !wrap.look.is_empty()
+            && let Some(args) = look_call(markup.children(), &(start..end))
+        {
+            edits.extend(with_arguments(&args, &wrap.look));
             return;
         }
         let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
@@ -8828,7 +9001,22 @@ fn wrap_runs(
                 None => run = Some(part),
             }
         } else if let Some(w) = w {
-            if w.style.is_some() && w.style == wrap.style {
+            let within = range.start <= w.inner.start && w.inner.end <= range.end;
+            let looks = within && !wrap.look.is_empty() && call_name_is(&child, "text");
+            let only = || body(&child).is_some_and(|b| look_call(b.children(), &w.inner).is_some());
+            if looks && has_blocks(text, &child, &w.inner) {
+                flush(&mut run, &mut nested, edits);
+                run = Some(w.outer);
+                flush(&mut run, &mut nested, edits);
+            } else if looks {
+                match &mut run {
+                    Some(run) => run.end = w.outer.end,
+                    None => run = Some(w.outer),
+                }
+            } else if !wrap.look.is_empty() && w.style.is_some() && only() {
+                flush(&mut run, &mut nested, edits);
+                wrap_runs(text, &child, wrap, range, edits);
+            } else if w.style.is_some() && w.style == wrap.style {
                 if covered {
                     match &mut run {
                         Some(run) => run.end = w.outer.end,
@@ -8862,6 +9050,16 @@ fn wrap_runs(
         }
     }
     flush(&mut run, &mut nested, edits);
+}
+
+/// The arguments of the `#text(..)` that is all there is in `range`.
+fn look_call<'a>(
+    mut children: impl Iterator<Item = LinkedNode<'a>>,
+    range: &Range<usize>,
+) -> Option<LinkedNode<'a>> {
+    let call = children.find(|c| range.start < c.offset())?;
+    let whole = call_name_is(&call, "text") && wrapper(&call)?.outer == *range;
+    whole.then(|| call.children().next_back()).flatten()
 }
 
 fn contains_style(node: &LinkedNode, style: Style) -> bool {
