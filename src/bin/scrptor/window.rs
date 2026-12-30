@@ -1,5 +1,6 @@
 //! The main window: commands, keyboard, mouse and files.
 
+mod keyboard;
 mod mouse;
 
 use std::cell::{Cell, RefCell};
@@ -37,6 +38,7 @@ use crate::setup;
 use crate::symbols;
 use crate::table_grid;
 use crate::universe;
+use crate::voice::say;
 use crate::worker::{self, Answer, Job, Jobs};
 
 /// What needs an up to date layout; it waits if there is none yet.
@@ -115,6 +117,9 @@ struct Editor {
     view: PageView,
     /// The bars above and below, which go away with the whole screen.
     bars: adw::ToolbarView,
+    menus: gtk::PopoverMenuBar,
+    /// In full screen the menus were opened with the keys: the pointer does not hide them.
+    in_menus: Cell<bool>,
     /// The line of the caret stays in the middle of the window.
     typewriter: Cell<bool>,
     scroller: gtk::ScrolledWindow,
@@ -334,8 +339,11 @@ impl Editor {
             .hexpand(true)
             .halign(gtk::Align::Start)
             .build();
-        // What comes after a warning is not one.
-        status.connect_label_notify(|status| status.remove_css_class("notice"));
+        // What comes after a warning is not one. A screen reader says it aloud.
+        status.connect_label_notify(|status| {
+            status.remove_css_class("notice");
+            say(status, &status.text());
+        });
         let counts = gtk::Label::builder()
             .margin_end(12)
             .css_classes(["caption", "numeric"])
@@ -652,6 +660,8 @@ impl Editor {
             title,
             view,
             bars,
+            menus: bar,
+            in_menus: Cell::new(false),
             typewriter: Cell::new(false),
             scroller,
             banner,
@@ -726,6 +736,12 @@ impl Editor {
             }
         });
         let weak = Rc::downgrade(&editor);
+        editor.outline.connect_moved(move |place| {
+            if let Some(editor) = weak.upgrade() {
+                editor.navigate(|d| d.set_caret(place, false));
+            }
+        });
+        let weak = Rc::downgrade(&editor);
         editor.outline.connect_drag(move |from, before| {
             if let Some(editor) = weak.upgrade() {
                 editor.edit(|d| d.carry_section(from, before));
@@ -752,6 +768,9 @@ impl Editor {
                 editor.reload();
             }
         });
+        editor.connect_contrast();
+        editor.connect_words();
+        editor.connect_leaving([&bottom, &toolbar, &below]);
         editor.connect_keyboard();
         editor.connect_mouse();
         editor.connect_drop();
@@ -809,6 +828,7 @@ impl Editor {
             Answer::Error { version, message } => {
                 if version == self.version.get() {
                     self.failed.set(true);
+                    self.view.tell(false);
                     self.pending.borrow_mut().clear();
                     self.warn(&tr_with("status-error", "message", &message));
                     self.code.show_error(Some(&message));
@@ -977,6 +997,7 @@ impl Editor {
             editor.offer_selection();
         }
         drop(doc);
+        self.view.tell(true);
         self.show_caret(scroll);
     }
 
@@ -1460,7 +1481,8 @@ impl Editor {
         let editor = Rc::downgrade(self);
         glib::timeout_add_local(Duration::from_millis(600), move || match editor.upgrade() {
             Some(editor) => {
-                editor.view.blink();
+                let blinks = gtk::Settings::default().is_none_or(|s| s.is_gtk_cursor_blink());
+                editor.view.blink(blinks);
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -1497,6 +1519,9 @@ impl Editor {
             }
             gdk::Key::Menu => self.open_menu_at_caret(),
             gdk::Key::F10 if extend => self.open_menu_at_caret(),
+            // Not to the button that closes the panel, which comes first.
+            gdk::Key::F6 if !extend && self.outline.focus() => {}
+            gdk::Key::F10 if self.window.is_fullscreen() => self.show_menus(),
             gdk::Key::BackSpace if ctrl => self.edit(|d| d.delete_word(false)),
             gdk::Key::Delete | gdk::Key::KP_Delete if ctrl => self.edit(|d| d.delete_word(true)),
             gdk::Key::BackSpace => self.edit(Document::backspace),
@@ -1542,13 +1567,16 @@ impl Editor {
             self.open_context_menu(
                 f64::from(rect.x()),
                 f64::from(rect.y() + rect.height() / 2.0),
+                true,
             );
         }
     }
 
-    fn open_context_menu(&self, x: f64, y: f64) {
+    /// The menu at a point. With the mouse the caret goes there; from the keyboard it is
+    /// already in its place, and so is the selection.
+    fn open_context_menu(&self, x: f64, y: f64, by_keys: bool) {
         self.view.grab_focus();
-        if self.is_current() && !self.is_selected(x, y) {
+        if !by_keys && self.is_current() && !self.is_selected(x, y) {
             self.perform(Move::Point {
                 x,
                 y,
@@ -1906,7 +1934,9 @@ impl Editor {
                 let height = f64::from(editor.bars.top_bar_height());
                 let find = editor.find_bar.root.reveals_child();
                 let near = y < 4.0 || shown && y < height + 24.0;
-                editor.bars.set_reveal_top_bars(find || near);
+                editor
+                    .bars
+                    .set_reveal_top_bars(find || near || editor.in_menus.get());
             }
         });
         self.window.add_controller(motion);
@@ -2522,7 +2552,9 @@ impl Editor {
 
     /// Inserts an image from a file, or changes the one clicked last.
     async fn choose_image(&self) {
+        // Or the one that was selected with the arrows.
         let clicked = self.clicked_code.borrow().clone();
+        let clicked = clicked.or_else(|| self.document.borrow().selection());
         // Not in the condition below: the document would stay borrowed while waiting.
         let width = clicked
             .as_ref()
@@ -3047,6 +3079,7 @@ impl Editor {
             None => tr("find-nothing"),
         };
         self.find_bar.count.set_text(&text);
+        say(&self.find_bar.count, &text);
         match found {
             Some(_) => self.find_bar.find.remove_css_class("error"),
             None => self.find_bar.find.add_css_class("error"),

@@ -18,6 +18,8 @@ import gi
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib  # noqa: E402
 
+import accessible  # noqa: E402
+
 PROGRAM = Path(__file__).parents[2] / "target/debug/scrptor"
 OUT = Path(sys.argv[1])
 START = '#set page(paper: "a4")\n#set text(lang: "en")\n\n= Trial\n\nFirst paragraph.\n\n#outline()\n'
@@ -2468,7 +2470,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

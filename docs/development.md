@@ -45,6 +45,7 @@ cargo run -- document.typ
 | `src/files.rs` | reading and writing files: version, ends of line, nothing lost if the disk is full |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/remembered.rs` | last files opened, size of the window |
+| `src/reading.rs` | words of the document for screen readers |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
@@ -69,7 +70,9 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/layout.rs` | the page made by Typst, and the way from a click to the text and back |
 | `tests/editing.rs` | random sequences of commands, against what a writer expects |
 | `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/files.rs`, `tests/recovery.rs`, `tests/remembered.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
+| `tests/reading.rs` | the words that a screen reader gets |
 | `tests/gui/drive.py` | keys and mouse on the real window |
+| `tests/gui/accessible.py` | the real window without a mouse, and through the bus of the screen readers; the second is skipped where at-spi2-core is missing |
 | in `src/bin/scrptor/i18n.rs` | no label missing or unused, every command in the manual, different letters in each menu |
 
 The graphical tests need `mutter`, PyGObject and a development build. They do not touch the session of the user. They depend on timing: do not compile meanwhile.

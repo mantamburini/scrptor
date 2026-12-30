@@ -73,6 +73,8 @@ It finds the text as it is seen on the page: a word half in bold is found, and s
 
 **Find Next** (Ctrl+G) and **Find Previous** (Ctrl+Shift+G) also work with the bar closed.
 
+From the keyboard, Alt+C and Alt+W turn on **Match case** and **Whole words only**.
+
 **Edit > Replace** adds the new text. **Replace** changes the selected match and goes to the next one; **Replace All** changes all of them, and a single Undo brings them back. The new text takes the format of the first letter of the old one.
 
 ## Spelling

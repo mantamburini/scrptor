@@ -17,6 +17,7 @@
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
 - In a project of more files on pages with more columns, the up and down arrows can jump over a chapter that starts in the next column of the same page. A click reaches it.
+- A screen reader gets the words of the page, not what is made by code: images, formulas and their descriptions. It is not told either which words are headings, or bold.
 - Only tried on Linux, with text that runs from left to right.
 - The columns of a paragraph are not balanced: Typst fills the first down to the end of the page, and plans to change it. A column break divides them by hand.
 

@@ -1,10 +1,11 @@
 //! The panel with the headings of the document, to move around.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::{gdk, graphene};
+use gtk::accessible::Property;
+use gtk::{gdk, glib, graphene};
 use scrptor::references::{Place, PlaceKind};
 
 use crate::i18n::tr;
@@ -15,6 +16,8 @@ pub struct Outline {
     pub list: gtk::ListBox,
     /// The headings shown.
     headings: RefCell<Vec<Place>>,
+    /// The program is changing the list, not the user.
+    updating: Cell<bool>,
 }
 
 impl Outline {
@@ -37,6 +40,7 @@ impl Outline {
         let list = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();
+        list.update_property(&[Property::Label(&tr("outline-title"))]);
         let empty = gtk::Label::builder()
             .label(tr("outline-empty"))
             .wrap(true)
@@ -64,6 +68,7 @@ impl Outline {
             root,
             list,
             headings: RefCell::default(),
+            updating: Cell::new(false),
         }
     }
 
@@ -75,6 +80,9 @@ impl Outline {
             let looks = |place: &Place| (place.level, place.text.clone());
             old.len() == places.len() && old.iter().map(looks).eq(places.iter().map(looks))
         };
+        self.updating.set(true);
+        // The rows made again would leave the keyboard to nobody.
+        let focused = self.list.focus_child().is_some();
         if !same {
             // Not `remove_all`, which takes away also what an empty list says.
             while let Some(row) = self.list.row_at_index(0) {
@@ -93,13 +101,43 @@ impl Outline {
                     2 => {}
                     _ => label.add_css_class("dim-label"),
                 }
-                self.list.append(&label);
+                let row = gtk::ListBoxRow::builder().child(&label).build();
+                let level = Property::Level(place.level as i32);
+                row.update_property(&[Property::Label(&place.text), level]);
+                self.list.append(&row);
             }
         }
         let current = places.iter().rposition(|place| place.start <= caret);
         let row = current.and_then(|index| self.list.row_at_index(index as i32));
         self.list.select_row(row.as_ref());
         self.headings.replace(places);
+        if !same && focused && !self.focus() {
+            self.root.child_focus(gtk::DirectionType::TabForward);
+        }
+        self.updating.set(false);
+    }
+
+    /// Gives the keyboard to the current heading, or to the first one; false if there
+    /// is none to see.
+    pub fn focus(&self) -> bool {
+        let row = self.list.selected_row();
+        let row = row.or_else(|| self.list.row_at_index(0));
+        self.root.is_mapped() && row.is_some_and(|row| row.grab_focus())
+    }
+
+    /// The arrows in the list lead to the headings as a click does, without leaving it:
+    /// the commands on sections are then for the one that is selected.
+    pub fn connect_moved(self: &Rc<Self>, go: impl Fn(usize) + 'static) {
+        let outline = Rc::downgrade(self);
+        self.list.connect_row_selected(move |list, row| {
+            if let (Some(outline), Some(row)) = (outline.upgrade(), row)
+                && !outline.updating.get()
+                && list.focus_child().is_some()
+                && let Some(place) = outline.place(row)
+            {
+                go(place);
+            }
+        });
     }
 
     /// A heading dragged to another place takes its section there: `done` has the place
@@ -179,15 +217,30 @@ impl Outline {
     }
 
     /// The right button chooses a heading, with the commands for its section.
+    /// The Menu key and Shift+F10 do it for the row with the keyboard.
     pub fn connect_menu(self: &Rc<Self>, choose: impl Fn(usize) + 'static) {
         let menu = gtk::PopoverMenu::from_model(Some(&menus::sections()));
         menu.set_has_arrow(false);
         menu.set_parent(&self.root);
+        // The keyboard goes back to the list: the row it was on may be another one now.
+        let by_keys = Rc::new(Cell::new(false));
+        let outline = Rc::downgrade(self);
+        let opened = by_keys.clone();
+        menu.connect_closed(move |_| {
+            let outline = outline.clone();
+            if opened.take() {
+                glib::idle_add_local_once(move || {
+                    if let Some(outline) = outline.upgrade() {
+                        outline.focus();
+                    }
+                });
+            }
+        });
         let click = gtk::GestureClick::builder()
             .button(gdk::BUTTON_SECONDARY)
             .build();
         let outline = Rc::downgrade(self);
-        click.connect_pressed(move |_, _, x, y| {
+        let open = Rc::new(move |x: f64, y: f64| {
             let Some(outline) = outline.upgrade() else {
                 return;
             };
@@ -204,7 +257,27 @@ impl Outline {
                 menu.popup();
             }
         });
+        let at = open.clone();
+        click.connect_pressed(move |_, _, x, y| at(x, y));
         self.list.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        let list = self.list.downgrade();
+        keys.connect_key_pressed(move |_, key, _, held| {
+            let shift = held.contains(gdk::ModifierType::SHIFT_MASK);
+            if key != gdk::Key::Menu && !(key == gdk::Key::F10 && shift) {
+                return glib::Propagation::Proceed;
+            }
+            let row = list.upgrade().and_then(|list| {
+                let row = list.focus_child()?;
+                row.compute_bounds(&list)
+            });
+            if let Some(row) = row {
+                by_keys.set(true);
+                open(24.0, f64::from(row.y() + row.height() / 2.0));
+            }
+            glib::Propagation::Stop
+        });
+        self.list.add_controller(keys);
     }
 
     /// Where the heading of a row starts.

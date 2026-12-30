@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::accessible::Property;
 use gtk::{gio, glib};
 use scrptor::engine::{Engine, render};
 use scrptor::templates::Template;
@@ -55,6 +56,7 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
         .row_spacing(12)
         .activate_on_single_click(true)
         .build();
+    list.update_property(&[Property::Label(&tr("template-title"))]);
     let texts = Template::ALL.map(|template| template.text(language));
     let pictures = Template::ALL.map(|template| {
         let picture = gtk::Picture::builder()
