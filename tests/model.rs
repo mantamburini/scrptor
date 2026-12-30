@@ -5668,6 +5668,8 @@ fn backspace_right_after_enter_gives_the_words_back() {
         "one| two",
         "= one| two",
         "*one| two*",
+        "#text(size: 14pt)[one| two] three",
+        "#text(size: 14pt)[*one| two*] three",
         "one |two",
         "a\n\none| two\n\nb",
     ] {

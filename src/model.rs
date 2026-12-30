@@ -1962,12 +1962,17 @@ impl Document {
         let last = self.undo.last()?;
         let place = last.before.0;
         let is_break = last.new.contains('\n') || last.new.starts_with([' ', '\\']);
+        // The formats of the words are closed and opened again.
+        let formats = last.new.split_once("\n\n").is_some_and(|(close, open)| {
+            let close = close.trim_start_matches([']', '*', '_', ' ']);
+            close.is_empty() && open.starts_with('#') && open.ends_with(['[', '*', '_'])
+        });
         if last.after != (self.caret, self.caret)
             || last.before.1 != place
             || !last.old.trim().is_empty()
             || last.old.contains('\n')
             || !is_break
-            || last.new.contains(char::is_alphanumeric)
+            || last.new.contains(char::is_alphanumeric) && !formats
             || last.new.trim().is_empty() && !last.new.contains('\n')
         {
             return None;

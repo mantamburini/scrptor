@@ -388,3 +388,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.11 | The caret between a space and the number of a note is in the line: before, it was drawn at the bottom of the page, in the note. |
 | 2026-12-31 | 1.11 | Ctrl+Left, Ctrl+Backspace and the like stop at the words of a link and of coloured text: before, the letters of the command counted as a word, and the word before was deleted too. |
 | 2026-12-30 | 1.11 | Delete at the end of a paragraph over a quote takes in its first paragraph, and at the end of the title across the page or of columns goes to the text that follows: before, the whole block was selected, and Delete pressed again took it away. |
+| 2026-12-30 | 1.11 | Enter and then Backspace give the space back also in words with a size or a colour. |
