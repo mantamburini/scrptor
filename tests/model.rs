@@ -5146,3 +5146,13 @@ fn the_halves_of_a_format_join_again() {
     check("*be|*\n\n*ta*", delete, "*be|ta*");
     check("*be*\n\n|_ta_", backspace, "*be|*_ta_");
 }
+
+#[test]
+fn a_formula_alone_is_not_justified() {
+    let justify = |d: &mut Document| d.set_alignment(Alignment::Justified).unwrap();
+    check(
+        "[[$ x $\n\na b]]",
+        justify,
+        "$ x $\n\n#par(justify: true)[a b|]",
+    );
+}

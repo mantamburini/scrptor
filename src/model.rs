@@ -6987,6 +6987,10 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
         }),
         SyntaxKind::FuncCall => false,
         SyntaxKind::Raw => !raw::is_block(c),
+        // On a line of its own, a formula would go away.
+        SyntaxKind::Equation => !c
+            .cast::<ast::Equation>()
+            .is_some_and(|formula| formula.block()),
         _ => true,
     })
 }
