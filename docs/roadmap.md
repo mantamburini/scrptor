@@ -318,3 +318,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | From a trial of long sequences: some words copied from an aligned paragraph took the alignment along and divided the line they were pasted in; a quote on more cells did not go away; Ctrl+Home skipped an empty heading; Enter at the start of an indented block did nothing. |
 | 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |
 | 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with projects of more files. |
+| 2026-12-30 | 5.4 | Description for the software centres, package for the AUR and Flatpak manifest, not published. The rules of Flathub refuse manifests written with an AI: see [Packaging](packaging.md). |
