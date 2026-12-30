@@ -10,13 +10,12 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use scrptor::files::Shape;
 use scrptor::images;
 use scrptor::map::{Hit, Spot};
 use scrptor::model::{
     Alignment, Copied, Document, Format, ListKind, Position, Refusal, new_document,
 };
-use scrptor::recovery::{Orphan, Slot, orphans};
+use scrptor::recovery::{Orphan, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::remembered;
 use scrptor::spelling::{Speller, dictionary, folders, follow};
@@ -30,6 +29,7 @@ use crate::find_bar::FindBar;
 use crate::gallery;
 use crate::i18n::{document_language, tr, tr_in, tr_with};
 use crate::menus;
+use crate::on_disk::{OnDisk, Unwritten};
 use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
@@ -143,12 +143,8 @@ struct Editor {
     context_menu: gtk::PopoverMenu,
     im: gtk::IMMulticontext,
     document: RefCell<Document>,
-    file: RefCell<Option<gio::File>>,
-    /// Identifies the version on disk, to notice changes made by other programs.
-    etag: RefCell<Option<glib::GString>>,
-    shape: Cell<Shape>,
-    /// Safety copy of what is not saved; none if it cannot be written.
-    slot: RefCell<Option<Slot>>,
+    /// The file of the document and its safety copy.
+    disk: RefCell<OnDisk>,
     jobs: Jobs,
     /// The version and the page of the last preview shown.
     previewed: Cell<(u64, usize)>,
@@ -190,7 +186,7 @@ fn open_window(app: &adw::Application, file: Option<gio::File>, text: &str) {
     }
     match file {
         Some(file) => editor.load(&file),
-        None => editor.replace_document(text, None),
+        None => editor.replace_document(text),
     }
 }
 
@@ -243,31 +239,8 @@ fn recover(app: &adw::Application, orphan: Orphan) {
     #[cfg(debug_assertions)]
     editor.connect_snapshot();
     editor.view.grab_focus();
-    let file = orphan.path.as_ref().map(gio::File::for_path);
-    if let Some(file) = &file {
-        let attributes = "etag::value";
-        let info = file.query_info(
-            attributes,
-            gio::FileQueryInfoFlags::NONE,
-            gio::Cancellable::NONE,
-        );
-        let changed = orphan
-            .path
-            .as_ref()
-            .and_then(|path| path.metadata().ok()?.modified().ok())
-            .is_some_and(|time| time > orphan.time);
-        if let Ok(content) = std::fs::read_to_string(file.path().unwrap_or_default()) {
-            editor.shape.set(Shape::read(&content).0);
-        }
-        // With an impossible tag, saving asks before overwriting newer changes.
-        let etag = info.ok().and_then(|info| info.etag());
-        editor.etag.replace(if changed {
-            Some("changed".into())
-        } else {
-            etag
-        });
-    }
-    editor.replace_document(&orphan.text, file);
+    editor.disk.borrow_mut().recover(&orphan);
+    editor.replace_document(&orphan.text);
     editor.document.borrow_mut().mark_unsaved();
     editor.update_state();
     editor.copy_for_safety();
@@ -680,10 +653,7 @@ impl Editor {
             context_menu,
             im: gtk::IMMulticontext::new(),
             document: RefCell::new(Document::new("")),
-            file: RefCell::default(),
-            etag: RefCell::default(),
-            shape: Cell::default(),
-            slot: RefCell::new(Slot::new(&recovery_folder()).ok()),
+            disk: RefCell::new(OnDisk::new(&recovery_folder())),
             jobs,
             previewed: Cell::default(),
             version: Cell::new(0),
@@ -915,19 +885,11 @@ impl Editor {
                 action.set_enabled(doc.selection().is_some());
             }
         }
-        let name = self
-            .file
-            .borrow()
-            .as_ref()
-            .and_then(|f| f.basename())
-            .map_or(tr("untitled"), |n| n.to_string_lossy().into_owned());
+        let disk = self.disk.borrow();
+        let name = disk.name().unwrap_or_else(|| tr("untitled"));
         let mark = if doc.is_modified() { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
-        let folder = self
-            .file
-            .borrow()
-            .as_ref()
-            .and_then(|f| f.path()?.parent().map(PathBuf::from));
+        let folder = disk.parent();
         self.title
             .set_subtitle(&folder.map_or_else(String::new, |folder| {
                 match folder.strip_prefix(glib::home_dir()) {
@@ -2546,7 +2508,7 @@ impl Editor {
     /// The path of the document. Images and bibliographies are relative to it: without
     /// one, it is asked, and the label `why` says the reason.
     async fn need_file(&self, why: &str) -> Option<std::path::PathBuf> {
-        let path = |e: &Self| e.file.borrow().as_ref().and_then(gio::File::path);
+        let path = |e: &Self| e.disk.borrow().path();
         if path(self).is_none() {
             let dialog = adw::AlertDialog::new(Some(&tr("save-first-title")), Some(&tr(why)));
             dialog.add_responses(&[
@@ -3081,7 +3043,7 @@ impl Editor {
         let sure = Rc::new(sure);
         self.window.connect_close_request(move |window| {
             if sure.get() || !editor.document.borrow().is_modified() {
-                editor.slot.take();
+                editor.disk.borrow_mut().close();
                 editor.remember_size();
                 return glib::Propagation::Proceed;
             }
@@ -3109,20 +3071,8 @@ impl Editor {
 
     fn copy_for_safety(&self) {
         let doc = self.document.borrow();
-        let mut slot = self.slot.borrow_mut();
-        if !doc.is_modified() {
-            if let Some(slot) = slot.as_mut() {
-                slot.clear();
-            }
-            return;
-        }
-        let path = self.file.borrow().as_ref().and_then(gio::File::path);
-        let result = match slot.as_mut() {
-            Some(slot) => slot.write(doc.text(), path.as_deref()),
-            // It could not be made when the window was opened.
-            None => Slot::new(&recovery_folder())
-                .and_then(|new| slot.insert(new).write(doc.text(), path.as_deref())),
-        };
+        let unsaved = doc.is_modified().then(|| doc.text());
+        let result = self.disk.borrow_mut().copy(unsaved);
         if let Err(error) = result {
             glib::g_warning!("scrptor", "no safety copy: {error}");
             // Who writes must know that only what is saved is safe.
@@ -3245,7 +3195,7 @@ impl Editor {
     /// Writes the last files in the menu, if they are not the ones already there.
     fn show_recent(&self) {
         let mut files = remembered::files(&data_folder());
-        let open = self.file.borrow().as_ref().and_then(|f| f.path());
+        let open = self.disk.borrow().path();
         files.retain(|file| Some(file) != open.as_ref());
         if *self.recent_files.borrow() != files {
             menus::fill_recent(&self.recent, &files);
@@ -3266,17 +3216,10 @@ impl Editor {
     }
 
     fn load(&self, file: &gio::File) {
-        let loaded = file.load_contents(gio::Cancellable::NONE);
-        let result = loaded.map_err(|e| e.to_string()).and_then(|(bytes, etag)| {
-            let text = std::str::from_utf8(&bytes).map_err(|_| tr("not-utf8"))?;
-            Ok((text.to_owned(), etag))
-        });
-        match result {
-            Ok((text, etag)) => {
-                let (shape, text) = Shape::read(&text);
-                self.shape.set(shape);
-                self.etag.replace(etag);
-                self.replace_document(&text, Some(file.clone()));
+        let opened = self.disk.borrow_mut().open(file);
+        match opened {
+            Ok(text) => {
+                self.replace_document(&text);
                 self.remember_file(file);
             }
             Err(error) => {
@@ -3285,7 +3228,7 @@ impl Editor {
                     self.show_recent();
                 }
                 if self.version.get() == 0 {
-                    self.replace_document(&new_document(&document_language()), None);
+                    self.replace_document(&new_document(&document_language()));
                 }
                 self.alert(&tr("open-failed"), &error);
             }
@@ -3294,7 +3237,7 @@ impl Editor {
 
     /// Opens a file whose text is part of this document.
     fn open_included(&self, path: &str) {
-        let folder = self.file.borrow().as_ref().and_then(|f| f.parent());
+        let folder = self.disk.borrow().file().and_then(|f| f.parent());
         let app = self.window.application().and_downcast::<adw::Application>();
         if let (Some(folder), Some(app)) = (folder, app) {
             open(&app, Some(folder.resolve_relative_path(path)));
@@ -3326,9 +3269,8 @@ impl Editor {
     /// Asks for a template of Typst Universe and makes a project with it.
     async fn template_from_universe(&self) -> Option<PathBuf> {
         // Next to this document, or where documents usually are.
-        let folder = self.file.borrow().as_ref().and_then(|f| f.path());
+        let folder = self.disk.borrow().parent();
         let folder = folder
-            .and_then(|path| path.parent().map(Path::to_owned))
             .or_else(|| glib::user_special_dir(glib::UserDirectory::Documents))
             .unwrap_or_else(glib::home_dir);
         let choice = universe::choose(&self.window, true, folder).await;
@@ -3376,13 +3318,13 @@ impl Editor {
         }
     }
 
-    fn replace_document(&self, text: &str, file: Option<gio::File>) {
+    /// Shows the text of the file just opened, or of none.
+    fn replace_document(&self, text: &str) {
         self.document.replace(Document::new(text));
         self.jobs.send(Job::Open {
-            main: file.as_ref().and_then(|f| f.path()),
+            main: self.disk.borrow().path(),
             active: None,
         });
-        self.file.replace(file);
         self.pending.borrow_mut().clear();
         self.view.set_caret(None, Vec::new());
         self.view.set_layout(None);
@@ -3392,38 +3334,20 @@ impl Editor {
     /// Saves; true if the document is safely on disk.
     async fn save(&self, choose: bool) -> bool {
         self.apply_code();
-        let known = self.file.borrow().clone();
-        let (file, is_new) = match known {
-            Some(file) if !choose => (file, false),
-            _ => {
-                let dialog = self.dialog(&tr("dialog-save"));
-                dialog.set_initial_name(Some(&tr("default-file-name")));
-                match dialog.save_future(Some(&self.window)).await {
-                    Ok(file) => (file, true),
-                    Err(_) => return false,
-                }
+        let other = if choose || self.disk.borrow().file().is_none() {
+            let dialog = self.dialog(&tr("dialog-save"));
+            dialog.set_initial_name(Some(&tr("default-file-name")));
+            match dialog.save_future(Some(&self.window)).await {
+                Ok(file) => Some(file),
+                Err(_) => return false,
             }
+        } else {
+            None
         };
         let text = self.document.borrow().text().to_owned();
-        let content = self.shape.get().write(&text);
-        let etag = if is_new {
-            None
-        } else {
-            self.etag.borrow().clone()
-        };
-        let write = |etag: Option<&str>| {
-            file.replace_contents(
-                content.as_bytes(),
-                etag,
-                false,
-                gio::FileCreateFlags::NONE,
-                gio::Cancellable::NONE,
-            )
-        };
-        let mut result = write(etag.as_deref());
-        if let Err(error) = &result
-            && error.matches(gio::IOErrorEnum::WrongEtag)
-        {
+        let write = |over| self.disk.borrow_mut().write(&text, other.as_ref(), over);
+        let mut result = write(false);
+        if result == Err(Unwritten::Changed) {
             let dialog =
                 adw::AlertDialog::new(Some(&tr("changed-title")), Some(&tr("changed-body")));
             dialog.add_responses(&[
@@ -3435,22 +3359,20 @@ impl Editor {
             if dialog.choose_future(Some(&self.window)).await != "overwrite" {
                 return false;
             }
-            result = write(None);
+            result = write(true);
         }
         match result {
-            Ok(etag) => {
-                self.etag.replace(etag);
+            Ok(()) => {
                 // Something may have been typed while a dialog was open.
                 if self.document.borrow().text() == text {
                     self.document.borrow_mut().mark_saved();
                 }
-                if is_new {
+                if let Some(file) = &other {
                     self.jobs.send(Job::Open {
                         main: file.path(),
                         active: None,
                     });
-                    self.file.replace(Some(file.clone()));
-                    self.remember_file(&file);
+                    self.remember_file(file);
                     self.refresh();
                 }
                 self.copy_for_safety();
@@ -3458,8 +3380,10 @@ impl Editor {
                 self.status.set_text(&tr("status-saved"));
                 true
             }
-            Err(error) => {
-                self.alert(&tr("save-failed"), error.message());
+            Err(problem) => {
+                if let Unwritten::Failed(error) = problem {
+                    self.alert(&tr("save-failed"), &error);
+                }
                 false
             }
         }
@@ -3492,7 +3416,7 @@ impl Editor {
         filter.add_mime_type("application/pdf");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
-        let file = self.file.borrow().clone();
+        let file = self.disk.borrow().file().cloned();
         let name = file.as_ref().and_then(gio::File::basename);
         let name = name.unwrap_or_else(|| tr("default-file-name").into());
         let dialog = gtk::FileDialog::builder()

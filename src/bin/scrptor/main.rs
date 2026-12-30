@@ -7,6 +7,7 @@ mod gallery;
 mod help;
 mod i18n;
 mod menus;
+mod on_disk;
 mod outline;
 mod page_view;
 mod picker;
