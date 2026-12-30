@@ -17,6 +17,7 @@
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
 - Only tried on Linux, with text that runs from left to right.
+- The columns of a paragraph are not balanced: Typst fills the first down to the end of the page, and plans to change it. A column break divides them by hand.
 
 ## Measurements
 

@@ -30,6 +30,7 @@ pub struct Settings {
     pub paper: Option<String>,
     pub landscape: Option<bool>,
     pub margins: Option<Margins>,
+    pub columns: Option<usize>,
     /// The numbering pattern; empty if pages are not numbered.
     pub numbering: Option<String>,
     pub font: Option<String>,
@@ -66,6 +67,7 @@ pub enum Setting {
     Paper(String),
     Landscape(bool),
     Margins(Margins),
+    Columns(usize),
     Numbering(String),
     Font(String),
     Size(f64),
@@ -316,6 +318,10 @@ pub fn read(root: &LinkedNode) -> Settings {
                 right: automatic,
             }),
         },
+        columns: value(&page, "columns").map_or(Some(1), |n| {
+            let number = (n.kind() == SyntaxKind::Int).then(|| source_text(&n))?;
+            number.parse().ok()
+        }),
         numbering: match value(&page, "numbering") {
             Some(node) if node.kind() == SyntaxKind::None => Some(String::new()),
             Some(node) => string(&node),
@@ -419,6 +425,7 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
         Setting::Paper(paper) => ("page", "paper", quoted(paper)),
         Setting::Landscape(on) => ("page", "flipped", on.to_string()),
         Setting::Margins(margins) => ("page", "margin", margins_value(margins)),
+        Setting::Columns(count) => ("page", "columns", count.to_string()),
         Setting::Numbering(pattern) if pattern.is_empty() => ("page", "numbering", "none".into()),
         Setting::Numbering(pattern) => ("page", "numbering", quoted(pattern)),
         Setting::Font(font) => ("text", "font", quoted(font)),

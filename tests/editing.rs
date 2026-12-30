@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, Layout};
-use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER};
+use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER, Position};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use typst::layout::{Frame, FrameItem};
@@ -231,6 +231,11 @@ const COMMANDS: &[Command] = &[
     ("clear", |d, _| _ = d.clear_styles()),
     ("link", |d, _| _ = d.set_link("x.org", "site")),
     ("remove link", |d, _| _ = d.remove_link()),
+    ("two columns", |d, _| _ = d.set_columns(2)),
+    ("one column", |d, _| _ = d.set_columns(1)),
+    ("column break", |d, _| _ = d.column_break()),
+    ("middle", |d, _| _ = d.set_position(Position::Middle)),
+    ("top", |d, _| _ = d.set_position(Position::Top)),
     ("align right", |d, _| _ = d.set_alignment(Alignment::Right)),
     ("shift tab", |d, _| {
         _ = if d.in_table() && d.list_kind().is_none() {

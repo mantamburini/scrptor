@@ -85,7 +85,7 @@ pub fn document_language() -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
 
@@ -146,6 +146,57 @@ mod tests {
                 assert!(manual.contains(&name), "{name} is not in the manual");
             }
         }
+    }
+
+    /// In a menu every underlined letter opens one entry only, in every language.
+    #[test]
+    fn letters_of_the_menus_are_different() {
+        use gtk::gio::prelude::*;
+        fn collect(menu: &gtk::gio::MenuModel, levels: &mut Vec<Vec<String>>, level: usize) {
+            for i in 0..menu.n_items() {
+                let label = menu.item_attribute_value(i, "label", None);
+                if let Some(label) = label.and_then(|l| l.str().map(str::to_owned)) {
+                    levels[level].push(label);
+                }
+                if let Some(section) = menu.item_link(i, "section") {
+                    collect(&section, levels, level);
+                }
+                if let Some(submenu) = menu.item_link(i, "submenu") {
+                    levels.push(Vec::new());
+                    let next = levels.len() - 1;
+                    collect(&submenu, levels, next);
+                }
+            }
+        }
+        let mut levels = vec![Vec::new()];
+        collect(&crate::menus::bar().upcast(), &mut levels, 0);
+        let all: Vec<BTreeMap<String, String>> = (0..LANGUAGES.len())
+            .map(|language| {
+                let bundle = bundle(language);
+                let label = |key: &str| format(&bundle, key, None).expect("a label");
+                let keys = keys(LANGUAGES[0].1);
+                let known = keys.iter().filter(|k| k.starts_with("menu-"));
+                known.map(|k| ((*k).to_owned(), label(k))).collect()
+            })
+            .collect();
+        let mut clashes = Vec::new();
+        for labels in levels {
+            for language in &all {
+                let mut seen = BTreeMap::new();
+                for shown in &labels {
+                    let key = all.iter().flatten().find(|(_, label)| *label == shown);
+                    let Some((key, _)) = key else { continue };
+                    let label = &language[key];
+                    let letter = label.split_once('_').and_then(|(_, l)| l.chars().next());
+                    let letter = letter.unwrap_or_else(|| panic!("{label} has no letter"));
+                    let old = seen.insert(letter.to_ascii_lowercase(), label);
+                    if let Some(old) = old {
+                        clashes.push(format!("{old} and {label}"));
+                    }
+                }
+            }
+        }
+        assert!(clashes.is_empty(), "{clashes:#?}");
     }
 
     #[test]

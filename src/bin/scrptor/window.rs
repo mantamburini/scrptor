@@ -13,7 +13,9 @@ use gtk::{gdk, gio, glib};
 use scrptor::files::Shape;
 use scrptor::images;
 use scrptor::map::Hit;
-use scrptor::model::{Alignment, Copied, Document, Format, ListKind, Refusal, new_document};
+use scrptor::model::{
+    Alignment, Copied, Document, Format, ListKind, Position, Refusal, new_document,
+};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::spelling::{Speller, dictionary, folders, follow};
@@ -60,6 +62,22 @@ const SAFETY_COPY_SECONDS: u32 = 5;
 
 /// The formatted text of the clipboard.
 const HTML: &str = "text/html";
+
+/// The names of the places on the page in the menu.
+const POSITIONS: [(&str, Position); 3] = [
+    ("top", Position::Top),
+    ("middle", Position::Middle),
+    ("bottom", Position::Bottom),
+];
+
+fn set_columns(doc: &mut Document, count: &str) -> Result<(), Refusal> {
+    doc.set_columns(count.parse().unwrap_or(1))
+}
+
+fn set_position(doc: &mut Document, name: &str) -> Result<(), Refusal> {
+    let found = POSITIONS.iter().find(|(known, _)| *known == name);
+    doc.set_position(found.map_or(Position::Top, |(_, position)| *position))
+}
 
 /// The lines of a table, as the menu calls them.
 const LINES: [(&str, Lines); 3] = [
@@ -729,6 +747,18 @@ impl Editor {
         {
             header.set_state(&doc.has_table_header().to_variant());
         }
+        let columns = doc.columns().to_string();
+        let position = POSITIONS.iter().find(|(_, p)| *p == doc.position());
+        let position = position.map_or("", |(name, _)| name).to_owned();
+        for (name, now) in [("columns", columns), ("position", position)] {
+            if let Some(action) = self
+                .window
+                .lookup_action(name)
+                .and_downcast::<gio::SimpleAction>()
+            {
+                action.set_state(&now.to_variant());
+            }
+        }
         if let Some(lines) = self
             .window
             .lookup_action("table-lines")
@@ -863,6 +893,8 @@ impl Editor {
                     Refusal::List => tr("status-nested-list"),
                     Refusal::Title => tr("status-title"),
                     Refusal::Columns => tr("status-columns"),
+                    Refusal::NoColumns => tr("status-no-columns"),
+                    Refusal::NoPage => tr("status-no-page"),
                     Refusal::Merged => tr("status-merged"),
                 });
                 // A selection may have been removed before the refusal.
@@ -1533,6 +1565,25 @@ impl Editor {
             }
         });
         self.window.add_action(&columns);
+        for (name, change) in [
+            ("columns", set_columns as fn(&mut Document, &str) -> _),
+            ("position", set_position),
+        ] {
+            let kind = Some(glib::VariantTy::STRING);
+            let action = gio::SimpleAction::new_stateful(name, kind, &"".to_variant());
+            let editor = Rc::downgrade(self);
+            action.connect_activate(move |_, wanted| {
+                if let Some(editor) = editor.upgrade()
+                    && let Some(wanted) = wanted.and_then(|w| w.str())
+                {
+                    editor.edit(|d| change(d, wanted));
+                    if name == "columns" && editor.document.borrow().columns() > 1 {
+                        editor.status.set_text(&tr("status-column-break"));
+                    }
+                }
+            });
+            self.window.add_action(&action);
+        }
         let header = gio::SimpleAction::new_stateful("header-row", None, &false.to_variant());
         let editor = Rc::downgrade(self);
         header.connect_activate(move |_, _| {
@@ -1769,6 +1820,7 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.edit_character().await });
         });
+        add("column-break", |e| e.edit(Document::column_break));
         add("left", |e| e.edit(|d| d.set_alignment(Alignment::Left)));
         add("center", |e| e.edit(|d| d.set_alignment(Alignment::Center)));
         add("section-up", |e| e.edit(|d| d.move_section(false)));

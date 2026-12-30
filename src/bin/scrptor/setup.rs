@@ -163,7 +163,11 @@ fn amount(
     let row = adw::SpinRow::with_range(from, to, step);
     enter_applies(&row);
     row.set_title(title);
-    row.set_digits(if step < 0.1 { 2 } else { 1 });
+    row.set_digits(match step {
+        _ if step < 0.1 => 2,
+        _ if step < 1.0 => 1,
+        _ => 0,
+    });
     // A value outside of the range is shown, not corrected.
     let value = current.unwrap_or(default);
     row.adjustment().set_lower(from.min(value));
@@ -341,6 +345,16 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         let apply = apply.clone();
         move |on| apply(Setting::Landscape(on))
     });
+    let columns = amount(
+        &tr("setup-columns"),
+        (1.0, 6.0, 1.0),
+        settings.columns.map(|c| c as f64),
+        1.0,
+        {
+            let apply = apply.clone();
+            move |count| apply(Setting::Columns(count as usize))
+        },
+    );
     let mut numberings = vec![(String::new(), tr("setup-no-numbers"))];
     numberings.extend(pairs(&NUMBERINGS));
     let numbering = choice(
@@ -490,7 +504,11 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
     let page = adw::PreferencesPage::new();
     page.add(&group(
         &tr("setup-page"),
-        &[paper.upcast_ref(), landscape.upcast_ref()],
+        &[
+            paper.upcast_ref(),
+            landscape.upcast_ref(),
+            columns.upcast_ref(),
+        ],
     ));
     page.add(&group(
         &tr("setup-margins"),
@@ -542,7 +560,9 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         .build();
     dialog.add(&page);
     // Numbers just typed count even without Enter.
-    let numbers = [top, bottom, left, right, size, leading, spacing, indent];
+    let numbers = [
+        columns, top, bottom, left, right, size, leading, spacing, indent,
+    ];
     dialog.connect_closed(move |_| numbers.iter().for_each(adw::SpinRow::update));
     dialog
 }

@@ -61,15 +61,81 @@ fn formats() -> gio::Menu {
     menu
 }
 
+/// The formats that are used less.
+fn more_formats() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        &[
+            ("menu-underline", "win.underline"),
+            ("menu-strike", "win.strike"),
+            ("menu-highlight", "win.highlight"),
+        ][..],
+        &[
+            ("menu-superscript", "win.superscript"),
+            ("menu-subscript", "win.subscript"),
+            ("menu-small-caps", "win.small-caps"),
+            ("menu-raw", "win.raw"),
+        ],
+        &[("menu-case", "win.case")],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
+/// Across the page and down the page.
+fn alignment() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        &[
+            ("menu-left", "win.left"),
+            ("menu-center", "win.center"),
+            ("menu-right", "win.right"),
+            ("menu-justified", "win.justified"),
+        ][..],
+        &[
+            ("menu-top", "win.position::top"),
+            ("menu-middle", "win.position::middle"),
+            ("menu-bottom", "win.position::bottom"),
+        ],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
+fn columns() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        &[
+            ("menu-one-column", "win.columns::1"),
+            ("menu-two-columns", "win.columns::2"),
+            ("menu-three-columns", "win.columns::3"),
+            ("menu-four-columns", "win.columns::4"),
+        ][..],
+        &[("menu-column-break", "win.column-break")],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
 fn lists() -> gio::Menu {
-    section(&[
-        ("menu-bulleted", "win.bulleted"),
-        ("menu-numbered", "win.numbered"),
-        ("menu-deeper", "win.deeper"),
-        ("menu-shallower", "win.shallower"),
-        ("menu-list-start", "win.list-start"),
-        ("menu-quote", "win.quote"),
-    ])
+    let menu = gio::Menu::new();
+    for items in [
+        &[
+            ("menu-bulleted", "win.bulleted"),
+            ("menu-numbered", "win.numbered"),
+        ][..],
+        &[
+            ("menu-deeper", "win.deeper"),
+            ("menu-shallower", "win.shallower"),
+        ],
+        &[("menu-list-start", "win.list-start")],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
 }
 
 fn table(with_figure: bool) -> gio::Menu {
@@ -211,29 +277,21 @@ pub fn bar() -> gio::Menu {
     edit.append_section(None, &search);
 
     let format = gio::Menu::new();
-    let more = section(&[
-        ("menu-underline", "win.underline"),
-        ("menu-strike", "win.strike"),
-        ("menu-raw", "win.raw"),
-        ("menu-superscript", "win.superscript"),
-        ("menu-subscript", "win.subscript"),
-        ("menu-highlight", "win.highlight"),
-        ("menu-small-caps", "win.small-caps"),
-        ("menu-case", "win.case"),
+    let characters = formats();
+    characters.append_submenu(Some(&tr("menu-more-formats")), &more_formats());
+    let paragraphs = gio::Menu::new();
+    paragraphs.append_submenu(Some(&tr("menu-alignment")), &alignment());
+    paragraphs.append_submenu(Some(&tr("menu-lists")), &lists());
+    paragraphs.append_submenu(Some(&tr("menu-columns")), &columns());
+    paragraphs.append(Some(&tr("menu-quote")), Some("win.quote"));
+    let copied = section(&[
         ("menu-copy-format", "win.copy-format"),
         ("menu-paste-format", "win.paste-format"),
         ("menu-clear-styles", "win.clear-styles"),
     ]);
-    let alignment = section(&[
-        ("menu-left", "win.left"),
-        ("menu-center", "win.center"),
-        ("menu-right", "win.right"),
-        ("menu-justified", "win.justified"),
-    ]);
-    format.append_section(None, &formats());
-    format.append_section(None, &more);
-    format.append_section(None, &alignment);
-    format.append_section(None, &lists());
+    format.append_section(None, &characters);
+    format.append_section(None, &paragraphs);
+    format.append_section(None, &copied);
     format.append_section(None, &figure());
 
     let insert = gio::Menu::new();

@@ -1,7 +1,7 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use scrptor::model::{Alignment, Copied, Document, ListKind, Look, Refusal};
+use scrptor::model::{Alignment, Copied, Document, ListKind, Look, Position, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
 use scrptor::tables::{Lines, TableChange};
@@ -1937,6 +1937,27 @@ fn full_stops_after_formats() {
     check("#h(1cm)|b", typed("."), "#h(1cm)\\.|b");
     let back = |d: &mut Document| _ = d.backspace();
     check("#sym.pi |.b", back, "#sym.pi|\\.b");
+}
+
+#[test]
+fn a_page_break_goes_before_a_heading() {
+    let page = |d: &mut Document| d.insert_block("#pagebreak()").unwrap();
+    let rule = "#set heading(numbering: \"1.\")\n\n";
+    check(
+        &format!("{rule}= |Title\n\ntext"),
+        page,
+        &format!("{rule}~\n\n#pagebreak()\n\n= |Title\n\ntext"),
+    );
+    check("a\n\n= |*T*", page, "a\n\n#pagebreak()\n\n= *|T*");
+    check(
+        "== One |two <a>",
+        page,
+        "== One \n\n#pagebreak()\n\n== |two <a>",
+    );
+    check("= Title|\n\nb", page, "= Title\n\n#pagebreak()\n\n|\n\nb");
+    // Also before a list, but not between its items.
+    check("a\n\n+ |b\n+ c", page, "a\n\n#pagebreak()\n\n+ |b\n+ c");
+    check("- b\n- |c\n\nd", page, "- b\n- c\n\n#pagebreak()\n\n|\n\nd");
 }
 
 #[test]
@@ -4372,4 +4393,90 @@ fn headers_have_no_notes_nor_page_breaks() {
         |d| d.insert_block("#pagebreak()").unwrap(),
         "#block[a]\n\n#pagebreak()\n\n|\n\nb",
     );
+}
+
+#[test]
+fn paragraphs_have_a_position_on_the_page() {
+    let place = |position| move |d: &mut Document| d.set_position(position).unwrap();
+    let middle = place(Position::Middle);
+    check("a|\n\nb", middle, "#align(horizon)[a|]\n\nb");
+    check(
+        "#align(center)[= T|]",
+        middle,
+        "#align(center + horizon)[= T|]",
+    );
+    check(
+        "#align(center + horizon)[a|]",
+        place(Position::Bottom),
+        "#align(center + bottom)[a|]",
+    );
+    check("#align(horizon)[a|]", place(Position::Top), "a|");
+    // The two directions do not touch each other.
+    let across = |a| move |d: &mut Document| d.set_alignment(a).unwrap();
+    check(
+        "#align(right + bottom)[a|]",
+        across(Alignment::Left),
+        "#align(bottom)[a|]",
+    );
+    let mut d = open("[[#align(horizon)[a]\n\n#align(bottom)[b]\n\nc]]");
+    d.set_alignment(Alignment::Center).unwrap();
+    assert_eq!(
+        d.text(),
+        "#align(center + horizon)[a]\n\n#align(center + bottom)[b]\n\n#align(center)[c]"
+    );
+    let d = open("#align(center + bottom)[a|]");
+    assert_eq!(d.position(), Position::Bottom);
+    assert_eq!(d.alignment(), Alignment::Center);
+    for text in ["#table([a|])", "#block[a|]"] {
+        let refused = open(text).set_position(Position::Middle);
+        assert_eq!(refused, Err(Refusal::NoPage), "{text}");
+    }
+}
+
+#[test]
+fn paragraphs_in_columns() {
+    let columns = |n| move |d: &mut Document| d.set_columns(n).unwrap();
+    check("a|\n\nb", columns(2), "#columns(2)[a|]\n\nb");
+    check("#columns(2)[a|]", columns(3), "#columns(3)[a|]");
+    check(
+        "#columns(2, gutter: 1em)[a|]",
+        columns(3),
+        "#columns(3, gutter: 1em)[a|]",
+    );
+    check("#columns[a|]", columns(3), "#columns(3)[a|]");
+    check(
+        "#columns(2)[\n  a|\n\n  #colbreak()\n\n  b\n]\n\nc",
+        columns(1),
+        "a|\n\n  b\n\nc",
+    );
+    let mut d = open("a\n\n[[= b\n\nc]]\n\nd");
+    d.set_columns(2).unwrap();
+    assert_eq!(d.text(), "a\n\n#columns(2)[= b\n\nc]\n\nd");
+    assert_eq!(d.columns(), 2);
+    let turn = |d: &mut Document| d.column_break().unwrap();
+    check(
+        "#columns(2)[one |two]",
+        turn,
+        "#columns(2)[one \n\n#colbreak()\n\n|two]",
+    );
+    check(
+        "#set page(columns: 2)\n\na|\n\nb",
+        turn,
+        "#set page(columns: 2)\n\na\n\n#colbreak()\n\n|\n\nb",
+    );
+    assert_eq!(open("a|").column_break(), Err(Refusal::NoColumns));
+}
+
+#[test]
+fn merge_from_a_table_in_a_cell() {
+    let text = "#table(\n  columns: 3,\n  table.header([x], [one], [C]),\n  [o], table.cell(colspan: 2)[two],\n  [threeTitle\n\n#figure(table(\n  columns: (1fr, 1fr),\n  [e], [f|],\n))], [], [c],\n)\n\nBelow";
+    for anchor in 0..text.len() {
+        for caret in ["[f", "[e", "three", "two", "[c"] {
+            let mut d = open(text);
+            let at = d.text().find(caret).unwrap() + 1;
+            d.set_caret(anchor.min(d.text().len()), false);
+            d.set_caret(at, true);
+            _ = d.change_table(TableChange::Merge);
+        }
+    }
 }

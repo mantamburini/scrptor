@@ -63,6 +63,10 @@ pub enum Refusal {
     Title,
     /// Typst has no page breaks inside columns.
     Columns,
+    /// A break of columns where there are none.
+    NoColumns,
+    /// A place on the page for what is in something else.
+    NoPage,
     /// A merged cell starts in the row to delete.
     Merged,
 }
@@ -3084,12 +3088,60 @@ impl Document {
             Alignment::Justified => Alignment::Left,
             other => other,
         };
-        let open = format!("#align({})[", alignment.code());
+        self.align_with(|head| align_open(alignment, Position::of(head)))
+    }
+
+    /// Where on its page the paragraph of the caret is.
+    pub fn position(&self) -> Position {
         if let Some((call, content)) = self.align_call() {
-            if alignment != Alignment::Left && self.alignment() == alignment {
+            return Position::of(&self.text()[call.start..content.start]);
+        }
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let mut found: Vec<_> = blocks(self.text(), &self.enclosing_markup(&root), &range)
+            .iter()
+            .map(|b| {
+                aligned(&root, b).map_or(Position::Top, |w| {
+                    Position::of(&self.text()[w.outer.start..w.inner.start])
+                })
+            })
+            .collect();
+        found.dedup();
+        match found[..] {
+            [only] => only,
+            _ => Position::Top,
+        }
+    }
+
+    /// Puts the selected paragraphs at the top, in the middle or at the bottom of what is
+    /// left of the page. Those after them follow.
+    pub fn set_position(&mut self, position: Position) -> Outcome {
+        self.without_justified(true, |d| {
+            let root = LinkedNode::new(d.source.root());
+            let mut node = Some(d.enclosing_markup(&root));
+            // In a table, a list or a box there is no page to divide.
+            while let Some(n) = node {
+                if is_marked_block(n.kind()) && n.kind() != SyntaxKind::Heading
+                    || n.kind() == SyntaxKind::FuncCall && call_name(&n).as_deref() != Some("align")
+                {
+                    return Err(Refusal::NoPage);
+                }
+                node = n.parent().cloned();
+            }
+            d.align_with(|head| align_open(Alignment::of(head), position))
+        })
+    }
+
+    /// Changes the command around the selected paragraphs: `open` gives its start from
+    /// the one that there is, or nothing if it is not needed.
+    fn align_with(&mut self, open: impl Fn(&str) -> String) -> Outcome {
+        if let Some((call, content)) = self.align_call() {
+            let old = &self.text()[call.start..content.start];
+            let new = open(old);
+            if new == old {
                 return Ok(());
             }
-            if let Some(edits) = self.split_alignment(alignment, &call, &content) {
+            if let Some(edits) = self.split_alignment(&new, &call, &content) {
                 // The spaces at the end of the paragraph go away: the caret stays in it.
                 if self.selection().is_none()
                     && let Some(gap) = edits
@@ -3102,13 +3154,13 @@ impl Document {
                 }
                 return self.commit_blocks(edits);
             }
-            let edits = if alignment == Alignment::Left {
+            let edits = if new.is_empty() {
                 vec![
                     Edit::new(call.start..content.start, ""),
                     Edit::new(content.end..call.end, ""),
                 ]
             } else {
-                vec![Edit::new(call.start..content.start, open)]
+                vec![Edit::new(call.start..content.start, new)]
             };
             return self.commit_blocks(edits);
         }
@@ -3119,9 +3171,9 @@ impl Document {
         let markup = self.enclosing_markup(&root);
         let range = self.selection().unwrap_or(self.caret..self.caret);
         let found = blocks(self.text(), &markup, &range);
-        let left = alignment == Alignment::Left;
         if found.is_empty() {
-            if left {
+            let open = open("");
+            if open.is_empty() {
                 return Err(Refusal::Nothing);
             }
             let caret = self.caret + open.len();
@@ -3129,18 +3181,25 @@ impl Document {
             return self.commit(vec![edit], Some(caret), false);
         }
         let mut edits = Vec::new();
+        let new = |block: &Block| {
+            let old = aligned(&root, block);
+            open(old.map_or("", |w| &self.text()[w.outer.start..w.inner.start]))
+        };
         for group in found.chunk_by(|a, b| {
             // A definition inside the command would not be seen outside.
             !self.text()[a.end..b.start].contains('#')
                 && !self.stands_alone(&root, a)
                 && !self.stands_alone(&root, b)
+                && new(a) == new(b)
         }) {
+            let open = new(&group[0]);
+            let left = open.is_empty();
             if self.stands_alone(&root, &group[0]) {
                 continue;
             }
             // The commands they already have go away.
             for (i, block) in group.iter().enumerate() {
-                let first = if i == 0 && !left { &open } else { "" };
+                let first = if i == 0 { &*open } else { "" };
                 let last = i + 1 == group.len() && !left;
                 let (start, end) = match aligned(&root, block) {
                     Some(w) => (w.outer.start..w.inner.start, w.inner.end..w.outer.end),
@@ -3171,7 +3230,7 @@ impl Document {
     /// the same command, which stays around those.
     fn split_alignment(
         &self,
-        alignment: Alignment,
+        open: &str,
         call: &Range<usize>,
         content: &Range<usize>,
     ) -> Option<Vec<Edit>> {
@@ -3192,10 +3251,7 @@ impl Document {
             return None;
         }
         let head = &text[call.start..content.start];
-        let (open, close) = match alignment {
-            Alignment::Left => (String::new(), ""),
-            _ => (format!("#align({})[", alignment.code()), "]"),
-        };
+        let close = if open.is_empty() { "" } else { "]" };
         Some(vec![
             match previous {
                 Some(b) => Edit::new(b.end..start, format!("]\n\n{open}")),
@@ -3340,15 +3396,78 @@ impl Document {
             {
                 d.enter()?;
             }
+            // At the start of a heading, or of a list, it goes before it.
+            let at_start = |d: &Self, b: &Block| {
+                b.body <= d.caret && d.text()[b.body..d.caret].chars().all(|c| "*_".contains(c))
+            };
+            if let Some(b) = block(d)
+                && b.marked
+                && code.ends_with("break()")
+                && d.text()[b.start..].starts_with('=')
+                && b.body < d.caret
+                && d.caret < b.end
+                && !at_start(d, &b)
+            {
+                // The words after the caret are a heading of their own.
+                d.enter()?;
+            }
+            if let Some(b) = block(d)
+                && b.marked
+                && at_start(d, &b)
+                && (d.text()[b.start..].starts_with('=') || d.starts_list(b.start))
+            {
+                let new = format!("{}{code}\n\n", d.blank_page(code, b.start));
+                let caret = d.caret + new.len();
+                return d.commit(vec![Edit::new(b.start..b.start, new)], Some(caret), false);
+            }
             let (pos, before, after) = match block(d) {
                 Some(b) if !b.marked && is_first(d, &b) => (b.start, "", "\n\n"),
                 Some(b) => (b.end, "\n\n", "\n\n"),
                 None => (d.caret, "", "\n\n"),
             };
-            let new = format!("{before}{code}{after}");
+            let blank = d.blank_page(code, pos);
+            let new = format!("{before}{blank}{code}{after}");
             let caret = pos + new.len();
             d.commit(vec![Edit::new(pos..pos, new)], Some(caret), false)
         })
+    }
+
+    /// The empty line for a page with nothing in it, so that one can write there.
+    fn blank_page(&self, code: &str, start: usize) -> &'static str {
+        if !code.starts_with("#pagebreak") {
+            return "";
+        }
+        let root = LinkedNode::new(self.source.root());
+        let nodes = root.children().take_while(|n| n.offset() < start);
+        let last = nodes
+            .filter(|n| {
+                !(n.kind().is_trivia()
+                    || is_statement(n.kind())
+                    || matches!(n.kind(), SyntaxKind::Hash | SyntaxKind::Semicolon))
+            })
+            .last();
+        match last {
+            Some(n) if !call_name_is(&n, "pagebreak") => "",
+            _ => "~\n\n",
+        }
+    }
+
+    /// Whether the item that starts there is the first of a list that is in no other.
+    fn starts_list(&self, start: usize) -> bool {
+        let root = LinkedNode::new(self.source.root());
+        let Some(item) = self.item_at(&root, start + 1) else {
+            return false;
+        };
+        let mut before = item.prev_sibling();
+        while let Some(node) = before.as_ref().filter(|n| n.kind() == SyntaxKind::Space) {
+            before = node.prev_sibling();
+        }
+        item.offset() == start
+            && before.is_none_or(|n| n.kind() != item.kind())
+            && item
+                .parent()
+                .and_then(|p| p.parent_kind())
+                .is_none_or(|k| !is_marked_block(k))
     }
 
     /// Whether the caret is in the settings of the page: its header or its footer.
@@ -3537,6 +3656,123 @@ impl Document {
         ];
         let caret = shift_after(quote.end, &edits);
         self.commit(edits, Some(caret), false)
+    }
+
+    // -------------------------------------------------------------- columns
+
+    /// The columns around the caret: how many, and the command with its content.
+    fn columns_around(&self) -> Option<(usize, Range<usize>, Range<usize>)> {
+        let (call, content) = self.call_around("columns")?;
+        let source = Source::detached(&self.text()[call.start..call.end]);
+        let root = LinkedNode::new(source.root());
+        let args = after(&root, 1)?.parent()?.children().next_back()?;
+        let count = args.children().find(|c| c.kind() == SyntaxKind::Int);
+        let count = count.map_or(Some(2), |c| c.leaf_text().parse().ok())?;
+        Some((count, call, content))
+    }
+
+    /// How many columns the paragraph of the caret is in, without those of the page.
+    pub fn columns(&self) -> usize {
+        self.columns_around().map_or(1, |(count, ..)| count)
+    }
+
+    /// Puts the selected paragraphs in columns, or in one again.
+    pub fn set_columns(&mut self, count: usize) -> Outcome {
+        self.without_justified(true, |d| d.apply_columns(count))
+    }
+
+    fn apply_columns(&mut self, count: usize) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        if let Some((old, call, content)) = self.columns_around() {
+            if old == count {
+                return Ok(());
+            }
+            if count > 1 {
+                let head = &self.text()[call.start..content.start];
+                let new = match head.find(&format!("({old}")) {
+                    Some(at) => {
+                        let at = call.start + at + 1;
+                        Edit::new(at..at + old.to_string().len(), count.to_string())
+                    }
+                    None => {
+                        let at = call.start + "#columns".len();
+                        let (range, new) = match head.contains('(') {
+                            true => (at + 1..at + 1, format!("{count}, ")),
+                            false => (at..at, format!("({count})")),
+                        };
+                        Edit::new(range, new)
+                    }
+                };
+                return self.commit_blocks(vec![new]);
+            }
+            let slice = &self.text()[content.clone()];
+            let start = content.start + slice.len() - slice.trim_start().len();
+            let end = (content.start + slice.trim_end().len()).max(start);
+            let mut edits = vec![Edit::new(call.start..start, "")];
+            // Out of the columns, their breaks would start new pages.
+            let within = after(&root, start)
+                .map(|leaf| content_around(&root, &(leaf.offset()..leaf.offset())));
+            let all = within.map(|markup| blocks(self.text(), &markup, &(start..end)));
+            for block in all.iter().flatten() {
+                if self.text()[block.start..block.end].starts_with("#colbreak(") {
+                    let rest = &self.text()[block.end..end];
+                    let next = end - rest.trim_start().len();
+                    edits.push(Edit::new(block.start..next, ""));
+                }
+            }
+            edits.push(Edit::new(end..call.end, ""));
+            return self.commit_blocks(edits);
+        }
+        if count < 2 {
+            return Err(Refusal::Nothing);
+        }
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let markup = self.enclosing_markup(&root);
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let open = format!("#columns({count})[");
+        let found = blocks(self.text(), &markup, &range);
+        let (Some(first), Some(last)) = (found.first(), found.last()) else {
+            let caret = self.caret + open.len();
+            let edit = Edit::new(self.caret..self.caret, open + "]");
+            return self.commit(vec![edit], Some(caret), false);
+        };
+        // The rules of a page do not work inside something else.
+        let rules = self.text()[first.start..last.end].contains("#set page");
+        if rules || found.iter().any(|b| self.stands_alone(&root, b)) {
+            return Err(Refusal::Code);
+        }
+        let rest = &self.text()[last.end..];
+        let end = last.end + rest.len() - rest.trim_start_matches(' ').len();
+        let caret = self.selection().is_none().then(|| self.caret + open.len());
+        let edits = vec![
+            Edit::new(first.start..first.start, open),
+            Edit::new(end..end, close_call(self.text(), end)),
+        ];
+        self.commit(edits, caret, false)
+    }
+
+    /// Goes on in the next column.
+    pub fn column_break(&mut self) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let mut markup = self.enclosing_markup(&root);
+        // The words of a heading are in the paragraphs around it.
+        while let Some(outer) = markup
+            .parent()
+            .filter(|p| p.kind() == SyntaxKind::Heading)
+            .and_then(|p| p.parent())
+        {
+            markup = outer.clone();
+        }
+        let pages = markup.parent().is_none() && self.settings().columns.is_some_and(|c| c > 1);
+        let inside = self
+            .columns_around()
+            .is_some_and(|(.., content)| content.start == markup.offset());
+        if !pages && !inside {
+            return Err(Refusal::NoColumns);
+        }
+        self.insert_block("#colbreak()")
     }
 
     // --------------------------------------------------------------- tables
@@ -3936,7 +4172,15 @@ impl Document {
 
     pub fn change_table(&mut self, change: TableChange) -> Outcome {
         let root = LinkedNode::new(self.source.root());
-        let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let (mut table, mut cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        if change == TableChange::Merge
+            && let Some(range) = self.selection()
+            && let Some((outer, first)) = tables::at(&root, range.start)
+            && outer.range != table.range
+        {
+            // The caret can be in a table inside one of the cells.
+            (table, cell) = (outer, first);
+        }
         let edits = match change {
             TableChange::Merge => {
                 let (first, last) = self.selected_cells(&root).ok_or(Refusal::Nothing)?;
@@ -6017,6 +6261,44 @@ impl Alignment {
             Self::Right => "right",
             Self::Justified => "justify",
         }
+    }
+}
+
+/// Where a paragraph is on what is left of its page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Position {
+    Top,
+    Middle,
+    Bottom,
+}
+
+impl Position {
+    /// The one in the head of a call.
+    fn of(head: &str) -> Self {
+        match head {
+            _ if head.contains("horizon") => Self::Middle,
+            _ if head.contains("bottom") => Self::Bottom,
+            _ => Self::Top,
+        }
+    }
+}
+
+/// The start of the command for an alignment, across and down the page; empty if there is
+/// no need of one.
+fn align_open(across: Alignment, down: Position) -> String {
+    let across = match across {
+        Alignment::Center | Alignment::Right => Some(across.code()),
+        _ => None,
+    };
+    let down = match down {
+        Position::Top => None,
+        Position::Middle => Some("horizon"),
+        Position::Bottom => Some("bottom"),
+    };
+    let parts: Vec<_> = across.into_iter().chain(down).collect();
+    match parts[..] {
+        [] => String::new(),
+        _ => format!("#align({})[", parts.join(" + ")),
     }
 }
 

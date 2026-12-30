@@ -12,6 +12,7 @@
 - [Lists](#lists)
 - [Character formats](#character-formats)
 - [Alignment](#alignment)
+- [Columns](#columns)
 - [Copying and pasting](#copying-and-pasting)
 - [Right button](#right-button)
 - [Tables](#tables)
@@ -94,7 +95,7 @@ The look of the headings depends on the document: the editor only writes the lev
 
 **File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document:
 
-- **Page**: paper, landscape;
+- **Page**: paper, landscape, number of columns;
 - **Margins**: in centimetres, one for each side;
 - **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
 - **Headings**: numbers, font, colour;
@@ -123,17 +124,17 @@ It finds the text as it is seen on the page: a word half in bold is found, and s
 
 ## Lists
 
-The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
+The two list buttons, or **Format > Lists > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
 
 - **Enter** adds an item; on an empty one it goes up one level, or ends the list. After a description (`/ Term: words`) it starts a paragraph.
-- **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In the **Format** menu they are **Move to a Deeper Level** and **Move Back a Level**.
+- **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In **Format > Lists** they are **Move to a Deeper Level** and **Move Back a Level**.
 - **Number From…** in the same menu makes a numbered list start from another number, for example to go on with the one above after some text.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.
 
 ## Character formats
 
-Bold, italic, underline and strikethrough are in the toolbar; superscript, subscript, **Highlight** (Ctrl+Shift+H) and **Small Capitals** in the **Format** menu. They can be combined.
+Bold, italic, underline and strikethrough are in the toolbar; superscript, subscript, **Highlight** (Ctrl+Shift+H) and **Small Capitals** in **Format > More Formats**. They can be combined.
 
 What is typed right after formatted words has their format. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
 
@@ -143,7 +144,7 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 **Format > Font and Colour** (Ctrl+D) gives another font, size or colour in a single window. To change the whole document use the [document settings](#document-settings) instead.
 
-**Format > Change Case** (Shift+F3) goes from small letters to a capital for each word, then to all capitals, then back.
+**Format > More Formats > Change Case** (Shift+F3) goes from small letters to a capital for each word, then to all capitals, then back.
 
 **Copy Format** (Ctrl+Alt+Shift+C) takes the format of the word with the caret, or of the start of the selection: bold and the like, font, size, colour. **Paste Format** (Ctrl+Alt+Shift+V) gives it to other words, in place of theirs, as many times as needed.
 
@@ -151,7 +152,17 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 ## Alignment
 
-The four buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ctrl+E), **Align Right** (Ctrl+R) and **Justify** (Ctrl+J), align the paragraph, or the selected ones, to the left, centre, right or on both sides. New paragraphs keep the alignment until another one is chosen. To justify the whole document use **File > Document Settings**: then **Align Left** is for the paragraphs that must not be. Headings are not justified one by one.
+The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **Centre** (Ctrl+E), **Align Right** (Ctrl+R) and **Justify** (Ctrl+J), align the paragraph, or the selected ones, to the left, centre, right or on both sides. New paragraphs keep the alignment until another one is chosen. To justify the whole document use **File > Document Settings**: then **Align Left** is for the paragraphs that must not be. Headings are not justified one by one.
+
+### Position on the page
+
+**Format > Alignment** also puts the paragraph, or the selected ones, at the **Top of the Page**, in the **Middle of the Page** or at the **Bottom of the Page**: of what is left of it, if there is something above. It goes together with the alignment. For a cover: write the title and the author, put the title in the middle and the author at the bottom, centre them, and add a page break after them. What comes later on the same page follows the last one that was moved. Tables, quotes and boxes have no position of their own.
+
+## Columns
+
+- **For the document:** **File > Document Setup**, under Page. Page breaks and notes work as usual.
+- **For some paragraphs:** select them and choose **Two**, **Three** or **Four** in **Format > Columns**; **One** brings them back to the width of the page.
+- **Column Break** goes on in the next column. Typst fills the first column to the end of the page before it starts the second: in a short text put a break where the second has to start, and what comes after follows right under the columns.
 
 ## Copying and pasting
 
@@ -207,7 +218,7 @@ All in the **Insert** menu.
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
 - **Horizontal Line** draws a line as wide as the text.
 - **Special Characters** (Ctrl+Alt+S) opens a window with the signs that are not on the keyboard: a click writes one. **Non-Breaking Space** (Ctrl+Shift+Space) keeps two words on the same line, as in 10 km.
-- **Page Break** (Ctrl+Enter) starts a new page. In a table, a quote or another block, which Typst does not divide by hand, it goes after it; in columns it is not possible.
+- **Page Break** (Ctrl+Enter) starts a new page. In a table, a quote or another block, which Typst does not divide by hand, it goes after it; in columns it is not possible. At the start of a heading or of a list it goes before it: Ctrl+Enter on the title of the first page leaves an empty page for the cover.
 - **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
 
@@ -244,7 +255,7 @@ The list is downloaded the first time and then once a day; the instructions come
 
 Code to be read, in any programming language, is shown with letters of the same width and written on the page as it is: every space counts and no sign is special. Formats have no effect in it.
 
-- **Format > Code** (Ctrl+Shift+C) makes code of the selected words, and words again of code. Without a selection what is typed next is code, until the same keys, or End.
+- **Format > More Formats > Code** (Ctrl+Shift+C) makes code of the selected words, and words again of code. Without a selection what is typed next is code, until the same keys, or End.
 - **Insert > Code Block** (Ctrl+Alt+K) adds lines of code, or takes the selected paragraphs. **Enter** starts a new line as far in as the one before; after two empty lines at the end it goes back to the text, as the arrow down does. **Tab** and **Shift+Tab** move the line, or all the selected ones, by two spaces.
 - With the name of a language the words have their colours: write it after the three backticks that start a block, or add it in the code panel (Ctrl+Shift+K).
 

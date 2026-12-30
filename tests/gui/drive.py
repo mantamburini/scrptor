@@ -339,10 +339,10 @@ def settings(session: Session) -> None:
         text = saved()
         assert text == original, repr(text)
 
-        # A margin typed without Enter: it is the third row.
+        # A margin typed without Enter: it is the fourth row.
         session.key("Control_L", "Shift_L", "p")
         time.sleep(1)
-        for _ in range(2):
+        for _ in range(3):
             session.key("Tab")
         session.key("Control_L", "a")
         session.type("4")
@@ -355,7 +355,7 @@ def settings(session: Session) -> None:
         # The header, near the end of the window.
         session.key("Control_L", "Shift_L", "p")
         time.sleep(1)
-        for _ in range(21):
+        for _ in range(22):
             session.key("Tab")
         session.type("My header")
         time.sleep(0.5)
@@ -635,6 +635,49 @@ def code_follows(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.6)
         assert document.read_text().endswith("The end. Word\n"), "the keyboard was lost"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def covers(session: Session) -> None:
+    """A page break before the title, a cover with its positions, text in columns."""
+    document = OUT / "cover.typ"
+    words = "Many words for the columns, one after the other. " * 8
+    document.write_text(f"#set heading(numbering: \"1.\")\n\n= Start\n\n{words}\n\nAfter.\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Home")
+        session.key("Control_L", "Return")
+        time.sleep(0.6)
+        session.key("Control_L", "Home")
+        session.type("Cover")
+        session.key("Return")
+        session.type("Author")
+        for keys in ("ab", "am"):
+            session.hold("Alt_L", "o")
+            time.sleep(0.4)
+            for key in keys:
+                session.key(key)
+                time.sleep(0.4)
+            session.key("Up")
+            time.sleep(0.3)
+        session.picture(program, "72-cover.png")
+        session.key("Control_L", "End")
+        session.key("Up")
+        session.hold("Alt_L", "o")
+        time.sleep(0.4)
+        session.key("n")
+        time.sleep(0.4)
+        session.picture(program, "73-columns-menu.png")
+        session.key("t")
+        time.sleep(0.8)
+        session.picture(program, "73-columns.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        for part in ("#align(horizon)[Cover]", "#align(bottom)[Author]", "#pagebreak()\n\n= Start", "#columns(2)[Many"):
+            assert part in text, repr(text)
     finally:
         program.terminate()
         program.wait(5)
@@ -984,6 +1027,8 @@ def whole_screen(session: Session) -> None:
         session.click(1000, 800)
         session.key("Control_L", "Home")
         session.hold("Alt_L", "o")
+        time.sleep(0.5)
+        session.key("l")
         time.sleep(0.5)
         session.key("f")
         time.sleep(1.5)
@@ -1678,7 +1723,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

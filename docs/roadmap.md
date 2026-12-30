@@ -244,3 +244,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | The first row of a table is made a header, or a normal row again, from the menu. |
 | 2026-12-30 | 1.12 | The code panel has colours, a grey background under the paragraph being edited, and follows the caret of the page. Still to do: measure it on a long document. |
 | 2026-12-30 | 1.11 | Decision: only the signs of Typst do something while typing. Those of Markdown, added earlier the same day (`#`, `>`, `---`, `**`, `~~`, `==words==`, links and tables), are letters again. |
+| 2026-12-30 | 1.1 | Page Break at the start of a heading or of a list goes before it, and in the middle of a heading it divides it. |
+| 2026-12-30 | 1.11 | Columns for the document (Document Setup) and for paragraphs (Format > Columns), with a break between them. Format > Alignment also puts paragraphs in the middle or at the bottom of the page, for covers. |
+| 2026-12-30 | 3.6 | Shorter Format menu, with submenus for formats, alignment, lists and columns. A test checks that the letters of the menus are different in every language. |
+| 2026-12-30 | 1.1 | Merging cells no longer closes the program when the selection ends in a table inside a cell. An empty page made by Page Break has a line to write on. |
