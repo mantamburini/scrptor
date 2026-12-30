@@ -704,8 +704,7 @@ impl Editor {
                 self.failed.set(false);
                 if version == self.version.get() {
                     if let Some(message) = &problem {
-                        self.status
-                            .set_text(&tr_with("status-problem", "message", message));
+                        self.warn(&tr_with("status-problem", "message", message));
                         self.code.show_error(Some(message));
                     } else {
                         self.status.set_text("");
@@ -921,7 +920,16 @@ impl Editor {
                 }
                 // Pages just added are not measured yet: allow for them.
                 adjustment.set_upper(adjustment.upper().max(bottom + 48.0));
-                adjustment.clamp_page((top - 48.0).max(0.0), bottom + 48.0);
+                // With the first lines, the margin above them too.
+                let first = self
+                    .view
+                    .caret()
+                    .is_some_and(|c| c.page == 0 && c.top < 120.0);
+                let above = match first && bottom + 48.0 <= adjustment.page_size() {
+                    true => 0.0,
+                    false => (top - 48.0).max(0.0),
+                };
+                adjustment.clamp_page(above, bottom + 48.0);
             }
         }
     }
@@ -1261,6 +1269,10 @@ impl Editor {
                 }
                 if target.is_none() && down && doc.in_table() {
                     target = doc.after_last_block();
+                }
+                let first = !down && !screen && target.is_none();
+                if let Some(above) = doc.before_first_block().filter(|_| first) {
+                    doc.set_caret(above, extend);
                 }
                 if let Some(target) = target {
                     self.view.set_caret(Some(spot), Vec::new());
@@ -2829,6 +2841,7 @@ impl Editor {
         let query = self.find_bar.query();
         if query.text.is_empty() {
             self.find_bar.count.set_text("");
+            self.find_bar.find.remove_css_class("error");
             return;
         }
         let mut found = None;
@@ -2838,6 +2851,10 @@ impl Editor {
             None => tr("find-nothing"),
         };
         self.find_bar.count.set_text(&text);
+        match found {
+            Some(_) => self.find_bar.find.remove_css_class("error"),
+            None => self.find_bar.find.add_css_class("error"),
+        }
     }
 
     /// Font, size and colour of the selection or of the word.
@@ -2885,7 +2902,10 @@ impl Editor {
         let grown = self.view.zoom() / before;
         let adjustment = self.scroller.vadjustment();
         let half = adjustment.page_size() / 2.0;
-        let top = ((adjustment.value() + half) * grown - half).max(0.0);
+        let top = match adjustment.value() {
+            0.0 => 0.0,
+            top => ((top + half) * grown - half).max(0.0),
+        };
         adjustment.set_upper((adjustment.upper() * grown).max(adjustment.page_size()));
         adjustment.set_value(top);
         let percent = (self.view.zoom() * 100.0).round();

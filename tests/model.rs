@@ -4481,6 +4481,60 @@ fn merge_from_a_table_in_a_cell() {
     }
 }
 
+#[test]
+fn writing_above_the_first_block() {
+    let rules = "#set page(paper: \"a4\")\n#set text(lang: \"it\")\n\n";
+    for block in [
+        "#outline()",
+        "#table(columns: 2, [a], [b])",
+        "#figure(image(\"a.png\"), caption: [c])",
+    ] {
+        let text = format!("{rules}{block}\n\n= Start\n");
+        let mut doc = Document::new(&text);
+        doc.move_to_edge(true, false);
+        doc.move_to_edge(false, false);
+        assert_eq!(doc.caret(), rules.len(), "{block}");
+        let mut other = Document::new(&text);
+        other.set_caret(rules.len(), false);
+        doc.enter().unwrap();
+        assert_eq!(doc.text(), format!("{rules}~\n\n{block}\n\n= Start\n"));
+        doc.undo();
+        doc.insert("T").unwrap();
+        assert_eq!(doc.text(), format!("{rules}T\n\n{block}\n\n= Start\n"));
+        other.paste_plain("one two").unwrap();
+        assert_eq!(
+            other.text(),
+            format!("{rules}one two\n\n{block}\n\n= Start\n")
+        );
+    }
+    // From the first words, the left arrow goes there too.
+    let mut doc = Document::new("#outline()\n\n= Start\n");
+    let words = doc.text().find("Start").unwrap();
+    doc.set_caret(words, false);
+    doc.move_by(false, false);
+    assert_eq!(doc.caret(), 0);
+    doc.move_by(true, false);
+    assert_eq!(doc.caret(), words);
+    // What starts with words is not a block.
+    let mut doc = Document::new("#align(center)[Title]\n\nText");
+    doc.move_to_edge(false, false);
+    assert_eq!(doc.caret(), "#align(center)[".len());
+}
+
+#[test]
+fn dashes_at_the_start_of_a_line() {
+    let typed = |text: &str| {
+        let mut doc = Document::new("");
+        for c in text.chars() {
+            doc.insert(&c.to_string()).unwrap();
+        }
+        doc.text().trim_end().to_owned()
+    };
+    assert_eq!(typed("--- she said"), "--- she said");
+    assert_eq!(typed("-- she said"), "-- she said");
+    assert_eq!(typed("-5"), "\\-5");
+}
+
 /// Each command looks at the whole text a few times, never once for each paragraph.
 #[test]
 fn a_long_document_is_not_slow() {

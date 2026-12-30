@@ -545,13 +545,36 @@ impl Document {
         let target = if end {
             self.after_last_block()
                 .unwrap_or(self.text().trim_end().len())
+                .max(self.first_position())
         } else {
-            0
+            self.before_first_block()
+                .unwrap_or_else(|| self.first_position())
         };
-        self.set_caret(target.max(self.first_position()), extend);
+        self.set_caret(target, extend);
         if end && !extend {
             self.leave_format();
         }
+    }
+
+    /// Where to write above a table, a list of contents or the like that is the first thing
+    /// in the document.
+    pub fn before_first_block(&self) -> Option<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let first = first_shown(&root)?;
+        let hash = first.offset().checked_sub(1)?;
+        opens_block(&root, hash).then_some(hash)
+    }
+
+    /// Makes room for a paragraph above the block that starts at the caret.
+    fn part_from_block(&mut self) -> Outcome {
+        let pos = self.caret;
+        self.commit(vec![Edit::new(pos..pos, "\n\n")], None, false)?;
+        (self.caret, self.anchor) = (pos, pos);
+        Ok(())
+    }
+
+    fn is_before_block(&self) -> bool {
+        self.selection().is_none() && opens_block(&LinkedNode::new(self.source.root()), self.caret)
     }
 
     /// Where to write under a table or a figure that is the last thing in the document.
@@ -586,13 +609,7 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let end = self.text().trim_end().len();
         // From the sign of a title or from the start of a table: all of it is selected.
-        let first = root.children().find(|child| {
-            let kind = child.kind();
-            !(kind.is_trivia()
-                || matches!(kind, SyntaxKind::Hash | SyntaxKind::Semicolon)
-                || is_statement(kind))
-        });
-        let first = first.map(|child| {
+        let first = first_shown(&root).map(|child| {
             let hash = child.offset().saturating_sub(1);
             match self.text()[hash..].starts_with('#') {
                 true => hash..child.range().end,
@@ -923,8 +940,12 @@ impl Document {
     fn step_left(&self, from: usize) -> usize {
         let pos = self.left_of(from);
         let first = self.first_position();
-        if pos < first && first <= from {
-            first
+        if pos <= first && first <= from {
+            // Then above what comes before all the words.
+            match self.before_first_block() {
+                Some(above) if from == first || pos < first && from == above => above,
+                _ => first,
+            }
         } else {
             pos
         }
@@ -1164,13 +1185,9 @@ impl Document {
             });
         }
         // Before a table or the like that starts the line: a paragraph of its own.
-        let root = LinkedNode::new(self.source.root());
-        let pos = self.caret;
-        if opens_block(&root, pos) {
+        if self.is_before_block() {
             return self.as_one_step(|d| {
-                d.commit(vec![Edit::new(pos..pos, "\n\n")], None, false)?;
-                d.caret = pos;
-                d.anchor = pos;
+                d.part_from_block()?;
                 d.insert(typed)
             });
         }
@@ -2408,6 +2425,12 @@ impl Document {
         if let Some(result) = self.raw_insert(text, false) {
             return result;
         }
+        if self.is_before_block() {
+            return self.as_one_step(|d| {
+                d.part_from_block()?;
+                d.paste_plain(text)
+            });
+        }
         if let Some(outcome) = self.paste_rows(text) {
             return outcome;
         }
@@ -2505,6 +2528,12 @@ impl Document {
     pub fn paste(&mut self, copied: &Copied) -> Outcome {
         if let Some(result) = self.raw_insert(&copied.plain, false) {
             return result;
+        }
+        if self.is_before_block() {
+            return self.as_one_step(|d| {
+                d.part_from_block()?;
+                d.paste(copied)
+            });
         }
         // Cells, and not a whole table that was cut to go inside of one.
         if copied.typst.starts_with("\n\n#")
@@ -7106,6 +7135,8 @@ fn needless_escape(head: &str, next: char) -> bool {
             Some('*' | '_') => letter(next) && previous.is_some_and(letter),
             Some('.') => letter(next) && previous.is_some_and(|c| c.is_ascii_digit()),
             Some('=' | '+') => letter(next),
+            // A dash.
+            Some('-') => next == '-',
             _ => false,
         }
 }
@@ -8144,6 +8175,16 @@ fn end_of_code(text: &str) -> Option<usize> {
     let source = Source::detached(text);
     let root = LinkedNode::new(source.root());
     code_around(&after(&root, 0)?).map(|code| code.end)
+}
+
+/// The first thing of the document that is not a rule.
+fn first_shown<'a>(root: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
+    root.children().find(|child| {
+        let kind = child.kind();
+        !(kind.is_trivia()
+            || matches!(kind, SyntaxKind::Hash | SyntaxKind::Semicolon)
+            || is_statement(kind))
+    })
 }
 
 /// Whether a table or the like starts a line at `pos`.

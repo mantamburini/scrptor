@@ -285,6 +285,7 @@ status-replaced = Sostituiti: { $count }.
 ## Code panel
 
 code-title = Codice Typst
+formula-title = Formula
 code-wider = Mostra il codice che lo contiene
 code-close = Chiudi (Esc)
 

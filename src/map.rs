@@ -310,6 +310,15 @@ impl PageMap {
             top: c.top,
             bottom: c.bottom,
         };
+        // Above a table or a list of contents that has no words of its own.
+        let block = text[offset..].starts_with('#').then(|| {
+            let pages = self.pages.iter().enumerate();
+            let mut cells = pages.flat_map(|(page, cells)| cells.iter().map(move |c| (page, c)));
+            cells.find(|(_, c)| !c.editable && c.range.start.abs_diff(offset) <= 1)
+        });
+        if let Some(Some(first)) = block {
+            return Some(at(first, first.1.x0));
+        }
         match (left, right) {
             (Some(l), _) if near(l.1.range.end, offset, "\n") => Some(at(l, l.1.x1)),
             (_, Some(r)) if near(offset, r.1.range.start, "\n\n") => Some(at(r, r.1.x0)),

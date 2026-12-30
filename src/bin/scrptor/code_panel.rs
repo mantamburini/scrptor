@@ -44,6 +44,7 @@ const PIECES: [(&str, &str); 28] = [
 /// The panel and the piece of document it shows.
 pub struct CodePanel {
     pub root: gtk::Box,
+    title: gtk::Label,
     /// Pieces of formula, shown when the code is one.
     pieces: gtk::FlowBox,
     pub view: gtk::TextView,
@@ -124,6 +125,7 @@ impl CodePanel {
         root.append(&error);
         Self {
             root,
+            title,
             pieces,
             view,
             wider,
@@ -174,7 +176,12 @@ impl CodePanel {
     /// Shows a piece of the document, and in it the place of the caret.
     pub fn load(&self, text: &str, range: Range<usize>, caret: usize) {
         let code = text[range.clone()].to_owned();
-        self.pieces.set_visible(code.starts_with('$'));
+        let formula = code.starts_with('$') && range != (0..text.len());
+        self.pieces.set_visible(formula);
+        self.title.set_text(&tr(match formula {
+            true => "formula-title",
+            false => "code-title",
+        }));
         self.whole.set(range == (0..text.len()));
         self.wider.set_sensitive(!self.whole.get());
         self.loading.set(true);
