@@ -1587,6 +1587,10 @@ impl Editor {
         });
         add("left", |e| e.edit(|d| d.set_alignment(Alignment::Left)));
         add("center", |e| e.edit(|d| d.set_alignment(Alignment::Center)));
+        add("move-up", |e| e.edit(|d| d.move_block(false)));
+        add("move-down", |e| e.edit(|d| d.move_block(true)));
+        add("duplicate-block", |e| e.edit(Document::duplicate_block));
+        add("delete-block", |e| e.edit(Document::delete_block));
         add("right", |e| e.edit(|d| d.set_alignment(Alignment::Right)));
         add("justified", |e| {
             e.edit(|d| d.set_alignment(Alignment::Justified));

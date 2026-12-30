@@ -130,6 +130,15 @@ pub fn bar() -> gio::Menu {
     edit.append_section(None, &history);
     edit.append_section(None, &clipboard());
     edit.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
+    let paragraph = section(&[
+        ("menu-move-up", "win.move-up"),
+        ("menu-move-down", "win.move-down"),
+        ("menu-duplicate-block", "win.duplicate-block"),
+        ("menu-delete-block", "win.delete-block"),
+    ]);
+    let whole = gio::Menu::new();
+    whole.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
+    edit.append_section(None, &whole);
     let search = section(&[
         ("menu-find", "win.find"),
         ("menu-replace", "win.replace"),

@@ -3357,6 +3357,51 @@ fn writing_in_a_justified_paragraph() {
 }
 
 #[test]
+fn moving_paragraphs_up_and_down() {
+    let up = |d: &mut Document| d.move_block(false).unwrap();
+    let down = |d: &mut Document| d.move_block(true).unwrap();
+    check("a\n\nb|\n\nc", up, "b|\n\na\n\nc");
+    check("= A| <x>\n\nb\n\nc", down, "b\n\n= A| <x>\n\nc");
+    // An item with those inside of it, and only among the others.
+    check("- a|\n  - b\n- c", down, "- c\n- a|\n  - b");
+    check("- a\n  - b\n  - c|", up, "- a\n  - c|\n  - b");
+    assert!(open("- a\n  - b|\n- c").move_block(true).is_err());
+    check("- a\n- b|\n\nc", down, "- a\n\nc\n\n- b|");
+    // Out of the alignment that it shares, with one of its own.
+    check(
+        "#align(center)[a\n\nb|]\n\nc",
+        down,
+        "#align(center)[a]\n\nc\n\n#align(center)[b|]",
+    );
+    check("a\n\n#table([b|])\n\nc", up, "#table([b|])\n\na\n\nc");
+    check("a|\n\nb // note\n\nc", down, "b // note\n\na|\n\nc");
+}
+
+#[test]
+fn duplicating_and_deleting_paragraphs() {
+    let twice = |d: &mut Document| d.duplicate_block().unwrap();
+    check("a|b\n\nc", twice, "ab\n\na|b\n\nc");
+    check("= A| <x>", twice, "= A <x>\n\n= A|");
+    check("- a\n  - b|\n- c", twice, "- a\n  - b\n  - b|\n- c");
+    let delete = |d: &mut Document| d.delete_block().unwrap();
+    check("a\n\nb|b\n\nc", delete, "a\n\n|c");
+    check("a\n\n#align(center)[b|]", delete, "a|");
+    check("- a\n- b|\n\nc", delete, "- a|\n\nc");
+    check(
+        "a|\n\n#set text(red)\n\nb",
+        delete,
+        "|\n\n#set text(red)\n\nb",
+    );
+}
+
+#[test]
+fn formats_in_the_description_of_a_term() {
+    let bold = |d: &mut Document| d.toggle(Style::Bold).unwrap();
+    check("/ T: [[ab]] c", bold, "/ T: *ab|* c");
+    check("/ [[T: ab]] c", bold, "/ *T*: *ab|* c");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

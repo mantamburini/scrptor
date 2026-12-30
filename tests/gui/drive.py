@@ -1065,6 +1065,14 @@ def writing(session: Session) -> None:
         text = saved()
         assert "#par(justify: true)[words " in text, repr(text)
         assert text.endswith("words]\n\n#par(justify: true)[d]"), repr(text)
+        # The whole paragraph goes over the one above.
+        session.key("Alt_L", "Up")
+        text = saved()
+        assert text.endswith("words]"), repr(text)
+        session.key("Alt_L", "Down")
+        session.key("Shift_L", "Control_L", "d")
+        text = saved()
+        assert text.endswith("\n\n#par(justify: true)[d]\n\n#par(justify: true)[d]"), repr(text)
     finally:
         program.terminate()
         program.wait(5)

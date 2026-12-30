@@ -109,6 +109,10 @@ const COMMANDS: &[Command] = &[
         let part = d.text_around();
         go(d, l, true, |l, t, s| l.map.line_edge(t, s, false, &part))
     }),
+    ("move up", |d, _| _ = d.move_block(false)),
+    ("move down", |d, _| _ = d.move_block(true)),
+    ("duplicate", |d, _| _ = d.duplicate_block()),
+    ("delete paragraph", |d, _| _ = d.delete_block()),
     ("ctrl home", |d, _| d.move_to_edge(false, false)),
     ("ctrl end", |d, _| d.move_to_edge(true, false)),
     ("bold", |d, _| _ = d.toggle(Style::Bold)),

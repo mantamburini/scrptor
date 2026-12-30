@@ -3,6 +3,8 @@
 //! The `.typ` text is the only state. Every operation is a small textual edit, so
 //! whatever the editor does not understand is left exactly as it was.
 
+mod moving;
+
 use std::ops::Range;
 
 use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
@@ -5152,11 +5154,13 @@ impl Document {
             for (i, edit) in edits
                 .iter()
                 .enumerate()
-                .filter(|(_, e)| e.text.contains('\n'))
+                .filter(|(_, e)| e.text.contains('\n') || !e.range.is_empty())
             {
                 let start = shift(edit.range.start, &edits[..i]);
                 let source = Source::detached(edit.text.as_str());
-                let whole = |at: &usize| edit.text[*at..].contains('\n');
+                let rest = &new.text()[start + edit.text.len()..];
+                let ends = rest.is_empty() || rest.starts_with('\n');
+                let whole = |at: &usize| ends || edit.text[*at..].contains('\n');
                 let pasted = comments(&LinkedNode::new(source.root())).into_iter();
                 known.extend(pasted.filter(whole).map(|at| start + at));
             }
@@ -7419,7 +7423,9 @@ fn text_leaves(root: &LinkedNode, range: &Range<usize>) -> Vec<Range<usize>> {
         if is_textual(&node) {
             found.push(r);
         } else if is_transparent(&node) {
-            if let Some(b) = body(&node) {
+            if node.kind() == SyntaxKind::TermItem {
+                stack.extend(node.children().filter(|c| c.kind() == SyntaxKind::Markup));
+            } else if let Some(b) = body(&node) {
                 stack.extend(b.children());
             }
         } else if !(range.start <= r.start && r.end <= range.end) {
@@ -7455,6 +7461,13 @@ fn wrap_runs(
     range: &Range<usize>,
     edits: &mut Vec<Edit>,
 ) {
+    if node.kind() == SyntaxKind::TermItem {
+        // The term and its description.
+        for words in node.children().filter(|c| c.kind() == SyntaxKind::Markup) {
+            wrap_runs(text, &words, wrap, range, edits);
+        }
+        return;
+    }
     let Some(markup) = body(node) else { return };
     let mut run: Option<Range<usize>> = None;
     let mut nested: Vec<Wrapper> = Vec::new();

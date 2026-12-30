@@ -4,6 +4,7 @@
 - [Templates](#templates)
 - [Writing](#writing)
 - [Selecting](#selecting)
+- [Moving paragraphs](#moving-paragraphs)
 - [Headings and paragraph styles](#headings-and-paragraph-styles)
 - [Document settings](#document-settings)
 - [PDF and printing](#pdf-and-printing)
@@ -65,6 +66,14 @@ If Typst refuses a piece of code, the page shows **⚠** in its place and the st
 With the mouse, by dragging with a double click on the word or a triple click on the paragraph; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
 
 If the selection spans more cells of a table, the text is deleted and the cells stay; an alignment, a heading, a list or a quote is given to the words of each cell. Rules such as `#set` inside the selection are not deleted.
+
+## Moving paragraphs
+
+**Edit > Paragraph** works on the paragraph with the caret, or on all the selected ones, without selecting the text:
+
+- **Move Up** and **Move Down** (Alt+Up, Alt+Down) take it over the one next to it. An item of a list moves with the ones inside of it, among those of the same level. From inside a table, a figure or a quote, all of it moves.
+- **Duplicate** (Ctrl+Shift+D) writes it again below.
+- **Delete** (Ctrl+Shift+Backspace) takes it away.
 
 ## Headings and paragraph styles
 
@@ -248,6 +257,9 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
 | Home, End | start and end of the line, or of the line in a cell or a column |
 | Ctrl+A | select all |
+| Alt+Up, Alt+Down | move the paragraph up or down |
+| Ctrl+Shift+D | duplicate the paragraph |
+| Ctrl+Shift+Backspace | delete the paragraph |
 | Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
 | Ctrl+., Ctrl+, | superscript, subscript |
 | Ctrl+\\ | clear formatting |

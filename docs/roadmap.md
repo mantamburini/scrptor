@@ -59,6 +59,8 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.9 Menus and right button.** Menu bar, separate toolbar and right button menu. *Done when:* every existing command is in a menu.
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
+- [ ] **1.11 Editing like in other editors.** What a writer finds in Word, MarkText or TyX and misses here: whole paragraphs moved, duplicated and deleted; formatted text pasted from other programs; raw text written on the page; titles, quotes and code started by typing; highlighting, change of case, special characters. *Done when:* each of them has a command, a test and a place in the manual.
+
 ## Phase 2: content
 
 Leads to version 0.2: complete reports and articles.
@@ -208,3 +210,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | A slash written right before a hidden comment does not make its words appear on the page. |
 | 2026-12-30 | 1.9 | End takes the caret out of a format that ends with the line: a question mark typed after words just made italic is not italic. The format of a whole paragraph goes on. |
 | 2026-12-30 | 3.2 | Justify, next to the other alignments in the bar and in the menu, for single paragraphs and items of lists. |
+| 2026-12-30 | 1.11 | Paragraphs, items, tables and quotes are moved up and down, duplicated and deleted with a key. Bold and the other formats work in the description of a term. |

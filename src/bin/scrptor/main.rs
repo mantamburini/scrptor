@@ -67,6 +67,8 @@ fn main() -> glib::ExitCode {
             ("win.bulleted", "<Ctrl><Shift>l"),
             ("win.numbered", "<Ctrl><Shift>n"),
             ("win.select-all", "<Ctrl>a"),
+            ("win.duplicate-block", "<Ctrl><Shift>d"),
+            ("win.delete-block", "<Ctrl><Shift>BackSpace"),
             ("win.heading(0)", "<Ctrl><Alt>0"),
             ("win.heading(1)", "<Ctrl><Alt>1"),
             ("win.heading(2)", "<Ctrl><Alt>2"),
@@ -78,6 +80,9 @@ fn main() -> glib::ExitCode {
         ] {
             app.set_accels_for_action(action, &[keys]);
         }
+        // Those of Word have Shift too.
+        app.set_accels_for_action("win.move-up", &["<Alt>Up", "<Alt><Shift>Up"]);
+        app.set_accels_for_action("win.move-down", &["<Alt>Down", "<Alt><Shift>Down"]);
         // Who comes from Word looks for the second.
         app.set_accels_for_action("win.redo", &["<Ctrl><Shift>z", "<Ctrl>y"]);
     });
