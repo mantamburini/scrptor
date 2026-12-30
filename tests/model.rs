@@ -3414,7 +3414,7 @@ fn duplicating_and_deleting_paragraphs() {
     check(
         "a|\n\n#set text(red)\n\nb",
         delete,
-        "|\n\n#set text(red)\n\nb",
+        "\n\n#set text(red)\n\n|b",
     );
 }
 
@@ -4519,6 +4519,33 @@ fn writing_above_the_first_block() {
     let mut doc = Document::new("#align(center)[Title]\n\nText");
     doc.move_to_edge(false, false);
     assert_eq!(doc.caret(), "#align(center)[".len());
+}
+
+/// Before `#set page` Typst makes a page of anything, even of the caret.
+#[test]
+fn the_caret_is_never_above_the_rules() {
+    let rules = "#set page(paper: \"a4\")\n#set text(lang: \"it\")\n\n";
+    for (body, place) in [
+        ("#outline()\n\n= Start\n", 0),
+        ("~\n\n#outline()\n\n= Start\n", 0),
+        ("Text\n", 0),
+        ("= Start\n", 2),
+        ("~\n", 0),
+        ("\n", 0),
+        ("", 0),
+    ] {
+        let text = format!("{rules}{body}");
+        let second = text.find("#set text").unwrap();
+        for pos in [0, second - 1, second] {
+            let mut doc = Document::new(&text);
+            doc.set_caret(text.len(), false);
+            doc.set_caret(pos, false);
+            assert_eq!(doc.caret(), rules.len() + place, "{pos} in {body:?}");
+            doc.enter().unwrap();
+            doc.insert("x").unwrap();
+            assert!(doc.text().starts_with(rules), "{:?}", doc.text());
+        }
+    }
 }
 
 #[test]

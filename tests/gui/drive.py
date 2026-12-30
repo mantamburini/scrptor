@@ -761,6 +761,18 @@ def above_the_contents(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.5)
         assert document.read_text().strip() == rules.strip(), repr(document.read_text())
+        # Enter in front of the title of the contents: a line, not a page.
+        session.key("Control_L", "z")
+        session.key("Control_L", "z")
+        session.click(275, 247)
+        session.key("Left")
+        session.key("Left")
+        session.key("Return")
+        time.sleep(0.8)
+        session.picture(program, "81-line-above.png")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        assert document.read_text().startswith(rules), repr(document.read_text())
     finally:
         program.terminate()
         program.wait(5)

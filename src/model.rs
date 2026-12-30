@@ -227,6 +227,9 @@ impl Document {
             return raw.inner.is_empty();
         }
         let root = LinkedNode::new(self.source.root());
+        if self.below_rules(&root, self.caret).is_some() {
+            return false;
+        }
         let left = before(&root, self.caret);
         let right = after(&root, self.caret);
         if left.as_ref().is_some_and(is_textual) || right.as_ref().is_some_and(is_textual) {
@@ -369,6 +372,9 @@ impl Document {
             && before(&root, space.offset()).is_some_and(|l| l.kind() == SyntaxKind::Linebreak)
         {
             pos = space.range().end;
+        }
+        if let Some(below) = self.below_rules(&root, pos) {
+            return below;
         }
         // An empty line has a single place for the caret.
         if let Some(line) = empty_line(&root, pos) {
@@ -563,6 +569,29 @@ impl Document {
         let first = first_shown(&root)?;
         let hash = first.offset().checked_sub(1)?;
         opens_block(&root, hash).then_some(hash)
+    }
+
+    /// For a place above the rules that start the document, where the text begins. What is
+    /// written before `#set page` would have a page of its own.
+    fn below_rules(&self, root: &LinkedNode, pos: usize) -> Option<usize> {
+        let mut last = None;
+        for child in root.children() {
+            match child.kind() {
+                SyntaxKind::Hash | SyntaxKind::Semicolon => {}
+                kind if kind.is_trivia() => {}
+                SyntaxKind::ModuleInclude => break,
+                kind if is_statement(kind) => last = Some(child.range()),
+                _ => break,
+            }
+        }
+        let last = last.filter(|rule| pos < rule.start && !in_code(root, pos))?;
+        let empty = || {
+            let rest = &self.text()[last.end..];
+            last.end + (rest.len() - rest.trim_start_matches('\n').len()).min(2)
+        };
+        self.before_first_block()
+            .or_else(|| first_text(root))
+            .or_else(|| Some(empty()))
     }
 
     /// Makes room for a paragraph above the block that starts at the caret.
