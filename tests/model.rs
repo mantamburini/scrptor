@@ -109,7 +109,7 @@ fn enter_makes_paragraphs() {
     check("a\n\n|", enter, "a\n\n~\n\n|");
     check("= T|", enter, "= T\n\n|");
     check("a *b|c* d", enter, "a *b*\n\n*|c* d");
-    check("a *b|*", enter, "a *b*\n\n|");
+    check("a *b|*", enter, "a *b*\n\n*|*");
 }
 
 #[test]
@@ -2654,9 +2654,9 @@ fn enter_in_a_coloured_item() {
     let red = |a: &str, b: &str| format!("#text(red)[{a}]{b}");
     let to = format!("- {}\n- {}", red("on", ""), red("|e", " two"));
     check("- #text(red)[on|e] two", enter, &to);
-    let to = format!("- {}\n- |\n- c", red("b", ""));
+    let to = format!("- {}\n- {}\n- c", red("b", ""), red("|", ""));
     check("- #text(red)[b|]\n- c", enter, &to);
-    check("+ a\n+ #text(red)[|]", enter, "+ a\n\n|");
+    check("+ a\n+ #text(red)[|]", enter, "+ a\n\n#text(red)[|]");
     let to = format!("+ *a {}*\n+ *{}*", red("on", ""), red("|e", ""));
     check("+ *a #text(red)[on|e]*", enter, &to);
     let to = format!("/ {}:\n/ {}", red("T", ""), red("|erm", ": what"));
@@ -3355,7 +3355,7 @@ fn writing_in_a_justified_paragraph() {
     };
     on("J[a|b]", &enter, "J[a]\n\nJ[|b]");
     on("J[a|]", &enter, "J[a]\n\nJ[|]");
-    on("J[a *b|*]", &enter, "J[a *b*]\n\nJ[|]");
+    on("J[a *b|*]", &enter, "J[a *b*]\n\nJ[*|*]");
     on("- J[a|]", &enter, "- J[a]\n- J[|]");
     on("- J[a]\n- J[|]", &enter, "- J[a]\n\n|");
     on("J[a]\n\nJ[|b]", &backspace, "J[a|b]");
@@ -5402,4 +5402,71 @@ fn a_space_at_the_end_of_an_item_is_still_in_the_list() {
     check("/ A: one |", |d| d.line_break().unwrap(), "/ A: one \\ |");
     // Under the list, a line that begins with nothing yet is out of it.
     assert_eq!(open("- one\n\n|~\n\nEnd").list_kind(), None);
+}
+
+#[test]
+fn the_format_goes_on_in_the_next_paragraph() {
+    let twice = |d: &mut Document| {
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", twice, "*Abc*\n\n*b|*");
+    check("*Abc|*\n\nEnd", twice, "*Abc*\n\n*b|*\n\nEnd");
+    check("A _*bc|*_", twice, "A _*bc*_\n\n_*b|*_");
+    check(
+        "#text(size: 14pt)[Abc|]",
+        twice,
+        "#text(size: 14pt)[Abc]\n\n#text(size: 14pt)[b|]",
+    );
+    check("#align(center)[*A|*]", twice, "#align(center)[*A*\n\n*b|*]");
+    check("- *A|*\n- c", twice, "- *A*\n- *b|*\n- c");
+    // Chosen and not used yet: nothing is left behind.
+    let italic = |d: &mut Document| {
+        d.toggle(Style::Italic).unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("Abc|", italic, "Abc\n\n_b|_");
+    // After a heading, after the format was ended and before other words it does not.
+    check("= *Abc|*", twice, "= *Abc*\n\nb|");
+    check("*Abc*| d", twice, "*Abc*\n\nb|d");
+    let ended = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", ended, "*Abc*\n\nb|");
+    // Nothing typed: Backspace goes back, and another line leaves no signs.
+    let back = |d: &mut Document| {
+        d.enter().unwrap();
+        d.backspace().unwrap();
+    };
+    check("*Abc|*", back, "*Abc|*");
+    let empty = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", empty, "*Abc*\n\n~\n\n*b|*");
+    let away = |d: &mut Document| {
+        d.enter().unwrap();
+        d.move_by(false, false);
+    };
+    check("*Abc|*", away, "*Abc|*\n\n");
+    // The signs of a list are read all the same.
+    let list = |d: &mut Document| {
+        d.enter().unwrap();
+        for c in ["-", " ", "b"] {
+            d.insert(c).unwrap();
+            d.read_signs(c);
+        }
+    };
+    check("*Abc|*", list, "*Abc*\n\n- *b|*");
+}
+
+#[test]
+fn writing_after_the_title_across_the_page() {
+    let title = "#place(top, scope: \"parent\", float: true)[= A]";
+    check(&format!("{title}|"), typed("b"), &format!("{title}\n\nb|"));
+    check("#columns(2)[A]|", typed("b"), "#columns(2)[A]\n\nb|");
 }

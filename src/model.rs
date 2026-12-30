@@ -221,6 +221,18 @@ impl Document {
         } else {
             Vec::new()
         };
+        // An item with nothing in it is a line where to go, too.
+        let ends = |line: &str| {
+            let sign = line.trim();
+            !sign.is_empty()
+                && (matches!(sign, "-" | "+") || sign.strip_suffix('.').is_some_and(is_number))
+        };
+        if text.lines().any(ends) {
+            let root = LinkedNode::new(self.source.root());
+            empty_items(text, &root, &mut places);
+            places.sort_unstable();
+            places.dedup();
+        }
         if text.contains("```") {
             raw::empty_lines(&LinkedNode::new(self.source.root()), &mut places);
             places.sort_unstable();
@@ -894,6 +906,30 @@ impl Document {
             return Err(Refusal::Nothing);
         }
         let typed = block.start.min(self.caret)..self.caret;
+        // In a format that went on from the paragraph above: the sign comes before it.
+        let mut inside = typed.clone();
+        let (mut open, mut close) = (String::new(), String::new());
+        while let Some(w) = wrappers_at(&root, self.caret)
+            .into_iter()
+            .find(|w| w.outer.start == inside.start && w.inner.end >= self.caret)
+            .filter(|w| self.is_format(w))
+        {
+            open.push_str(&self.text()[w.outer.start..w.inner.start]);
+            close.insert_str(0, &self.text()[w.inner.end..w.outer.end]);
+            inside.start = w.inner.start;
+        }
+        if !open.is_empty() && self.text()[self.caret..].starts_with(&close) {
+            let (start, end) = (typed.start, self.caret + close.len());
+            let sign = self.text()[inside].to_owned();
+            return self.as_one_step(|d| {
+                let edit = Edit::new(start..end, sign.clone());
+                d.commit(vec![edit], Some(start + sign.len()), false)?;
+                d.start_block()?;
+                let caret = d.caret + open.len();
+                let edit = Edit::new(d.caret..d.caret, open + &close);
+                d.commit(vec![edit], Some(caret), false)
+            });
+        }
         let written = &self.text()[typed.clone()];
         let sign = match written {
             "\\- " => "- ",
@@ -1600,6 +1636,21 @@ impl Document {
                 d.enter()
             });
         }
+        // The format of the last words goes on in the new paragraph.
+        let (open, close) = self.formats_at_end();
+        if !open.is_empty() {
+            return self.as_one_step(|d| {
+                d.drop_unused_format();
+                d.enter_plain()?;
+                let caret = d.caret + open.len();
+                let edit = Edit::new(d.caret..d.caret, open + &close);
+                d.commit(vec![edit], Some(caret), false)
+            });
+        }
+        self.enter_plain()
+    }
+
+    fn enter_plain(&mut self) -> Outcome {
         self.pass_marker();
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
@@ -1772,6 +1823,31 @@ impl Document {
                 &self.text()[h.offset()..skip_markers(&root, h.offset())]
             });
         self.split(pos, &format!("{close}\n\n{sign}{open}"))
+    }
+
+    /// The formats at the caret, if it is at the end of a paragraph: how they open and how
+    /// they close. What follows a heading is normal text.
+    fn formats_at_end(&self) -> (String, String) {
+        let root = LinkedNode::new(self.source.root());
+        let (mut open, mut close) = (String::new(), String::new());
+        let mut end = self.caret;
+        for w in wrappers_at(&root, self.caret) {
+            if w.inner.end != end || !self.is_format(&w) {
+                break;
+            }
+            open.insert_str(0, &self.text()[w.outer.start..w.inner.start]);
+            close.push_str(&self.text()[w.inner.end..w.outer.end]);
+            end = w.outer.end;
+        }
+        let rest = self.text()[end..].trim_start_matches(' ');
+        let last = rest.is_empty() || rest.starts_with(']') || {
+            let at = self.text().len() - rest.len();
+            ends_line(&root, end) || ends_paragraph(&root, at)
+        };
+        match last && self.heading_level() == 0 {
+            true => (open, close),
+            false => Default::default(),
+        }
     }
 
     fn split(&mut self, pos: usize, lead: &str) -> Outcome {
@@ -8966,6 +9042,28 @@ fn ancestor<'a>(
         node = n.parent().cloned();
     }
     None
+}
+
+fn is_number(sign: &str) -> bool {
+    sign.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Where to write in the items of a list that have nothing in them: after the space that
+/// follows the sign, without which it would not be one any more.
+fn empty_items(text: &str, node: &LinkedNode, out: &mut Vec<usize>) {
+    for child in node.children() {
+        if ListKind::of(child.kind()).is_some()
+            && body(&child).is_none_or(|b| b.range().is_empty())
+            && let Some(marker) = child.children().find(|c| is_marker(c.kind()))
+        {
+            let end = marker.range().end;
+            if text[end..].starts_with(' ') {
+                out.push(end + 1);
+            }
+        } else {
+            empty_items(text, &child, out);
+        }
+    }
 }
 
 /// The leaf before `pos`; at the end of a line, the one before the spaces just typed: for

@@ -19,7 +19,7 @@ The look of the headings depends on the document: the editor only writes the lev
 
 Bold, italic, underline and strikethrough are in the toolbar; superscript, subscript, **Highlight** (Ctrl+Shift+H) and **Small Capitals** in **Format > More Formats**. They can be combined.
 
-What is typed right after formatted words has their format. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
+What is typed right after formatted words has their format, also in the next paragraph after Enter; after a heading there is normal text. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
 
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
 

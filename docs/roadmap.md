@@ -367,3 +367,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
 | 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
 | 2026-12-30 | 1.4 | After a space at the end of an item Enter gives the next one, Tab moves it in and the button of the list stays on: before, that space was out of the list, and Enter ended it. Tab before a table starts a paragraph, as a letter does. A hard space alone in a caption is deleted like a letter. |
+| 2026-12-30 | 1.11 | An empty item left above is reached by the arrows and by a click: before, they jumped over it. |
+| 2026-12-30 | 1.11 | What is typed right after the title across the page, or after columns, is a paragraph of its own, not a line stuck to their code. |
+| 2026-12-30 | 1.11 | Bold, italic, size, colour and font go on in the next paragraph after Enter, as in word processors, also if they were chosen and nothing was typed yet; after a heading there is normal text. Before, they ended there, and a format not used left its signs in the file. |

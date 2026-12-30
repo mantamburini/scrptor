@@ -955,3 +955,19 @@ fn a_selection_gets_to_the_words_made_by_code() {
         assert_ne!(reached(&doc, at), Some(header));
     }
 }
+
+#[test]
+fn the_arrows_stop_at_an_empty_item() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("- a\n- \n+ c\n  + \n\nEnd");
+    doc.set_caret(doc.text().len(), false);
+    let layout = engine.layout(&doc).unwrap();
+    let mut from = layout.map.locate(doc.text(), doc.caret(), None).unwrap();
+    let mut stops = Vec::new();
+    while let Some((at, next)) = layout.map.step(doc.text(), from, from.x, false) {
+        stops.push(at);
+        from = next;
+    }
+    assert_eq!(stops, [15, 10, 6, 2]);
+    assert_eq!(doc.text().split_at(15).1, "\n\nEnd");
+}
