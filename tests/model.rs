@@ -2806,7 +2806,7 @@ fn delete_at_the_end_brings_the_words_below() {
     check(
         "- #text(red)[b|]\n- #text(red)[d]",
         delete,
-        "- #text(red)[b|]#text(red)[d]",
+        "- #text(red)[b|d]",
     );
     check("- #text(red)[b|]\n- d", delete, "- #text(red)[b|]d");
 }
@@ -5132,4 +5132,17 @@ fn a_table_leaves_one_empty_line_below() {
         doc.undo();
         assert_eq!(doc.text(), before);
     }
+}
+
+#[test]
+fn the_halves_of_a_format_join_again() {
+    let back = |d: &mut Document| {
+        enter(d);
+        backspace(d)
+    };
+    check("*be|ta*", back, "*be|ta*");
+    check("#text(red)[be|ta]", back, "#text(red)[be|ta]");
+    check("*_be|ta_*", back, "*_be|ta_*");
+    check("*be|*\n\n*ta*", delete, "*be|ta*");
+    check("*be*\n\n|_ta_", backspace, "*be|*_ta_");
 }

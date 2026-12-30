@@ -322,3 +322,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.2 | Align Left works in a quote, in columns or in a table inside a centred block, and in the tables of figures, that Typst centres: before, it did nothing, and the bar said that they were on the left. |
 | 2026-12-30 | 1.4 | A paragraph made an item goes right under the other items: pressed twice, the button of the lists gives back the same text. |
 | 2026-12-30 | 2.5 | A table inserted before other text no longer leaves two empty lines in the code. |
+| 2026-12-30 | 1.11 | Enter and then Backspace in bold words give back the same code: when two paragraphs join, two texts with the same format become one. |

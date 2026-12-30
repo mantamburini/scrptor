@@ -6213,7 +6213,11 @@ impl Document {
             .iter()
             .find(|e| e.text.is_empty() && self.text()[e.range.clone()].contains('\n'));
         if let Some(edit) = joined.filter(|_| edits.iter().all(|e| e.text.is_empty())) {
-            let joins = join_aligned(&candidate, changes.now(edit.range.start));
+            let place = changes.now(edit.range.start);
+            let mut joins = join_aligned(&candidate, place);
+            if joins.is_empty() {
+                joins = join_formats(&candidate, place);
+            }
             if joins.iter().any(|e| e.range != (caret..caret)) {
                 caret = shift(caret, &joins);
                 anchor = shift(anchor, &joins);
@@ -8252,6 +8256,27 @@ fn join_aligned(source: &Source, at: usize) -> Vec<Edit> {
     }
     edits.sort_by_key(|e| (e.range.start, e.range.end));
     edits
+}
+
+/// When a deletion at `at` put two texts with the same formats side by side: they become
+/// one.
+fn join_formats(source: &Source, at: usize) -> Vec<Edit> {
+    let root = LinkedNode::new(source.root());
+    let open = |w: &Wrapper| &source.text()[w.outer.start..w.inner.start];
+    let is_format = |w: &Wrapper| w.style.is_some() || open(w).starts_with("#text(");
+    let mut between = at..at;
+    while let Some(left) = ending_at(&root, between.start).filter(is_format)
+        && let Some(right) = starting_at(&root, between.end)
+        && open(&left) == open(&right)
+        && !left.inner.is_empty()
+        && !right.inner.is_empty()
+    {
+        between = left.inner.end..right.inner.start;
+    }
+    match between.is_empty() {
+        true => Vec::new(),
+        false => vec![Edit::new(between, "")],
+    }
 }
 
 /// Whether the leaf is the last of an expression that is in the text.
