@@ -5376,3 +5376,30 @@ fn deleting_between_a_term_and_its_description() {
     check("/ Te|: ab", backspace, "/ T|: ab");
     check("/ Te: a|b", backspace, "/ Te: |b");
 }
+
+#[test]
+fn a_hard_space_alone_is_deleted_like_a_letter() {
+    let figure = |caption: &str| format!("#figure(rect(), caption: [{caption}])\n\nBelow");
+    check(&figure("|~"), delete, &figure("|"));
+}
+
+#[test]
+fn tab_before_a_table_starts_a_paragraph_as_a_letter_does() {
+    let tab = |d: &mut Document| d.tab(false).unwrap();
+    check("|#outline()\n\nA", tab, "#h(1.25cm)|\n\n#outline()\n\nA");
+}
+
+#[test]
+fn a_space_at_the_end_of_an_item_is_still_in_the_list() {
+    for text in ["- one |", "- a\n- one |\n- b", "- a\n  - one |\n\nEnd"] {
+        assert_eq!(open(text).list_kind(), Some(ListKind::Bulleted), "{text:?}");
+    }
+    check("- one |", enter, "- one \n- |");
+    check("- *one* |\n\nEnd", enter, "- *one* \n- |\n\nEnd");
+    let deeper = |d: &mut Document| d.change_level(true).unwrap();
+    check("- a\n- one |", deeper, "- a\n  - one |");
+    check("- one |", |d| d.line_break().unwrap(), "- one \\ |");
+    check("/ A: one |", |d| d.line_break().unwrap(), "/ A: one \\ |");
+    // Under the list, a line that begins with nothing yet is out of it.
+    assert_eq!(open("- one\n\n|~\n\nEnd").list_kind(), None);
+}

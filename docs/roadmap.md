@@ -366,3 +366,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.6 | The arrows move in the window of the templates: they did nothing, and Enter always gave the letter. |
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
 | 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
+| 2026-12-30 | 1.4 | After a space at the end of an item Enter gives the next one, Tab moves it in and the button of the list stays on: before, that space was out of the list, and Enter ended it. Tab before a table starts a paragraph, as a letter does. A hard space alone in a caption is deleted like a letter. |

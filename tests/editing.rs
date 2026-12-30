@@ -380,6 +380,11 @@ fn look(engine: &mut Engine, doc: &Document) -> Result<Layout, String> {
     engine.layout(doc)
 }
 
+/// The labels in the code, also where the page has nothing to be of.
+fn count_labels(node: &typst::syntax::SyntaxNode) -> usize {
+    usize::from(node.kind() == SyntaxKind::Label) + node.children().map(count_labels).sum::<usize>()
+}
+
 /// What is wrong after `command`, if anything.
 fn judge(
     engine: &mut Engine,
@@ -405,7 +410,7 @@ fn judge(
     });
     let source = Source::detached(old_text.clone());
     let labels = |doc: &Document| doc.places().iter().filter(|p| p.label.is_some()).count();
-    let written = |doc: &Document| doc.text().matches(" <").count();
+    let written = |doc: &Document| count_labels(Source::detached(doc.text()).root());
     let (old_labels, old_written) = (labels(doc), written(doc));
     let gone = |doc: &Document| labels(doc) < old_labels || written(doc) < old_written;
     let run = std::panic::AssertUnwindSafe(|| run(doc, before));

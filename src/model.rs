@@ -1678,7 +1678,7 @@ impl Document {
             }
         }
 
-        let left = before(&root, pos);
+        let left = before_blank(&root, pos);
         let marker = left.as_ref().and_then(|l| marker_before(&root, l));
         let item = [marker, left, after(&root, pos), outside.clone()]
             .into_iter()
@@ -1822,7 +1822,7 @@ impl Document {
         // A title and an item end with their line: what follows stays on the same one.
         let one_line = self.heading_level() > 0
             || self.item_at(&root, pos).is_some()
-            || before(&root, pos)
+            || before_blank(&root, pos)
                 .is_some_and(|l| block_around(&l, |k| k == SyntaxKind::TermItem).is_some());
         let space = if self.text()[..pos].ends_with([' ', '\n', '[']) || pos == 0 {
             ""
@@ -2097,6 +2097,15 @@ impl Document {
             // A note that ends the document.
             return self.select_code(origin).map_err(|_| Refusal::Nothing);
         }
+        // A hard space alone in a caption, a cell or a note is a letter like the others.
+        let root = LinkedNode::new(self.source.root());
+        if let Some(line) = empty_line(&root, origin)
+            && line.start == origin
+            && before(&root, origin).is_some_and(|l| l.kind() == SyntaxKind::LeftBracket)
+            && after(&root, line.end).is_some_and(|l| l.kind() == SyntaxKind::RightBracket)
+        {
+            return self.remove(line);
+        }
         // What is under a figure does not come in its caption.
         let mut node = before(&LinkedNode::new(self.source.root()), origin);
         while let Some(n) = node {
@@ -2344,6 +2353,11 @@ impl Document {
                     d.tab(false)
                 });
             }
+        } else if !back && self.is_before_block() {
+            return self.as_one_step(|d| {
+                d.part_from_block()?;
+                d.tab(false)
+            });
         } else if !back
             && (empty_line(&root, self.caret).is_some() || is_after_block(&root, self.caret))
         {
@@ -5706,7 +5720,7 @@ impl Document {
 
     /// The innermost list item around `pos`.
     fn item_at<'a>(&self, root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
-        let left = before(root, pos);
+        let left = before_blank(root, pos);
         let marker = left.as_ref().and_then(|l| marker_before(root, l));
         [marker, left, after(root, pos)]
             .into_iter()
@@ -8952,6 +8966,20 @@ fn ancestor<'a>(
         node = n.parent().cloned();
     }
     None
+}
+
+/// The leaf before `pos`; at the end of a line, the one before the spaces just typed: for
+/// Typst they are not part of the item or of the heading any more.
+fn before_blank<'a>(root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
+    let left = before(root, pos)?;
+    let blank = matches!(left.kind(), SyntaxKind::Space | SyntaxKind::Parbreak)
+        && left.leaf_text()[..pos - left.offset()]
+            .chars()
+            .all(|c| c == ' ');
+    match blank {
+        true if marker_before(root, &left).is_none() => before(root, left.offset()),
+        _ => Some(left),
+    }
 }
 
 /// Like [`ancestor`], also when the leaf is in coloured words or in a link.
