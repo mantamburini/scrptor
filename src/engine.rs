@@ -471,8 +471,8 @@ impl Engine {
         result.map_err(|errors| {
             let places: Vec<_> = errors.iter().map(|e| self.place(e, &included)).collect();
             let messages = errors.iter().zip(&places).map(|(error, place)| {
-                let file = place.as_ref().map(|(file, _)| *file);
-                let file = file.or_else(|| error.span.id()).unwrap_or(active);
+                let place = place.as_ref().map(|(file, _)| *file);
+                let file = error.span.id().or(place).unwrap_or(active);
                 in_file(file, active, error.message.to_string())
             });
             let messages: Vec<_> = messages.collect();

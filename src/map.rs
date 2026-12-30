@@ -62,7 +62,7 @@ pub enum Hit {
 pub struct PageMap {
     pages: Vec<Vec<Cell>>,
     /// The text and the images that come from other files, and which ones.
-    foreign: Vec<Vec<(Area, FileId)>>,
+    foreign: Vec<Vec<(Area, FileId, Thing)>>,
     /// The vertical lines of the tables of each page, with the code of their table.
     lines: Vec<Vec<(Range<usize>, Area)>>,
 }
@@ -83,6 +83,13 @@ pub struct Border {
     pub bottom: f32,
 }
 
+/// What another file has at a place of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Thing {
+    Text,
+    Image,
+}
+
 /// Left, top, right and bottom, in points.
 type Area = [f32; 4];
 
@@ -91,7 +98,7 @@ struct Builder {
     placeholders: Vec<usize>,
     cells: Vec<Cell>,
     file: FileId,
-    foreign: Vec<(Area, FileId)>,
+    foreign: Vec<(Area, FileId, Thing)>,
     /// The last node looked up: consecutive glyphs share it.
     last: Option<(Span, Option<Target>)>,
     /// What leads to another place of the document, on this page.
@@ -177,7 +184,7 @@ impl PageMap {
             (dy, *x0 > x, (x0 - x).max(x - x1).max(0.0))
         };
         let over = |[x0, top, x1, bottom]: &Area| *x0 <= x && x < *x1 && *top <= y && y < *bottom;
-        if let Some((_, file)) = foreign.iter().find(|(area, _)| over(area)) {
+        if let Some((_, file, _)) = foreign.iter().find(|(area, ..)| over(area)) {
             return Some(*file);
         }
         let order = |a: &(f32, bool, f32), b: &(f32, bool, f32)| {
@@ -189,7 +196,8 @@ impl PageMap {
             .min_by(order);
         foreign
             .iter()
-            .map(|(area, file)| (far(area), *file))
+            .filter(|(.., thing)| *thing == Thing::Text)
+            .map(|(area, file, _)| (far(area), *file))
             .min_by(|(a, _), (b, _)| order(a, b))
             .filter(|(foreign, _)| own.is_none_or(|own| order(foreign, &own).is_lt()))
             .map(|(_, file)| file)
@@ -205,7 +213,7 @@ impl PageMap {
     ) -> Vec<FileId> {
         let (top, bottom) = if down { (start, end) } else { (end, start) };
         let mut files = Vec::new();
-        for (area, file) in self.foreign.get(page).map_or(&[][..], Vec::as_slice) {
+        for (area, file, _) in self.foreign.get(page).map_or(&[][..], Vec::as_slice) {
             let middle = (area[1] + area[3]) / 2.0;
             let inside = top.is_none_or(|top| middle > top) && bottom.is_none_or(|b| middle < b);
             if inside && !files.contains(file) {
@@ -440,10 +448,10 @@ impl PageMap {
     /// What is at a point of a page; falls back to the closest text.
     pub fn hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
         let over = |[x0, top, x1, bottom]: [f32; 4]| x0 <= x && x < x1 && top <= y && y < bottom;
-        if let Some((_, file)) = self
+        if let Some((_, file, _)) = self
             .foreign
             .get(page)
-            .and_then(|all| all.iter().find(|(area, _)| over(*area)))
+            .and_then(|all| all.iter().find(|(area, ..)| over(*area)))
         {
             let path = file.get().vpath().get_without_slash();
             return Some(Hit::File(path.to_owned()));
@@ -1089,7 +1097,7 @@ impl Builder {
                             continue;
                         }
                         if let Some((from, file)) = foreign.take() {
-                            self.foreign.push((bounds(from, start), file));
+                            self.foreign.push((bounds(from, start), file, Thing::Text));
                         }
                         if let Some(file) = file {
                             if *file.get().root() == VirtualRoot::Project {
@@ -1130,14 +1138,14 @@ impl Builder {
                         );
                     }
                     if let Some((from, file)) = foreign {
-                        self.foreign.push((bounds(from, x), file));
+                        self.foreign.push((bounds(from, x), file, Thing::Text));
                     }
                 }
                 FrameItem::Image(_, size, span) => {
                     if let Some(file) = span.id().filter(|id| *id != self.file) {
                         if *file.get().root() == VirtualRoot::Project {
                             let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
-                            self.foreign.push((area(ts, bounds), file));
+                            self.foreign.push((area(ts, bounds), file, Thing::Image));
                         }
                     } else if let Some(target) = self.target(*span)
                         && let Some(range) = self.without_placeholder(target.range)

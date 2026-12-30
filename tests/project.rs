@@ -780,3 +780,62 @@ fn chapters_are_added_moved_and_taken_away() {
     let text = "#[#include \"cover.typ\"] #include \"chapters/six.typ\"";
     assert_eq!(applied(text, &change), "#[] #include \"chapters/six.typ\"");
 }
+
+#[test]
+fn every_letter_is_found_from_any_file() {
+    let book = Book::new("letters");
+    let layout = book.lay_out("chapters/two.typ", TWO);
+    let mut letters = 0;
+    for (file, text) in &FILES[..9] {
+        let other = layout.for_file(&book.path(file)).unwrap();
+        for page in 0..layout.document.pages().len() {
+            for cell in other.map.cells(page) {
+                let x = cell.x0 + (cell.x1 - cell.x0) * 0.1;
+                let y = (cell.top + cell.bottom) / 2.0;
+                let own = other.map.hit(text, page, x, y).unwrap();
+                let hit = layout.hit(TWO, page, x, y);
+                assert_eq!(hit, Some((book.path(file), own)), "{file} {page} {cell:?}");
+                letters += 1;
+            }
+        }
+    }
+    assert!(letters > 500, "{letters}");
+}
+
+#[test]
+fn letters_of_two_files_on_one_line() {
+    let book = Book::new("line");
+    book.write("word.typ", "borrowed");
+    book.write("picture.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"50\" height=\"50\"><rect width=\"50\" height=\"50\"/></svg>");
+    book.write("picture.typ", "#image(\"picture.svg\")");
+    let main = "own #include \"word.typ\"\n words\n\n#include \"picture.typ\"\n";
+    let layout = book.lay_out("main.typ", main);
+    assert_eq!(editable(&layout, main).replace('\n', " "), "own words");
+    let word = layout.for_file(&book.path("word.typ")).unwrap();
+    assert_eq!(editable(&word, "borrowed"), "borrowed");
+    let place = spot(&word, "borrowed", "rowed");
+    let hit = layout.hit(main, 0, place.x + 0.5, place.top + 3.0);
+    assert_eq!(hit, Some((book.path("word.typ"), Hit::Text(3))));
+    // An image is an object of its own file.
+    let own = spot(&layout, main, "own");
+    let hit = layout.hit(main, 0, own.x + 5.0, place.bottom + 30.0);
+    let code = Hit::Code(0.."#image(\"picture.svg\")".len());
+    assert_eq!(hit, Some((book.path("picture.typ"), code)));
+    // Beside it there is only the text.
+    let (file, _) = layout
+        .hit(main, 0, own.x + 200.0, place.bottom + 30.0)
+        .unwrap();
+    assert_ne!(file, book.path("picture.typ"));
+}
+
+#[test]
+fn a_bibliography_with_an_error_says_which_file() {
+    let book = Book::new("bib");
+    book.write("books/roads.bib", "@book{carter, title = {");
+    let mut engine = book.engine("chapters/two.typ");
+    let problem = match engine.layout_anyway(TWO, Vec::new()) {
+        Ok((_, problem)) => problem.unwrap(),
+        Err(problem) => problem,
+    };
+    assert!(problem.starts_with("books/roads.bib: "), "{problem}");
+}

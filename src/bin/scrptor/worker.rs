@@ -371,3 +371,77 @@ fn keep(engine: &mut Engine, old: &Request, main: Option<&Path>) {
         engine.set_file(file, Some(&text));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first layout of this version.
+    fn layout(answers: &async_channel::Receiver<Answer>, wanted: u64) -> Arc<Layout> {
+        loop {
+            match answers.recv_blocking().expect("an answer") {
+                Answer::Layout {
+                    version, layout, ..
+                } if version == wanted => return layout,
+                Answer::Error { message, .. } => panic!("{message}"),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn a_text_is_kept_when_another_file_is_written() {
+        let folder = std::env::temp_dir().join(format!("scrptor-worker-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = |name: &str| folder.join(name);
+        let main_text = "#include \"a.typ\"\n\n#include \"b.typ\"\n";
+        for (name, text) in [
+            ("main.typ", main_text),
+            ("a.typ", "old"),
+            ("b.typ", "other"),
+        ] {
+            std::fs::write(path(name), text).unwrap();
+        }
+        let (jobs, answers) = start();
+        let write = |version, name: &str, text: &str| {
+            jobs.send(Job::Layout {
+                version,
+                file: Some(path(name)),
+                text: text.into(),
+                placeholders: Vec::new(),
+                caret: 0,
+            });
+        };
+        let letters = |layout: &Layout, name: &str| {
+            let layout = layout.for_file(&path(name)).unwrap();
+            layout.map.cells(0).len()
+        };
+        jobs.send(Job::Open {
+            main: Some(path("main.typ")),
+            active: Some(path("a.typ")),
+        });
+        // Whether or not the first one is laid out before the second arrives.
+        write(1, "a.typ", "written now");
+        write(2, "b.typ", "also this");
+        let last = layout(&answers, 2);
+        assert_eq!(last.active(), path("b.typ"));
+        assert_eq!((letters(&last, "a.typ"), letters(&last, "b.typ")), (11, 9));
+
+        // The PDF has both, and the file read from disk again the text of there.
+        let (reply, pdf) = async_channel::bounded(1);
+        jobs.send(Job::Pdf {
+            file: Some(path("b.typ")),
+            text: "also this".into(),
+            only: Some(path("a.typ")),
+            reply,
+        });
+        assert!(pdf.recv_blocking().unwrap().unwrap().starts_with(b"%PDF"));
+        jobs.send(Job::File {
+            path: path("a.typ"),
+            text: None,
+        });
+        write(3, "b.typ", "also this");
+        assert_eq!(letters(&layout(&answers, 3), "a.typ"), 3);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}
