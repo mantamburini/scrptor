@@ -4,6 +4,7 @@
 
 - Books in more files: a chapter is written on the pages of its book, Save writes every file that changed, and Undo, search and recovery go through all of them.
 - The files of a book in the outline, with commands to add, move, rename and take away a chapter.
+- References, citations and the language of the spelling go through the files of a book.
 
 ## 0.1.0 (30 December 2026)
 

@@ -118,7 +118,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 
 - [x] **4.1 Speed.** Today about 100 ms for each key on 92 pages. To be studied: show the current page at once and complete the rest later. *Done when:* a key shows up within 30 ms on 300 pages, or it is documented why that is not possible.
 - [x] **4.2 Document outline.** Side panel with the headings, to move around.
-- [ ] **4.3 Documents in more files.** Editing on the page also the text of files included with `#include`. Done: a double click opens the file in its own window, and its changes show up when coming back.
+- [x] **4.3 Documents in more files.** Editing on the page also the text of files included with `#include`.
 - [x] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
 - [x] **4.5 Word count and current page** in the status bar.
 - [ ] **4.6 Projects of more files.** A book has a main file, with the rules, the cover, the table of contents and the bibliography, and a file for each chapter. A chapter opened alone today loses the look, the numbers and the citations that come from the main file. *Done when*, on an invented book with a main file, a cover, six chapters and three bibliographies:
@@ -129,6 +129,8 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
   - find and replace, spelling, word count, cross-references and citations work on the whole project or on one chapter;
   - the PDF is always of the whole book, or of one chapter if asked;
   - writing in a chapter of a long book is not slower than in a document of the same length.
+
+  Open: a trial of the window on the whole invented book, with three bibliographies; wrong words underlined in all the files at once; a template for a book.
 
 ## Phase 5: publication
 
@@ -348,3 +350,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.3 | The page is a text field for screen readers: words, lines, caret, selection, changes. Tried in the tests through the bus of the screen readers, not yet with Orca. |
 | 2026-12-30 | 5.3 | Names for what had none, and the messages at the bottom are said by screen readers. |
 | 2026-12-30 | 5.3 | F10 opens the menus in full screen: with the bars out of sight nothing was seen. |
+| 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |

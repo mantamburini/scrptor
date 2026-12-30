@@ -1136,8 +1136,14 @@ impl Editor {
         } else {
             tr_with("count-words", "count", &doc.words().to_string())
         };
-        let all = self.read_project(|p| (p.files().len() > 1).then(|| p.words()));
-        if let Some(all) = all.flatten().filter(|_| doc.selection().is_none()) {
+        // A document alone is not read twice.
+        let more = self.is_book() || doc.text().contains("include");
+        let all = more.then(|| self.read_project(|p| (p.files().len() > 1).then(|| p.words())));
+        if let Some(all) = all
+            .flatten()
+            .flatten()
+            .filter(|_| doc.selection().is_none())
+        {
             let all = tr_with("count-all", "count", &all.to_string());
             words = format!("{words} {all}");
         }

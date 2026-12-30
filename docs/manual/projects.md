@@ -7,6 +7,7 @@ A long document can be in more files: a main one, with the settings, the cover a
 - [Files and chapters](#files-and-chapters)
 - [Saving](#saving)
 - [Find and replace](#find-and-replace)
+- [References and citations](#references-and-citations)
 - [Settings](#settings)
 - [PDF](#pdf)
 
@@ -53,6 +54,12 @@ All of this changes only the `#include` lines of the file the others are in, and
 ## Find and replace
 
 The search goes through all the files, in the order of the book, and the numbers beside it count them all. **Replace All** also changes them all, and is undone in one step. The button **This file** limits both to the file with the caret.
+
+## References and citations
+
+**Insert > Cross-Reference** lists the headings, figures and tables of all the files, each with its file; a place in another file gets a label there, if it has none. **Insert > Citation** has the entries of all the bibliographies of the book; if there is none, the new one goes in the main file. Spelling follows the language of the main file.
+
+At the bottom right there are the words of the file with the caret and those of the whole book.
 
 ## Settings
 

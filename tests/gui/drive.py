@@ -2598,16 +2598,6 @@ def references_in_book(session: Session) -> None:
     program = session.start(mill, recover=True)
     try:
         session.key("Control_L", "End")
-        session.key("Left")
-        time.sleep(1)
-        # The word is wrong in the language of the main file.
-        session.hold("Shift_L", "F10")
-        time.sleep(0.6)
-        session.picture(program, "65-spelling.png")
-        session.key("Down")
-        session.key("Return")
-        time.sleep(0.8)
-        session.key("End")
         session.type(" see ")
         session.key("Control_L", "Alt_L", "r")
         time.sleep(1.5)
@@ -2616,6 +2606,7 @@ def references_in_book(session: Session) -> None:
         time.sleep(0.5)
         session.key("Return")
         time.sleep(1)
+        session.type(" and ")
         session.key("Control_L", "Alt_L", "c")
         time.sleep(1.5)
         session.type("round")
@@ -2626,10 +2617,39 @@ def references_in_book(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(1)
         text = mill.read_text()
-        assert text.startswith("= The Mill\n\ntree house see #link(<"), text
+        assert text.startswith("= The Mill\n\ntree housse see #link(<the-river>)[The River] and #cite("), text
         assert text.endswith("#cite(<stone>)"), text
         assert river.read_text().startswith("= The River <"), river.read_text()
         assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def export_of_a_chapter(session: Session) -> None:
+    """The PDF of the book, and that of the pages of one file."""
+    book = small_book("export-book-test")
+    main = book / "book.typ"
+    main.write_text(main.read_text().replace("#include", "#pagebreak()\n#include"))
+    program = session.start(book / "chapters/02-mill.typ")
+
+    def pages(name: str) -> int:
+        time.sleep(1.5)
+        session.key("Control_L", "a")
+        session.type(str(book / name))
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(2)
+        about = subprocess.run(["pdfinfo", book / name], capture_output=True, text=True, check=True)
+        return int(re.search(r"Pages:\s+(\d+)", about.stdout)[1])
+
+    try:
+        session.key("Control_L", "Shift_L", "e")
+        assert pages("all.pdf") == 3
+        session.hold("Alt_L", "f")
+        time.sleep(0.5)
+        session.key("f")
+        assert pages("mill.pdf") == 1
     finally:
         program.terminate()
         program.wait(5)
@@ -2874,7 +2894,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

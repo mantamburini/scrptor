@@ -57,41 +57,28 @@ impl Editor {
         });
     }
 
-    /// Writes code that is right as it is where the caret is, after what is selected.
-    fn insert_code(&self, code: &str) -> bool {
-        let done = {
-            let mut doc = self.document.borrow_mut();
-            let at = doc.selection().map_or(doc.caret(), |s| s.end);
-            doc.replace_code(&(at..at), code)
-                .map(|range| doc.set_caret(range.end, false))
-        };
-        match done {
-            Ok(()) => self.refresh(),
-            Err(_) => self.refuse(Refusal::Code),
-        }
-        done.is_ok()
-    }
-
     /// A reference to a place in another file, that gets a label if it has none.
     pub(super) fn refer_to(&self, file: &Path, place: &Place) {
         let Some(active) = self.active() else { return };
         let made = self.read_project(|project| project.reference(&active, file, place));
         let Some(made) = made else { return };
-        let follows = {
-            let doc = self.document.borrow();
-            let at = doc.selection().map_or(doc.caret(), |s| s.end);
-            doc.text()[at..].chars().next()
-        };
-        // What follows would become part of the name.
-        let joined = |c: char| c.is_alphanumeric() || "_-:.[".contains(c);
-        let code = match made.code.strip_prefix('@') {
-            Some(name) if follows.is_some_and(joined) => format!("#ref(<{name}>)"),
-            _ => made.code,
-        };
+        let mut there = place.clone();
+        if let Some(label) = &made.label {
+            let name = label.text.trim().strip_prefix('<');
+            there.label = name.and_then(|n| n.strip_suffix('>')).map(str::to_owned);
+        }
+        // Whether headings have numbers is known from the whole book, not from this file:
+        // with numbers it is written as a reference to a figure, without as a link.
+        if !made.code.starts_with("#link") {
+            there.kind = PlaceKind::Figure;
+        }
         self.together(|| {
-            if self.insert_code(&code)
-                && let Some(label) = made.label
-            {
+            let done = self.document.borrow_mut().insert_reference(&there);
+            match done {
+                Ok(()) => self.refresh(),
+                Err(refusal) => return self.refuse(refusal),
+            }
+            if let Some(label) = made.label {
                 self.apply(Some(label));
             }
         });
