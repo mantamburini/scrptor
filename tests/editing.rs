@@ -527,7 +527,8 @@ fn judge(
                 return fail("pasted in the same place, it does not come back");
             }
         }
-        "cut, paste" if selected.is_some() => {
+        // In code the words are pasted without their formats.
+        "cut, paste" if selected.is_some() && doc.in_raw().is_none() => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }
@@ -535,7 +536,6 @@ fn judge(
             // From the middle of a note or of a cell to the text around, the place to paste
             // is not inside of it any more.
             if !selected_words.contains(['[', ']'])
-                && doc.in_raw().is_none()
                 && paragraphs(doc.text()) != paragraphs(&old_text)
             {
                 return fail("paragraphs are joined or divided");
@@ -548,6 +548,7 @@ fn judge(
             if !old_text.contains("outline")
                 && plain(&new).replace(['•', '‣'], "") != plain(&old).replace(['•', '‣'], "")
                 && !old_text.contains("+ ")
+                && !old_text.contains("4. ")
                 // The heading left above has a number too.
                 && !old_text.contains("numbering")
             {

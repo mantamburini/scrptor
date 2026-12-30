@@ -1036,6 +1036,13 @@ impl Document {
                 kind if is_marker(kind) => return skip_markers(&root, pos),
                 _ => match code_around(&leaf) {
                     Some(code) if code.start <= pos && code.end > pos && code.start >= origin => {
+                        // A note or a formula at the edges of a paragraph: before and after
+                        // it there is a place, as with a letter.
+                        let in_line =
+                            before(&root, code.end).is_some_and(|l| ends_in_line(self.text(), &l));
+                        if in_line && self.text()[from..code.start].contains('\n') {
+                            return code.start;
+                        }
                         if let Some(first) = stops(self.text(), &root, &code).first() {
                             let start = first_place(&root, first);
                             let on = !first.is_empty()
@@ -1050,7 +1057,7 @@ impl Document {
                         pos = self.end_of_code_line(&root, &code).unwrap_or(code.end);
                         // Inline code: stop right after it.
                         let rest = &self.text()[pos..];
-                        if !rest.is_empty() && !rest.starts_with('\n') {
+                        if !rest.is_empty() && (in_line || !rest.starts_with('\n')) {
                             return pos;
                         }
                         if rest.trim().is_empty() {
@@ -1217,6 +1224,12 @@ impl Document {
                         }
                     },
                     Some(code) if code.end >= pos && code.start < pos => {
+                        if code.end == pos
+                            && self.text()[pos..from].contains('\n')
+                            && ends_in_line(self.text(), &leaf)
+                        {
+                            return pos;
+                        }
                         if let Some(last) = stops(self.text(), &root, &code).last() {
                             if !last.is_empty() && is_after_block(&root, last.end) {
                                 (pos, origin) = (last.end, last.end);
@@ -8892,6 +8905,13 @@ fn first_text(node: &LinkedNode) -> Option<usize> {
                 return Some(start);
             }
             continue;
+        }
+        if matches!(child.kind(), SyntaxKind::Equation | SyntaxKind::Ref)
+            && !child
+                .cast::<ast::Equation>()
+                .is_some_and(|formula| formula.block())
+        {
+            return Some(child.offset());
         }
         if call_name_is(&child, "footnote") {
             // Before its number.

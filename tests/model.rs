@@ -5309,6 +5309,23 @@ fn paragraphs_become_one() {
 }
 
 #[test]
+fn the_arrows_stop_after_a_note_or_a_formula() {
+    for code in ["$x$", "#footnote[n]", "@k"] {
+        let (at_end, before) = (format!("a{code}|\n\nb"), format!("a|{code}\n\nb"));
+        check(&format!("a{code}\n\n|b"), left, &at_end);
+        check(&at_end, left, &before);
+        check(&before, right, &at_end);
+        check(&at_end, right, &format!("a{code}\n\n|b"));
+        // Alone in its paragraph, also at the start of the document.
+        let (at_end, before) = (format!("a\n\n{code}|\n\nb"), format!("a\n\n|{code}\n\nb"));
+        check(&format!("a|\n\n{code}\n\nb"), right, &before);
+        check(&format!("a\n\n{code}\n\n|b"), left, &at_end);
+        check(&at_end, left, &before);
+        check(&format!("{code}|\n\nb"), left, &format!("|{code}\n\nb"));
+    }
+}
+
+#[test]
 fn the_colour_of_a_cell_with_a_table_inside() {
     let from = "#table(\n  columns: 2,\n  [[[a]], [b #table(\n  columns: 1,\n  [c],\n)],\n)";
     for backwards in [true, false] {

@@ -329,3 +329,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Enter at the end of a heading, after choosing more formats for what comes next, no longer divides the heading from its label. Words cannot be dragged between the cells of a table, where they were lost. |
 | 2026-12-30 | 1.11 | In the model, not in the menus yet: paragraphs, items of a list and rows of a table in alphabetical order or from the last (`sort`), and more paragraphs made one, as for a text copied from a PDF (`join_paragraphs`). |
 | 2026-12-30 | 2.5 | Taking the colour off the cells no longer closes the program when the selection ends in a table inside a cell. |
+| 2026-12-30 | 1.11 | The arrows stop between a note, a reference or a formula at the end of a paragraph and the end of it, where a full stop or other words can be written: before, only the End key got there. |
