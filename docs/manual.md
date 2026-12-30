@@ -105,7 +105,7 @@ The language is the one of the document, not of the program: Typst uses it for h
 
 **Edit > Find** opens a bar above the page. The text is looked for while it is typed, starting from the caret; **Enter** goes to the next match and the bar shows which one it is and how many there are. **Aa** tells capitals from small letters, **“ab”** only finds whole words. **Esc** closes the bar and leaves the last match selected.
 
-It finds the text as it is seen on the page: a word half in bold is found, Typst code is not. Straight and curly quotes are the same.
+It finds the text as it is seen on the page: a word half in bold is found, and so is what is shown as [code](#code); the commands of Typst are not. Straight and curly quotes are the same.
 
 **Find Next** (Ctrl+G) and **Find Previous** (Ctrl+Shift+G) also work with the bar closed.
 

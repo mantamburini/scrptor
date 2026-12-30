@@ -7,9 +7,11 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, SyntaxKind};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::syntax::is_raw_text;
+
 use super::{
-    Copied, Document, Edit, Outcome, Refusal, after, before, blocks, code_around, empty_line,
-    escape_all, in_code, is_textual,
+    Copied, Document, Edit, Outcome, Refusal, after, before, blocks, empty_line, escape_all,
+    in_code, is_textual,
 };
 
 /// A piece of raw text.
@@ -30,11 +32,11 @@ pub(super) struct Raw {
 
 fn read(node: &LinkedNode) -> Option<Raw> {
     let outer = node.range();
-    let first = node.children().next()?;
     // Raw text given to a function is code.
-    if code_around(&first)? != outer {
+    if !is_raw_text(node) {
         return None;
     }
+    let first = node.children().next()?;
     let fence = first.len();
     let end = node.children().next_back()?;
     let mut lines: Vec<_> = node

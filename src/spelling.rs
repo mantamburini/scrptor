@@ -199,7 +199,7 @@ impl Speller {
 /// The wrong words of a document, in order.
 pub(crate) fn wrong_words(root: &LinkedNode, speller: &Speller) -> Vec<Range<usize>> {
     let mut glyphs: Vec<Glyph> = Vec::new();
-    collect(root, &mut glyphs);
+    collect(root, false, &mut glyphs);
     let mut wrong = Vec::new();
     for paragraph in glyphs.split(Option::is_none) {
         let places: Vec<_> = paragraph.iter().flatten().collect();

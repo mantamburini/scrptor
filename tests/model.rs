@@ -548,7 +548,7 @@ fn finding_what_is_seen() {
     found("a\nb", &query("a b"), &["a\nb"]);
     found("a\n\nb\n- c\n- d", &query("c d"), &[]);
     found(
-        "#let x = \"word\"\n// word\n$word$ `word`",
+        "#let x = \"word\"\n// word\n$word$ #upper(`word`)",
         &query("word"),
         &[],
     );
@@ -3563,6 +3563,41 @@ fn a_line_across_the_page() {
     d.enter().unwrap();
     d.insert("x").unwrap();
     assert_eq!(d.text(), "#line(length: 100%)\n\nx");
+}
+
+#[test]
+fn code_is_found_and_replaced() {
+    let query = |text: &str| Query {
+        text: text.to_owned(),
+        ..Query::default()
+    };
+    let text = "an x and `f(x)`\n\n```\nx = 1\n```\n\n#upper(`x`)";
+    let mut d = Document::new(text);
+    assert_eq!(d.find(&query("x")).len(), 3);
+    assert_eq!(d.find(&query("f(x)")).first(), Some(&(10..14)));
+    d.set_caret(0, false);
+    d.find_next(&query("f(x)"), false).unwrap();
+    assert_eq!(d.selection(), Some(10..14));
+    d.replace(&query("f(x)"), "#*").unwrap();
+    assert!(d.text().starts_with("an x and `#*`\n"));
+    assert_eq!(d.replace_all(&query("x"), "`y"), Ok(2));
+    assert!(
+        d.text().contains("an \\`y and `#*`\n\n```\n`y = 1\n```"),
+        "{}",
+        d.text()
+    );
+}
+
+#[test]
+fn accents_are_found_however_they_are_written() {
+    let query = |text: &str| Query {
+        text: text.to_owned(),
+        ..Query::default()
+    };
+    let d = Document::new("perche\u{301} e perch\u{e9}");
+    for typed in ["perch\u{e9}", "perche\u{301}"] {
+        assert_eq!(d.find(&query(typed)), [0..8, 11..18], "{typed:?}");
+    }
 }
 
 #[test]

@@ -89,7 +89,6 @@ fn table() -> gio::Menu {
     ] {
         menu.append_section(None, &section(items));
     }
-    menu.append_section(None, &figure());
     menu
 }
 
@@ -263,6 +262,7 @@ pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
             ("menu-open-link", "win.open-link"),
         ]),
     );
+    // The figure is under it: two menus with a name cannot be in the same one.
     let tables = gio::Menu::new();
     tables.append_submenu(Some(&tr("menu-table-change")), &table());
     menu.append_section(None, &tables);

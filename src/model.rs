@@ -4097,6 +4097,10 @@ impl Document {
         self.set_caret(range.start, false);
         self.anchor = self.canonical(range.start);
         self.caret = range.end;
+        if self.raw().is_some() {
+            // Not from before the backtick.
+            self.anchor = range.start;
+        }
     }
 
     /// Selects the next match after the selection, or the previous one, starting again
@@ -4127,9 +4131,9 @@ impl Document {
     /// Which match is selected.
     pub fn current_match(&self, found: &[Range<usize>]) -> Option<usize> {
         let selection = self.selection()?;
-        found
-            .iter()
-            .position(|r| self.canonical(r.start) == selection.start && r.end == selection.end)
+        found.iter().position(|r| {
+            r.end == selection.end && [r.start, self.canonical(r.start)].contains(&selection.start)
+        })
     }
 
     /// Replaces the selected match; if none is selected it does nothing.
@@ -4161,7 +4165,7 @@ impl Document {
     /// What is seen of a piece of text.
     pub fn plain(&self, range: &Range<usize>) -> String {
         let mut glyphs = Vec::new();
-        search::collect(&LinkedNode::new(self.source.root()), &mut glyphs);
+        search::collect(&LinkedNode::new(self.source.root()), true, &mut glyphs);
         glyphs
             .into_iter()
             .flatten()
@@ -4199,6 +4203,14 @@ impl Document {
     /// Writes `new` in place of a visible text, with the format of its first letter.
     fn replace_range(&mut self, range: &Range<usize>, new: &str) -> Outcome {
         let root = LinkedNode::new(self.source.root());
+        if raw::raw_around(&root, range.start).is_some_and(|raw| range.end <= raw.inner.end) {
+            (self.anchor, self.caret) = (range.start, range.end);
+            let result = match new.is_empty() {
+                true => self.raw_delete(false),
+                false => self.raw_insert(new, false),
+            };
+            return result.unwrap_or(Err(Refusal::Code));
+        }
         let leaves = text_leaves(&root, range);
         let first = leaves.first().ok_or(Refusal::Nothing)?;
         let written = range.start..range.end.min(first.end);

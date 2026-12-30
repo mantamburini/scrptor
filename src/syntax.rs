@@ -347,6 +347,16 @@ pub fn code_around(leaf: &LinkedNode) -> Option<Range<usize>> {
     .then(|| node.range())
 }
 
+/// Whether the node is raw text of the document, and not of its code.
+pub fn is_raw_text(node: &LinkedNode) -> bool {
+    node.kind() == SyntaxKind::Raw
+        && node
+            .children()
+            .next()
+            .and_then(|first| code_around(&first))
+            .is_some_and(|code| code == node.range())
+}
+
 /// Functions that always make a block of their own, never a part of a line.
 const BLOCK_CALLS: &[&str] = &[
     "table",

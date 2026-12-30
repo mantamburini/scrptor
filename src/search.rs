@@ -3,8 +3,9 @@
 use std::ops::Range;
 
 use typst::syntax::{LinkedNode, SyntaxKind, ast};
+use unicode_normalization::char::compose;
 
-use crate::syntax::{body, is_marked_block, is_textual, wrapper};
+use crate::syntax::{body, is_marked_block, is_raw_text, is_textual, wrapper};
 
 /// What to look for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -19,16 +20,18 @@ pub(crate) type Glyph = Option<(char, Range<usize>)>;
 
 /// The places where the text is, from the first to the last, without overlaps.
 pub(crate) fn find(root: &LinkedNode, query: &Query) -> Vec<Range<usize>> {
-    let needle: Vec<char> = query
-        .text
-        .chars()
-        .map(|c| simplify(c, query.match_case))
+    let typed = query.text.chars().map(|c| Some((c, 0..0))).collect();
+    let needle: Vec<char> = composed(typed)
+        .into_iter()
+        .flatten()
+        .map(|(c, _)| simplify(c, query.match_case))
         .collect();
     if needle.is_empty() {
         return Vec::new();
     }
     let mut glyphs = Vec::new();
-    collect(root, &mut glyphs);
+    collect(root, true, &mut glyphs);
+    let glyphs = composed(glyphs);
     let letters: Vec<Option<char>> = glyphs
         .iter()
         .map(|g| g.as_ref().map(|(c, _)| simplify(*c, query.match_case)))
@@ -59,6 +62,22 @@ pub(crate) fn find(root: &LinkedNode, query: &Query) -> Vec<Range<usize>> {
     found
 }
 
+/// A letter and the accent written after it are one character.
+fn composed(glyphs: Vec<Glyph>) -> Vec<Glyph> {
+    let mut out: Vec<Glyph> = Vec::with_capacity(glyphs.len());
+    for glyph in glyphs {
+        if let (Some(Some((base, place))), Some((sign, end))) = (out.last_mut(), &glyph)
+            && let Some(letter) = compose(*base, *sign)
+        {
+            *base = letter;
+            place.end = end.end;
+            continue;
+        }
+        out.push(glyph);
+    }
+    out
+}
+
 /// Typographic variants that nobody types in a search box count as the plain ones.
 fn simplify(c: char, match_case: bool) -> char {
     let c = match c {
@@ -74,7 +93,8 @@ fn simplify(c: char, match_case: bool) -> char {
     }
 }
 
-pub(crate) fn collect(node: &LinkedNode, out: &mut Vec<Glyph>) {
+/// The characters of the text; with `code`, also those of raw text.
+pub(crate) fn collect(node: &LinkedNode, code: bool, out: &mut Vec<Glyph>) {
     for child in node.children() {
         let range = child.range();
         let kind = child.kind();
@@ -96,15 +116,37 @@ pub(crate) fn collect(node: &LinkedNode, out: &mut Vec<Glyph>) {
         } else if wrapper(&child).is_some() {
             // Styled text goes on with the text around it.
             if let Some(inner) = body(&child) {
-                collect(&inner, out);
+                collect(&inner, code, out);
+            }
+        } else if kind == SyntaxKind::Raw {
+            if code && is_raw_text(&child) {
+                collect_raw(&child, out);
+            } else {
+                out.push(None);
             }
         } else if is_marked_block(kind) || matches!(kind, SyntaxKind::Markup | SyntaxKind::Parbreak)
         {
             out.push(None);
-            collect(&child, out);
+            collect(&child, code, out);
             out.push(None);
         } else {
-            collect(&child, out);
+            collect(&child, code, out);
+        }
+    }
+}
+
+fn collect_raw(raw: &LinkedNode, out: &mut Vec<Glyph>) {
+    for part in raw.children() {
+        match part.kind() {
+            SyntaxKind::Text => {
+                out.extend(part.leaf_text().char_indices().map(|(i, c)| {
+                    let start = part.offset() + i;
+                    Some((c, start..start + c.len_utf8()))
+                }));
+            }
+            // Every line is alone.
+            SyntaxKind::RawTrimmed => out.push(None),
+            _ => {}
         }
     }
 }
