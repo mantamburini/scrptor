@@ -373,3 +373,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | A word written right before or after a bold one no longer leaves `#strong[…]` in the file: when a space comes between them the stars are back. |
 | 2026-12-30 | 1.11 | After Undo of Ctrl+Backspace, Ctrl+Delete and Delete the caret is where it was and nothing is selected: before, the next letter took the place of the word that had just come back. |
 | 2026-12-30 | 1.11 | Shift+Enter and then Backspace give back the same words: before, a space was left between them. Delete at the end of a broken line joins the next one at once. |
+| 2026-12-30 | 1.11 | Enter on an empty line goes on in the columns also when the paragraph of the title is centred, as the authors are, and after a quote with justified lines. |
+| 2026-12-30 | 1.11 | Backspace on an inner item leaves no blanks in the code. |
+| 2026-12-30 | 3.2 | Size, colour, font and Clear Formatting given at the end of a word are for what is typed next, as bold already was: before, they changed the word just written. |

@@ -3226,7 +3226,7 @@ fn a_format_after_an_address() {
     check(
         "http://a.b/c_d| e",
         size,
-        "#text(size: 20pt)[http://a.b/c_d|] e",
+        "#link(\"http://a.b/c_d\")#text(size: 20pt)[|] e",
     );
 }
 
@@ -5516,4 +5516,52 @@ fn backspace_after_a_line_break_joins_the_lines() {
         check(text, twice, text);
     }
     check("ab| \\\ncd", delete, "ab|cd");
+}
+
+#[test]
+fn an_inner_item_made_a_paragraph_leaves_no_blanks() {
+    check("- a\n  - |b\n- c", backspace, "- a\n\n|b\n- c");
+}
+
+#[test]
+fn a_format_at_the_end_of_a_word_is_for_what_comes_next() {
+    let size = |size: f64| {
+        move |d: &mut Document| {
+            d.set_size(size).unwrap();
+            d.insert("b").unwrap();
+        }
+    };
+    check("one|", size(20.0), "one#text(size: 20pt)[b|]");
+    let big = "#text(size: 20pt)[one|]";
+    check(big, size(11.0), "#text(size: 20pt)[one]b|");
+    check(
+        "o|ne",
+        |d| d.set_size(20.0).unwrap(),
+        "#text(size: 20pt)[o|ne]",
+    );
+    let clear = |d: &mut Document| {
+        d.clear_styles().unwrap();
+        d.insert("b").unwrap();
+    };
+    check(big, clear, "#text(size: 20pt)[one]b|");
+    check("*_one|_*", clear, "*_one_*b|");
+    check("*one | two*", clear, "*one *b|* two*");
+}
+
+#[test]
+fn enter_after_the_authors_goes_on_in_the_columns() {
+    let title = |inner: &str| format!("#place(top, scope: \"parent\", float: true)[= A{inner}]");
+    let twice = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+    };
+    let authors = title("\n\n#align(center)[B|]");
+    let after = title("\n\n#align(center)[B]") + "\n\n|";
+    check(&authors, twice, &after);
+    let authors = "#quote(block: true)[a\n\n#par(justify: true)[b|]]";
+    check(
+        authors,
+        twice,
+        "#quote(block: true)[a\n\n#par(justify: true)[b]]\n\n|",
+    );
 }

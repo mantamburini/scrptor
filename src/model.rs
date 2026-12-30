@@ -863,7 +863,7 @@ impl Document {
     /// Deletes to the start or to the end of the word; at the edge of a paragraph, as
     /// the key alone does.
     pub fn delete_word(&mut self, forward: bool) -> Outcome {
-        self.from_the_caret(|d| d.delete_one_word(forward))
+        self.keeping_the_caret(|d| d.delete_one_word(forward))
     }
 
     fn delete_one_word(&mut self, forward: bool) -> Outcome {
@@ -954,6 +954,13 @@ impl Document {
             d.commit(vec![Edit::new(typed, "")], Some(start), false)?;
             d.set_heading(level)
         })
+    }
+
+    /// The word the caret is in the middle of. At its edges a format is for what is typed
+    /// next.
+    fn word_around(&self) -> Option<Range<usize>> {
+        self.word_at(self.caret)
+            .filter(|word| word.start < self.caret && self.caret < word.end)
     }
 
     fn word_at(&self, pos: usize) -> Option<Range<usize>> {
@@ -2011,7 +2018,11 @@ impl Document {
             let trimmed = head.trim_end_matches([' ', '\t']);
             let blank = trimmed.is_empty() || trimmed.ends_with("\n\n") || !trimmed.ends_with('\n');
             let glue = if blank { "" } else { "\n" };
-            let start = marker.offset();
+            // The space before the sign was for the level of the item.
+            let start = match blank {
+                true => marker.offset(),
+                false => trimmed.len(),
+            };
             return self.commit(
                 vec![Edit::new(start..pos, glue)],
                 Some(start + glue.len()),
@@ -2154,12 +2165,12 @@ impl Document {
 
     /// Delete key.
     pub fn delete_forward(&mut self) -> Outcome {
-        self.from_the_caret(Self::delete_next)
+        self.keeping_the_caret(Self::delete_next)
     }
 
     /// After Undo the caret is where the command was given, with nothing selected: what is
     /// typed next must not take the place of the words that came back.
-    fn from_the_caret(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
+    fn keeping_the_caret(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
         if self.selection().is_some() {
             return operation(self);
         }
@@ -3250,7 +3261,18 @@ impl Document {
         if let Some(outcome) = self.on_cells(|_| false, |d| d.set_look(look)) {
             return outcome;
         }
-        let Some(mut range) = self.selection().or_else(|| self.word_at(self.caret)) else {
+        let Some(mut range) = self.selection().or_else(|| self.word_around()) else {
+            // At the end of the words that have it, it is enough to go out of it.
+            let given = format!("#text({}: ", look.name());
+            if look.code().is_none()
+                && self
+                    .end_formats(|w, open| {
+                        !w.inner.is_empty() && open.starts_with(&given) && !open.contains(", ")
+                    })
+                    .is_ok()
+            {
+                return Ok(());
+            }
             return self.start_look(look);
         };
         if text_leaves(&LinkedNode::new(self.source.root()), &range).is_empty() {
@@ -4192,6 +4214,30 @@ impl Document {
         let around = quote.or_else(|| self.across_around());
         let (quote, content) = around.ok_or(Refusal::Nothing)?;
         let text = self.text();
+        // An alignment that ends with it ends too.
+        let inner = ["align", "par"]
+            .iter()
+            .filter_map(|name| self.call_around(name))
+            .find(|(call, _)| content.start <= call.start && call.end <= content.end);
+        if let Some((call, words)) = inner
+            && text[self.caret..words.end].trim().is_empty()
+            && text[call.end..content.end].trim().is_empty()
+        {
+            let above = text[content.start..call.start]
+                .trim_end_matches('#')
+                .trim_end();
+            let start = content.start + above.len();
+            let edit = if !text[words.clone()].trim().is_empty() {
+                words.start + text[words.clone()].trim_end().len()..words.end
+            } else if above.is_empty() {
+                return Err(Refusal::Nothing);
+            } else {
+                start..content.end
+            };
+            let edits = vec![Edit::new(edit, ""), Edit::new(quote.end..quote.end, "\n\n")];
+            let caret = shift_after(quote.end, &edits);
+            return self.commit(edits, Some(caret), false);
+        }
         if !text[self.caret..content.end].trim().is_empty()
             || text[content.clone()].trim().is_empty()
         {
@@ -6207,8 +6253,7 @@ impl Document {
                     self.anchor = self.caret;
                     return Ok(());
                 }
-                let word = self.word_at(pos);
-                if !word.is_some_and(|word| word.start < pos && pos < word.end) {
+                if self.word_around().is_none() {
                     return self.part_style(style);
                 }
             }
@@ -6220,10 +6265,7 @@ impl Document {
                 let edit = Edit::new(caret..right.inner.start, "");
                 return self.commit(vec![edit], Some(caret), false);
             }
-            if let Some(word) = self.word_at(pos)
-                && word.start < pos
-                && pos < word.end
-            {
+            if let Some(word) = self.word_around() {
                 return self.toggle_range(style, word);
             }
             if self.is_after_block_or_rule() {
@@ -6252,6 +6294,12 @@ impl Document {
     /// Ends a style at the caret and starts it again right after, so that what is typed
     /// between the two is without it. The other formats go on.
     fn part_style(&mut self, style: Style) -> Outcome {
+        self.end_formats(|w, _| w.style == Some(style))
+    }
+
+    /// The same for all the formats that `chosen` picks from their wrapper and the code
+    /// that opens them.
+    fn end_formats(&mut self, chosen: impl Fn(&Wrapper, &str) -> bool) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let pos = self.caret;
         if in_code(&root, pos) {
@@ -6260,7 +6308,7 @@ impl Document {
         let text = self.text();
         let (mut close, mut open) = (String::new(), String::new());
         let (mut close_others, mut open_others) = (String::new(), String::new());
-        let mut end = pos;
+        let (mut end, mut found) = (pos, None);
         for w in wrappers_at(&root, pos) {
             let (before, after) = (w.outer.start..w.inner.start, w.inner.end..w.outer.end);
             // Nothing more to say after the caret: it is enough to go out.
@@ -6271,19 +6319,25 @@ impl Document {
                 close.push_str(&text[after.clone()]);
                 open.insert_str(0, &text[before.clone()]);
             }
-            if w.style == Some(style) {
+            if chosen(&w, &text[before.clone()]) {
                 let start = end + close.len() + open_others.len();
                 let new = format!("{close}{open_others}{close_others}{open}");
-                self.commit(vec![Edit::new(end..end, new.clone())], Some(start), false)?;
-                if self.text()[end..].starts_with(&new) {
-                    self.stay_at(start);
-                }
-                return Ok(());
+                found = Some((end, start, new));
+                continue;
             }
             close_others.push_str(&text[after]);
             open_others.insert_str(0, &text[before]);
         }
-        Err(Refusal::Nothing)
+        let (end, start, new) = found.ok_or(Refusal::Nothing)?;
+        if new.is_empty() {
+            (self.caret, self.anchor) = (start, start);
+            return Ok(());
+        }
+        self.commit(vec![Edit::new(end..end, new.clone())], Some(start), false)?;
+        if self.text()[end..].starts_with(&new) {
+            self.stay_at(start);
+        }
+        Ok(())
     }
 
     fn toggle_range(&mut self, style: Style, range: Range<usize>) -> Outcome {
@@ -6320,7 +6374,17 @@ impl Document {
         if let Some(outcome) = self.on_cells(|_| false, Self::clear_styles) {
             return outcome;
         }
-        let range = self.selection().or_else(|| self.word_at(self.caret));
+        let range = self.selection().or_else(|| self.word_around());
+        if range.is_none() {
+            // What is typed next is normal text.
+            let before = self.caret;
+            self.drop_unused_format();
+            let looks = |w: &Wrapper, open: &str| w.style.is_some() || open.starts_with("#text(");
+            return match self.end_formats(looks) {
+                Err(Refusal::Nothing) if self.caret != before => Ok(()),
+                other => other,
+            };
+        }
         let root = LinkedNode::new(self.source.root());
         let mut range = with_whole_addresses(&root, range.ok_or(Refusal::Nothing)?);
         let selected = self.selection().is_some();
