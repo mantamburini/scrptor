@@ -244,7 +244,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+W | close |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
-| Home, End | start and end of the line, or of the line in a cell |
+| Home, End | start and end of the line, or of the line in a cell or a column |
 | Ctrl+A | select all |
 | Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
 | Ctrl+., Ctrl+, | superscript, subscript |

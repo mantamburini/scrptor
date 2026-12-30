@@ -25,6 +25,14 @@ pub struct Cell {
     pub aside: bool,
     /// The same words are elsewhere, and this is only where they are listed.
     pub copy: bool,
+    /// Which column of the page it is in, in the order of reading.
+    pub column: usize,
+}
+
+impl Cell {
+    fn middle(&self) -> f32 {
+        (self.top + self.bottom) / 2.0
+    }
 }
 
 /// Where to draw the caret, in points.
@@ -105,6 +113,15 @@ impl PageMap {
             })
             .unzip();
         leave_out_copies(&mut pages, &links);
+        let mut text = source.text().to_owned();
+        for place in &builder.placeholders {
+            if text[*place..].starts_with(crate::model::PLACEHOLDER) {
+                text.remove(*place);
+            }
+        }
+        for page in &mut pages {
+            find_columns(page, &text);
+        }
         Self { pages, foreign }
     }
 
@@ -218,21 +235,49 @@ impl PageMap {
             let path = file.get().vpath().get_without_slash();
             return Some(Hit::File(path.to_owned()));
         }
-        self.own_hit(text, page, x, y)
+        let column = self.column_under(page, x, y);
+        self.hit_within(text, page, (x, y), &(0..text.len()), column)
     }
 
-    /// The same, without considering other files.
-    fn own_hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
-        self.hit_within(text, page, (x, y), &(0..text.len()))
+    /// The column at a point, if the page has more than one.
+    fn column_under(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let cells = self.cells(page);
+        // What a template writes, such as a header, is found where it is.
+        let aside = |c: &Cell| c.editable && c.aside && c.top <= y && y < c.bottom;
+        if cells.iter().any(|c| aside(c) && c.x0 <= x && x < c.x1) {
+            return None;
+        }
+        let areas = column_areas(cells);
+        (areas.len() > 1).then(|| under(&areas, x, y)).flatten()
     }
 
-    /// The same, among the letters that are in a part of the text.
+    /// The column of a place in the text, if the page has more than one.
+    fn column_of(&self, spot: &Spot) -> Option<usize> {
+        let cells = self.cells(spot.page);
+        if cells.iter().all(|c| c.column == 0) {
+            return None;
+        }
+        let middle = (spot.top + spot.bottom) / 2.0;
+        let far = |c: &Cell| (c.x0 - spot.x).max(spot.x - c.x1).max(0.0);
+        cells
+            .iter()
+            .filter(|c| c.editable && !c.copy && c.top <= middle && middle <= c.bottom)
+            .min_by(|a, b| {
+                let line = |c: &Cell| (c.top - spot.top).abs() > 1.0;
+                (far(a).total_cmp(&far(b))).then(line(a).cmp(&line(b)))
+            })
+            .map(|c| c.column)
+    }
+
+    /// What is at a point, among the letters that are in a part of the text and in a
+    /// column, if given.
     fn hit_within(
         &self,
         text: &str,
         page: usize,
         (x, y): (f32, f32),
         part: &Range<usize>,
+        column: Option<usize>,
     ) -> Option<Hit> {
         let cells = self.pages.get(page)?;
         let inside = |c: &&Cell| c.x0 <= x && x < c.x1 && c.top <= y && y < c.bottom;
@@ -274,6 +319,7 @@ impl PageMap {
         let cell = cells
             .iter()
             .filter(|c| c.editable && part.start <= c.range.start && c.range.end <= part.end)
+            .filter(|c| column.is_none_or(|column| c.column == column))
             .min_by(|a, b| distance(a).partial_cmp(&distance(b)).expect("finite"))?;
         let ratio = ((x - cell.x0) / (cell.x1 - cell.x0).max(0.01)).clamp(0.0, 1.0);
         let slice = text.get(cell.range.clone())?;
@@ -311,19 +357,22 @@ impl PageMap {
         let middle = (from.top + from.bottom) / 2.0;
         let mut page = from.page;
         let mut limit = Some(middle);
+        let mut column = self.column_of(&from);
         // From the text the headers are jumped over.
         let on_line = |c: &&Cell| c.editable && c.top <= middle && middle <= c.bottom;
         let aside = self
             .cells(page)
             .iter()
             .filter(on_line)
+            .filter(|c| column.is_none_or(|column| c.column == column))
             .all(|cell| cell.aside);
         loop {
             let line = self
                 .cells(page)
                 .iter()
                 .filter(|c| c.editable && !c.copy && (aside || !c.aside))
-                .map(|c| (c.top + c.bottom) / 2.0)
+                .filter(|c| column.is_none_or(|column| c.column == column))
+                .map(Cell::middle)
                 .filter(|m| match limit {
                     Some(limit) if down => *m > limit + 3.0,
                     Some(limit) => *m < limit - 3.0,
@@ -331,9 +380,10 @@ impl PageMap {
                 })
                 .reduce(|a, b| if down { a.min(b) } else { a.max(b) });
             if let Some(line) = line {
-                let offset = match self.own_hit(text, page, x, line)? {
+                let all = 0..text.len();
+                let offset = match self.hit_within(text, page, (x, line), &all, column)? {
                     Hit::Text(offset) => offset,
-                    _ => self.nearest_on_line(page, x, line)?,
+                    _ => self.nearest_on_line(page, x, line, column)?,
                 };
                 let near = Spot {
                     page,
@@ -341,22 +391,46 @@ impl PageMap {
                     top: line,
                     bottom: line,
                 };
-                return self
-                    .locate(text, offset, Some(near))
-                    .map(|spot| (offset, spot));
+                let spot = self.locate(text, offset, Some(near))?;
+                // Lines of cells side by side can overlap: never back to where it was.
+                let reached = (spot.top + spot.bottom) / 2.0;
+                let still = page == from.page
+                    && spot.page == page
+                    && column == self.column_of(&from)
+                    && if down {
+                        reached < middle + 0.5
+                    } else {
+                        reached > middle - 0.5
+                    };
+                if still {
+                    limit = Some(line);
+                    continue;
+                }
+                return Some((offset, spot));
             }
             limit = None;
+            // After a column, the one that is read next.
+            let last = |page: usize| self.cells(page).iter().map(|c| c.column).max();
+            let next = column.and_then(|c| if down { Some(c + 1) } else { c.checked_sub(1) });
+            if let Some(next) = next.filter(|n| Some(*n) <= last(page)) {
+                column = Some(next);
+                continue;
+            }
             page = if down { page + 1 } else { page.checked_sub(1)? };
             if page >= self.pages.len() {
                 return None;
             }
+            column = last(page)
+                .filter(|last| *last > 0)
+                .map(|last| if down { 0 } else { last });
         }
     }
 
-    fn nearest_on_line(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+    fn nearest_on_line(&self, page: usize, x: f32, y: f32, column: Option<usize>) -> Option<usize> {
         self.cells(page)
             .iter()
             .filter(|c| c.editable && !c.copy && c.top <= y && y <= c.bottom)
+            .filter(|c| column.is_none_or(|column| c.column == column))
             .min_by(|a, b| (a.x0 - x).abs().total_cmp(&(b.x0 - x).abs()))
             .map(|c| c.range.start)
     }
@@ -372,7 +446,8 @@ impl PageMap {
     ) -> Option<usize> {
         // Far off the page, but not so far that distances lose precision.
         let x = if end { 1.0e5 } else { -1.0e5 };
-        match self.hit_within(text, from.page, (x, (from.top + from.bottom) / 2.0), part)? {
+        let line = (x, (from.top + from.bottom) / 2.0);
+        match self.hit_within(text, from.page, line, part, self.column_of(&from))? {
             Hit::Text(offset) => Some(offset),
             _ => None,
         }
@@ -456,6 +531,170 @@ fn leave_out_copies(pages: &mut [Vec<Cell>], links: &[Vec<Area>]) {
     }
 }
 
+/// Whether it is in the flow of the text: not in a header, nor listed elsewhere.
+fn in_text(cell: &Cell) -> bool {
+    cell.editable && !cell.aside && !cell.copy
+}
+
+/// Numbers the columns of a page. They are not written in the page: a column starts where
+/// the text goes back up, to the right of what was written until there.
+fn find_columns(cells: &mut [Cell], text: &str) {
+    let mut order: Vec<usize> = (0..cells.len()).filter(|i| in_text(&cells[*i])).collect();
+    order.sort_by_key(|i| cells[*i].range.start);
+    // The cells of every column, and where the column on its left ends.
+    let mut columns: Vec<(Vec<usize>, f32)> = vec![(Vec::new(), f32::MIN)];
+    let mut current = 0;
+    let mut previous: Option<usize> = None;
+    for (position, index) in order.iter().copied().enumerate() {
+        let cell = &cells[index];
+        if let Some(before) = previous.map(|p| &cells[p]) {
+            let up = cell.bottom < before.middle();
+            // After a note the line it is in goes on.
+            let note = up
+                .then(|| start_of_note(text, before.range.end..cell.range.start))
+                .flatten();
+            let mark = note.and_then(|note| {
+                let line = order[..position].iter().rev().map(|i| &cells[*i]);
+                line.clone().find(|c| c.range.end <= note)
+            });
+            let goes_on = mark.is_some_and(|mark| {
+                let gap = cell.x0 - mark.x1;
+                let height = cell.bottom - cell.top;
+                (mark.middle() - cell.middle()).abs() < height / 2.0
+                    && (0.0..2.0 * height).contains(&gap)
+            });
+            let right = columns[current]
+                .0
+                .iter()
+                .map(|i| &cells[*i])
+                .filter(|c| up && c.bottom > cell.top)
+                .map(|c| c.x1)
+                .reduce(f32::max);
+            let between = text.get(before.range.end..cell.range.start);
+            if !goes_on
+                && right.is_some_and(|right| cell.x0 > right)
+                && !between.is_some_and(is_between_cells)
+            {
+                // What is above both, such as a title, is of neither.
+                let left = std::mem::take(&mut columns[current].0);
+                let is_wide = |i: &&usize| cells[**i].x1 > cell.x0 && cells[**i].top < cell.top;
+                let end = left.iter().filter(is_wide).map(|i| cells[*i].bottom);
+                let end = end.reduce(f32::max).unwrap_or(f32::MIN);
+                let (above, left): (Vec<_>, Vec<_>) =
+                    left.into_iter().partition(|i| cells[*i].middle() < end);
+                columns[current].0 = left;
+                if !above.is_empty() {
+                    let edge = columns[current].1;
+                    columns.insert(current, (above, edge));
+                    current += 1;
+                }
+                let right = right.unwrap_or(f32::MIN);
+                columns.insert(current + 1, (Vec::new(), right));
+                current += 1;
+            } else if up && columns.len() > 1 {
+                // Back from a note or a wide figure.
+                let holds = |(all, edge): &(Vec<usize>, f32)| {
+                    let mut all = all.iter().map(|i| &cells[*i]);
+                    cell.x0 > *edge && all.any(|c| c.x0 <= cell.x1 && cell.x0 <= c.x1)
+                };
+                current = columns.iter().rposition(holds).unwrap_or(current);
+            } else if cell.x0 < columns[current].1 && cell.top > before.middle() {
+                // The text as wide as the page starts again.
+                columns.push((Vec::new(), f32::MIN));
+                current = columns.len() - 1;
+            }
+        }
+        columns[current].0.push(index);
+        previous = Some(index);
+    }
+    columns.retain(|(all, _)| !all.is_empty());
+    for (number, (all, _)) in columns.iter().enumerate() {
+        for index in all {
+            cells[*index].column = number;
+        }
+    }
+    if columns.len() < 2 {
+        return;
+    }
+    // What a template writes, such as an abstract, goes with the column it is in: a line
+    // of it always as a whole.
+    let areas = column_areas(cells);
+    let mut line: Option<(f32, f32, usize)> = None;
+    for cell in cells.iter_mut().filter(|c| c.editable && c.aside) {
+        let column = match line {
+            Some((top, end, column))
+                if (top - cell.top).abs() < 1.0
+                    && (cell.x0 - end).abs() < 2.0 * (cell.bottom - cell.top) =>
+            {
+                column
+            }
+            _ => under(&areas, cell.x0, cell.middle()).unwrap_or(0),
+        };
+        cell.column = column;
+        line = Some((cell.top, cell.x1, column));
+    }
+}
+
+/// How large the columns of a page are.
+fn column_areas(cells: &[Cell]) -> Vec<Area> {
+    let mut areas: Vec<Area> = Vec::new();
+    for cell in cells.iter().filter(|c| in_text(c)) {
+        let empty = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        areas.resize(areas.len().max(cell.column + 1), empty);
+        let [x0, top, x1, bottom] = &mut areas[cell.column];
+        (*x0, *top) = (x0.min(cell.x0), top.min(cell.top));
+        (*x1, *bottom) = (x1.max(cell.x1), bottom.max(cell.bottom));
+    }
+    areas
+}
+
+/// Which of the areas is above, below or at a point.
+fn under(areas: &[Area], x: f32, y: f32) -> Option<usize> {
+    let far = |[_, top, _, bottom]: &Area| (top - y).max(y - bottom).max(0.0);
+    let all = areas.iter().enumerate();
+    all.filter(|(_, [x0, _, x1, _])| *x0 <= x && x <= *x1)
+        .min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b)))
+        .map(|(column, _)| column)
+}
+
+/// Where the square brackets that are closed in a part of the text were opened.
+fn start_of_note(text: &str, between: Range<usize>) -> Option<usize> {
+    let mut depth = 0;
+    let mut open = 0;
+    for c in text.get(between.clone())?.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        open = open.max(-depth);
+    }
+    let mut starts = text.get(..between.start)?.char_indices().rev();
+    while open > 0 {
+        match starts.next()? {
+            (start, '[') if open == 1 => return Some(start),
+            (_, '[') => open -= 1,
+            (_, ']') => open += 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether a cell of a table ends in this text, and another one starts.
+fn is_between_cells(text: &str) -> bool {
+    let mut depth = 0;
+    for (i, c) in text.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            ']' if text[i + 1..].trim_start().starts_with([',', '[']) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 fn is_blank(text: &str, cell: &Cell) -> bool {
     text.get(cell.range.clone())
         .is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace))
@@ -513,7 +752,10 @@ impl Builder {
                             continue;
                         };
                         let range = if target.text {
-                            let len = glyph.range().len();
+                            // The hyphen of a divided word is not in the text: it takes no
+                            // letters from the line below.
+                            let hyphen = text.text.get(glyph.range()) == Some("\u{ad}");
+                            let len = if hyphen { 0 } else { glyph.range().len() };
                             let start = target.range.start + usize::from(glyph.span.1);
                             start.min(target.range.end)..(start + len).min(target.range.end)
                         } else {
@@ -566,6 +808,7 @@ impl Builder {
             editable,
             aside,
             copy: false,
+            column: 0,
         });
     }
 

@@ -549,6 +549,23 @@ fn the_caret_where_lines_are_broken() {
         assert!(next.top >= spot.top, "up at {:?}", &text[start..offset]);
         spot = next;
     }
+    // The hyphen has no letters of its own: after the first letter of the line below the
+    // caret is on that line, also when nothing says where it was.
+    let mut divided = 0;
+    for pair in map
+        .cells(0)
+        .windows(2)
+        .filter(|p| p[1].top > p[0].top + 3.0)
+    {
+        if pair[0].range.is_empty() {
+            divided += 1;
+            let first = pair[1].range.clone();
+            assert_eq!(pair[0].range.end, first.start);
+            let spot = map.locate(&text, first.end, None).unwrap();
+            assert_eq!(spot.top, pair[1].top, "{:?}", &text[start..first.end]);
+        }
+    }
+    assert!(divided > 0, "a word is divided");
     // Home and End stay on their line, Down goes to the next one.
     let mut line = map.locate(&text, start, None).unwrap();
     while let Some((_, below)) = map.step(&text, line, line.x, true) {
@@ -560,6 +577,93 @@ fn the_caret_where_lines_are_broken() {
         }
         line = below;
     }
+}
+
+/// The words where the caret goes from a text, line after line, down or up.
+fn lines_met(text: &str, from: &str, down: bool) -> Vec<String> {
+    let mut engine = Engine::new(None);
+    let layout = engine.layout(&Document::new(text)).unwrap();
+    let map = &layout.map;
+    let mut spot = map.locate(text, text.find(from).unwrap(), None).unwrap();
+    let x = spot.x;
+    let mut met = Vec::new();
+    while let Some((offset, next)) = map.step(text, spot, x, down) {
+        assert!(met.len() < 100, "it does not end: {met:?}");
+        let word = |c: char| c.is_alphanumeric();
+        let start = text[..offset].trim_end_matches(word).len();
+        met.push(text[start..].chars().take_while(|c| word(*c)).collect());
+        spot = next;
+    }
+    met
+}
+
+#[test]
+fn the_arrows_stay_in_their_column() {
+    let text = "#set page(width: 200pt, height: 100pt, margin: 10pt, columns: 2)\n\
+        #set par(spacing: 8pt)\n\
+        a1 \\ a2#footnote[f1]\n\n#v(3pt)\n\na3\n#colbreak()\n\
+        b1\n\nb2 \\ b3\n#colbreak()\n\
+        c1 \\ c2\n#colbreak()\nd1 \\ d2";
+    let down = ["a2", "a3", "f1", "b1", "b2", "b3", "c1", "c2", "d1", "d2"];
+    assert_eq!(lines_met(text, "a1", true), down);
+    let up = ["d1", "c2", "c1", "b3", "b2", "b1", "f1", "a3", "a2", "a1"];
+    assert_eq!(lines_met(text, "d2", false), up);
+
+    // Home, End and the mouse too.
+    let mut engine = Engine::new(None);
+    let layout = engine.layout(&Document::new(text)).unwrap();
+    let map = &layout.map;
+    let at = |s: &str| text.find(s).unwrap();
+    let [first, other] = ["a1", "b1"].map(|s| map.locate(text, at(s), None).unwrap());
+    assert_eq!(first.top, other.top);
+    let all = 0..text.len();
+    assert_eq!(map.line_edge(text, first, true, &all), Some(at("a1") + 2));
+    assert_eq!(map.line_edge(text, other, false, &all), Some(at("b1")));
+    // Below the last line on the right there is text on the left only.
+    let note = map.locate(text, at("f1"), None).unwrap();
+    let hit = map.hit(text, 0, other.x + 3.0, note.top + 1.0);
+    assert!(
+        matches!(hit, Some(Hit::Text(o)) if o >= at("b3")),
+        "{hit:?}"
+    );
+}
+
+#[test]
+fn a_title_over_the_columns() {
+    let text = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
+        A title as wide as the whole of the page\n\n\
+        #columns(2)[a1 \\ a2 \\ a3 #colbreak() b1 \\ b2]\n\n\
+        end of it, also as wide as the page is";
+    let met = lines_met(text, "A title", true);
+    assert_eq!(met, ["a1", "a2", "a3", "b1", "b2", "end"]);
+}
+
+#[test]
+fn an_abstract_beside_a_column() {
+    let text = "#set page(width: 200pt, height: 200pt, margin: 10pt, columns: 2)\n\
+        #show: rest => [s1 \\ s2 \\ s3 \\ #rest]\n\n\
+        a1 \\ a2 #colbreak() b1 \\ b2 \\ b3 \\ b4";
+    let all = ["s2", "s3", "a1", "a2", "b1", "b2", "b3", "b4"];
+    assert_eq!(lines_met(text, "s1", true), all);
+}
+
+#[test]
+fn the_cells_of_a_table_are_not_columns() {
+    let text = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
+        #table(columns: 2, [a1 \\ a2 \\ a3], [b1 \\ b2], [c1], [d1])\n\nend";
+    assert_eq!(lines_met(text, "a1", true), ["a2", "a3", "c1", "end"]);
+    assert_eq!(
+        lines_met(text, "b1", true)[..3],
+        ["b2", "a3", "d1"].map(String::from)[..]
+    );
+}
+
+#[test]
+fn a_short_note_is_not_a_column() {
+    let text = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
+        One line that is long, with a note#footnote[n1] in it\n\nOther line.";
+    assert_eq!(lines_met(text, "One", true), ["Other", "n1"]);
+    assert_eq!(lines_met(text, "One", true).len(), 2);
 }
 
 #[test]

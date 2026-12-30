@@ -5,7 +5,7 @@
 1. `model.rs` turns the key into a change to the Typst text. Special characters are escaped: `#` becomes `\#`.
 2. If the change introduces a syntax error that was not there before, it is undone.
 3. A separate thread (`worker.rs`) lays out the new text with Typst and draws only the visible pages that changed. If more keys arrive together, only the last version is laid out. For documents that take longer than 40 ms, another thread lays out only the paragraph being written (`quick.rs`) and draws it over the last page. It first does the same with the paragraph as it was: if the letters are not exactly where they are on the page, there is no preview.
-4. `map.rs` reads from the page the position of every glyph and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret.
+4. `map.rs` reads from the page the position of every glyph and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret. The columns of a page are not written in it: they are found from the order of the text, where it goes back up and to the right without a cell of a table or a note in between.
 
 | File | Purpose |
 | --- | --- |
