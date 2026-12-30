@@ -1452,19 +1452,23 @@ impl Document {
             });
         }
         let pos = self.caret;
-        if in_code(&LinkedNode::new(self.source.root()), pos) {
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, pos) {
             return Err(Refusal::Code);
         }
-        let glue = if self.text()[..pos].ends_with([' ', '\n', '[']) || pos == 0 {
-            "\\\n"
+        // A title and an item end with their line: what follows stays on the same one.
+        let one_line = self.heading_level() > 0
+            || self.item_at(&root, pos).is_some()
+            || before(&root, pos)
+                .is_some_and(|l| block_around(&l, |k| k == SyntaxKind::TermItem).is_some());
+        let space = if self.text()[..pos].ends_with([' ', '\n', '[']) || pos == 0 {
+            ""
         } else {
-            " \\\n"
+            " "
         };
-        self.commit(
-            vec![Edit::new(pos..pos, glue)],
-            Some(pos + glue.len()),
-            false,
-        )
+        let glue = format!("{space}\\{}", if one_line { " " } else { "\n" });
+        let caret = pos + glue.len();
+        self.commit(vec![Edit::new(pos..pos, glue)], Some(caret), false)
     }
 
     /// Backspace.
@@ -3653,6 +3657,22 @@ impl Document {
             if self.text()[start..end].contains("\n\n") {
                 return Err(Refusal::Code);
             }
+            // Partly in a format, or in more items or cells: a link in each of them.
+            let place = |pos: usize| {
+                after(&root, pos)
+                    .and_then(|l| ancestor(&l, |k| k == SyntaxKind::Markup))
+                    .map(|m| m.range())
+            };
+            if place(start) != place(end - 1) {
+                let wrap = Wrapping {
+                    style: None,
+                    open: format!("#link({target})["),
+                };
+                let mut edits = Vec::new();
+                wrap_runs(self.text(), &root, &wrap, &(start..end), &mut edits);
+                edits.sort_by_key(|e| (e.range.start, e.range.end));
+                return self.commit(edits, None, false);
+            }
             let edits = vec![
                 Edit::new(start..start, format!("#link({target})[")),
                 Edit::new(end..end, close_call(self.text(), end)),
@@ -4784,7 +4804,12 @@ impl Document {
             // The comma at its end is of the text, until something follows it.
             let link = before(&root, at)
                 .map(|l| match l.prev_leaf() {
-                    Some(p) if p.range().end == l.offset() && ends_address(l.leaf_text()) => p,
+                    Some(p)
+                        if p.range().end == l.offset()
+                            && ends_address(&self.text()[l.offset()..at.min(l.range().end)]) =>
+                    {
+                        p
+                    }
                     _ => l,
                 })
                 .filter(|l| {
@@ -5871,7 +5896,7 @@ fn made_sign(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     fixes
 }
 
-/// The range with the whole of the address that it ends in: a format in the middle of an
+/// The range with the whole of the addresses that it starts or ends in: a format in the middle of an
 /// address would be a part of it.
 fn with_whole_addresses(root: &LinkedNode, mut range: Range<usize>) -> Range<usize> {
     let inside = |pos: usize| {
@@ -5880,10 +5905,8 @@ fn with_whole_addresses(root: &LinkedNode, mut range: Range<usize>) -> Range<usi
     };
     if let Some(address) = inside(range.end) {
         range.end = address.range().end;
-        range.start = inside(range.start).map_or(range.start, |l| l.offset());
-    } else if let Some(address) = inside(range.start)
-        && address.leaf_text()[..range.start - address.offset()].ends_with(['/', ':'])
-    {
+    }
+    if let Some(address) = inside(range.start) {
         range.start = address.offset();
     }
     range

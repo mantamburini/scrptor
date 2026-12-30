@@ -46,7 +46,7 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 
 - **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it goes up one level, and from the first one it ends the list. On an empty line it adds another one, which Backspace takes away. In the middle of a heading it makes two headings; at the start it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
-- **Shift+Enter:** line break in the same paragraph.
+- **Shift+Enter:** line break in the same paragraph, title or list item.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 

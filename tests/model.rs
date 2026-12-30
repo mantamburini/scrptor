@@ -2213,11 +2213,7 @@ fn commands_next_to_an_address() {
         "http://a.b/c |\\_d",
     );
     check("[[http://a.b]] c", bold, "#strong[http://a.b|] c");
-    check(
-        "http://a.b[[c d]]",
-        bold,
-        "#link(\"http://a.b\")#strong[c d|]",
-    );
+    check("http://a.b[[c d]]", bold, "*http://a.bc d|*");
 }
 
 #[test]
@@ -3169,6 +3165,47 @@ fn a_sign_that_comes_to_the_start_of_a_line() {
 #[test]
 fn a_deletion_that_changes_the_format_before_it() {
     check("*• one*\n\n|o", backspace, "#strong[• one|]o");
+}
+
+#[test]
+fn a_line_break_in_a_title_or_in_an_item() {
+    let line_break = |d: &mut Document| d.line_break().unwrap();
+    check("= A|B <x>", line_break, "= A \\ |B <x>");
+    check("- a\n  - b|c", line_break, "- a\n  - b \\ |c");
+    check("/ A|B: c", line_break, "/ A \\ |B: c");
+    check("/ A: b|c", line_break, "/ A: b \\ |c");
+    check("= A \\ |B", backspace, "= A |B");
+    check("- a\n\nB|C", line_break, "- a\n\nB \\\n|C");
+}
+
+#[test]
+fn a_format_after_an_address() {
+    let size = |d: &mut Document| d.set_size(20.0).unwrap();
+    check(
+        "http://a.b/c,| d",
+        size,
+        "#link(\"http://a.b/c\"),#text(size: 20pt)[|] d",
+    );
+    check(
+        "http://a.b/c_d| e",
+        size,
+        "#text(size: 20pt)[http://a.b/c_d|] e",
+    );
+}
+
+#[test]
+fn a_link_on_more_items_or_cells() {
+    let link = |d: &mut Document| d.set_link("http://x.y", "").unwrap();
+    check(
+        "- [[a\n- b]]",
+        link,
+        "- #link(\"http://x.y\")[a]\n- #link(\"http://x.y\")[b|]",
+    );
+    check(
+        "#table([a], [b[[c], [d]]e])",
+        link,
+        "#table([a], [b#link(\"http://x.y\")[c]], [#link(\"http://x.y\")[d|]e])",
+    );
 }
 
 #[test]
