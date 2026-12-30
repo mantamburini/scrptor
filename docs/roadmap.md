@@ -376,3 +376,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Enter on an empty line goes on in the columns also when the paragraph of the title is centred, as the authors are, and after a quote with justified lines. |
 | 2026-12-30 | 1.11 | Backspace on an inner item leaves no blanks in the code. |
 | 2026-12-30 | 3.2 | Size, colour, font and Clear Formatting given at the end of a word are for what is typed next, as bold already was: before, they changed the word just written. |
+| 2026-12-30 | 1.11 | Backspace at the start of the paragraph under a quote joins it to the quote, as Delete does from its end; under a title across the page, or under columns, it goes to the end of their text. Before, the whole block was selected, and Backspace pressed again took it away. |

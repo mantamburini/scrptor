@@ -1923,6 +1923,15 @@ impl Document {
 
     /// Backspace.
     pub fn backspace(&mut self) -> Outcome {
+        if self.selection().is_none()
+            && let Some(outcome) = self.join_block_above()
+        {
+            return outcome;
+        }
+        self.backspace_one()
+    }
+
+    fn backspace_one(&mut self) -> Outcome {
         if let Some(result) = self.raw_delete(false) {
             return result;
         }
@@ -2080,6 +2089,45 @@ impl Document {
             return self.remove(start..pos);
         }
         self.select_code(pos)
+    }
+
+    /// The paragraph under a quote joins it, as Delete does from its end. Text in columns
+    /// or across the page is not selected as an object, where Backspace pressed again would
+    /// take it away: the caret goes to its end.
+    fn join_block_above(&mut self) -> Option<Outcome> {
+        let root = LinkedNode::new(self.source.root());
+        let mut start = self.caret;
+        while let Some(w) = opened_at(&root, start) {
+            start = w.outer.start;
+        }
+        let end = self.text()[..start].trim_end().len();
+        if !self.text()[end..start].contains('\n') {
+            return None;
+        }
+        let bracket = before(&root, end).filter(|l| l.kind() == SyntaxKind::RightBracket)?;
+        let call = bracket.parent()?.parent()?.parent().cloned()?;
+        let name = call_name(&call).filter(|_| call.range().end == end)?;
+        let content = body(&call)?.range();
+        let words = self.text()[content.clone()].trim_end().len();
+        let (origin, inside) = (self.caret, content.start + words);
+        let paragraphs = name == "columns"
+            || name == "place" && self.text()[call.offset()..inside].contains("scope");
+        if name != "quote" && !paragraphs {
+            return None;
+        }
+        self.set_caret(inside, false);
+        if paragraphs {
+            return Some(Ok(()));
+        }
+        let joined = self.delete_next();
+        if joined.is_err() || self.selection().is_some() {
+            (self.caret, self.anchor) = (origin, origin);
+            return None;
+        }
+        if let Some(last) = self.undo.last_mut() {
+            last.before = (origin, origin);
+        }
+        Some(Ok(()))
     }
 
     /// Joins the paragraph at `pos` to the one before the comments that end at `start`:
@@ -2355,7 +2403,7 @@ impl Document {
         }
         self.caret = next;
         self.anchor = next;
-        let result = self.backspace();
+        let result = self.backspace_one();
         if result.is_err() {
             self.caret = origin;
             self.anchor = origin;

@@ -5565,3 +5565,19 @@ fn enter_after_the_authors_goes_on_in_the_columns() {
         "#quote(block: true)[a\n\n#par(justify: true)[b]]\n\n|",
     );
 }
+
+#[test]
+fn backspace_under_a_quote_or_a_title_across_the_page() {
+    let quote = "#quote(block: true)[Said";
+    check(
+        &format!("{quote}]\n\n|b\n\nc"),
+        backspace,
+        &format!("{quote}|b]\n\nc"),
+    );
+    let title = "#place(top, scope: \"parent\", float: true)[= A";
+    check(
+        &format!("{title}]\n\n|b"),
+        backspace,
+        &format!("{title}|]\n\nb"),
+    );
+}
