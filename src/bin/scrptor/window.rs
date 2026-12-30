@@ -738,6 +738,15 @@ impl Editor {
             }
         });
         let weak = Rc::downgrade(&editor);
+        editor.window.connect_is_active_notify(move |window| {
+            // The session may be about to end: there may be no time for the next copy.
+            if let Some(editor) = weak.upgrade()
+                && !window.is_active()
+            {
+                editor.copy_for_safety();
+            }
+        });
+        let weak = Rc::downgrade(&editor);
         editor.banner.connect_button_clicked(move |_| {
             if let Some(editor) = weak.upgrade() {
                 editor.reload();

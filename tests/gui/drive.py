@@ -467,6 +467,37 @@ def recovery(session: Session) -> None:
         program.wait(5)
 
 
+def copy_on_leaving(session: Session) -> None:
+    """Leaving the window makes the safety copy, without waiting for the next one."""
+    document, other = OUT / "leaving.typ", OUT / "elsewhere.typ"
+    document.write_text("saved")
+    other.write_text("other")
+    program = session.start(document)
+    folder = Path(session.env["XDG_DATA_HOME"]) / "scrptor" / "recovery"
+
+    def copied() -> str:
+        return "".join(copy.read_text() for copy in folder.glob("*.typ"))
+
+    try:
+        session.type("a")
+        for _ in range(80):
+            if copied():
+                break
+            time.sleep(0.1)
+        # Just after a copy: the next one is five seconds away.
+        session.type("b")
+        assert "ab" not in copied(), "copied too early for this test"
+        second = subprocess.Popen([PROGRAM, other], env=session.env)
+        time.sleep(3)
+        text = copied()
+        second.terminate()
+        second.wait(5)
+        assert text == "absaved", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def no_safety_copy(session: Session) -> None:
     """If the safety copy cannot be written, the bar at the bottom says so."""
     document = OUT / "no-copy.typ"
@@ -2437,7 +2468,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

@@ -42,6 +42,7 @@ pub struct OnDisk {
     /// The file is not there: the text is only here.
     gone: bool,
     shape: Shape,
+    closed: bool,
     /// The folder of the safety copies.
     folder: PathBuf,
     /// Safety copy of what is not saved; none if it cannot be written.
@@ -57,6 +58,7 @@ impl OnDisk {
             content: None,
             gone: false,
             shape: Shape::default(),
+            closed: false,
             slot: Slot::new(folder).ok(),
             folder: folder.to_owned(),
         }
@@ -185,6 +187,9 @@ impl OnDisk {
             }
             return Ok(());
         };
+        if self.closed {
+            return Ok(());
+        }
         let path = self.path();
         let version = self.version.as_ref().map(Version::as_str);
         if let Some(slot) = &mut self.slot
@@ -200,9 +205,10 @@ impl OnDisk {
         Ok(())
     }
 
-    /// The text is closed: its safety copy is not needed any more.
+    /// The text is closed: its safety copy is not needed any more, and none is made.
     pub fn close(&mut self) {
         self.slot = None;
+        self.closed = true;
     }
 }
 
@@ -367,6 +373,8 @@ mod tests {
         after.write("mine", None, true).unwrap();
         after.copy(None).unwrap();
         after.close();
+        // What was given up does not come back at the next start.
+        after.copy(Some("given up")).unwrap();
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
     }
 }

@@ -327,3 +327,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 2.1 | Code with an error in the panel: Save says that it is not in the document, there is a dot in the title, and closing the window asks. What was written there just before closing was lost without asking. |
 | 2026-12-30 | 1.1 | Coming back to the window, a bar says if another program changed the file, and offers to load it again if there is nothing to save. A file deleted or renamed while it is open counts as not saved: closing asks. A file only touched, with the same content, gives no warning. |
 | 2026-12-30 | 1.1 | A file already open in the same run brings its window forward instead of a second one, also through a link; what is recovered after a crash goes in the window just opened on that file. |
+| 2026-12-30 | 1.8 | The safety copy is made also when the window is left, for example to end the session. |
