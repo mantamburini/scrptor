@@ -5692,3 +5692,32 @@ fn clearing_a_part_of_a_word_keeps_it_selected() {
     assert_eq!(doc.text(), "#emph[w]F#emph[irst]");
     assert_eq!(&doc.text()[doc.selection().unwrap()], "F");
 }
+
+#[test]
+fn more_formats_together() {
+    let small = |d: &mut Document| {
+        d.set_size(11.0).unwrap();
+        d.insert("b").unwrap();
+    };
+    check(
+        "#text(size: 14pt, fill: red)[a|]",
+        small,
+        "#text(size: 14pt, fill: red)[a]#text(fill: red)[b|]",
+    );
+    let empty = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    let big = |words: &str| format!("#text(size: 14pt)[{words}]");
+    check(
+        &big("*a|*"),
+        empty,
+        &format!("{}\n\n~\n\n{}", big("*a*"), big("*b|*")),
+    );
+    let away = |d: &mut Document| {
+        d.enter().unwrap();
+        d.move_by(false, false);
+    };
+    check(&big("*a|*"), away, &format!("{}\n\n", big("*a|*")));
+}

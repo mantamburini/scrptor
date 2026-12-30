@@ -362,10 +362,17 @@ impl Document {
     fn drop_empty_wrapper(&mut self, target: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
         let raw = self.raw().filter(|raw| !raw.block && raw.inner.is_empty());
-        let empty = wrappers_at(&root, self.caret)
-            .into_iter()
-            .find(|w| w.inner.is_empty() && self.is_format(w))
-            .map(|w| w.outer);
+        // With all those around that have nothing else in them.
+        let mut empty = None;
+        for w in wrappers_at(&root, self.caret) {
+            let nothing = match &empty {
+                Some(inner) => w.inner == *inner,
+                None => w.inner.is_empty(),
+            };
+            if nothing && self.is_format(&w) {
+                empty = Some(w.outer);
+            }
+        }
         let Some(empty) = raw.map(|raw| raw.outer).or(empty) else {
             return target;
         };
@@ -3354,15 +3361,29 @@ impl Document {
         }
         let Some(mut range) = self.selection().or_else(|| self.word_around()) else {
             // At the end of the words that have it, it is enough to go out of it.
-            let given = format!("#text({}: ", look.name());
-            if look.code().is_none()
-                && self
-                    .end_formats(|w, open| {
-                        !w.inner.is_empty() && open.starts_with(&given) && !open.contains(", ")
+            if look.code().is_none() {
+                let root = LinkedNode::new(self.source.root());
+                let calls: Vec<_> = text_calls(&root)
+                    .into_iter()
+                    .filter(|(w, _)| !w.inner.is_empty())
+                    .filter_map(|(w, args)| {
+                        let (pair, _) = text_argument(&args, look.name())?;
+                        if arguments(&args).count() == 1 {
+                            return Some((w.outer, String::new()));
+                        }
+                        // The others go on.
+                        let gone = settings::without_comma(&args, &pair);
+                        let open = [w.outer.start..gone.start, gone.end..w.inner.start];
+                        Some((w.outer, open.map(|part| &self.text()[part]).concat()))
                     })
-                    .is_ok()
-            {
-                return Ok(());
+                    .collect();
+                let chosen = |w: &Wrapper, _: &str| {
+                    let call = calls.iter().find(|(outer, _)| *outer == w.outer);
+                    call.map(|(_, open)| open.clone())
+                };
+                if self.end_formats(chosen).is_ok() {
+                    return Ok(());
+                }
             }
             return self.start_look(look);
         };
@@ -6408,12 +6429,12 @@ impl Document {
     /// Ends a style at the caret and starts it again right after, so that what is typed
     /// between the two is without it. The other formats go on.
     fn part_style(&mut self, style: Style) -> Outcome {
-        self.end_formats(|w, _| w.style == Some(style))
+        self.end_formats(|w, _| (w.style == Some(style)).then(String::new))
     }
 
     /// The same for all the formats that `chosen` picks from their wrapper and the code
-    /// that opens them.
-    fn end_formats(&mut self, chosen: impl Fn(&Wrapper, &str) -> bool) -> Outcome {
+    /// that opens them; it gives the code to open in their place, or nothing.
+    fn end_formats(&mut self, chosen: impl Fn(&Wrapper, &str) -> Option<String>) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let pos = self.caret;
         if in_code(&root, pos) {
@@ -6427,7 +6448,7 @@ impl Document {
         // goes before.
         let mut first = pos;
         while let Some(w) = opened_at(&root, first).filter(|w| !w.inner.is_empty()) {
-            if !chosen(&w, &text[w.outer.start..w.inner.start]) {
+            if chosen(&w, &text[w.outer.start..w.inner.start]).is_none_or(|open| !open.is_empty()) {
                 break;
             }
             first = w.outer.start;
@@ -6446,7 +6467,11 @@ impl Document {
                 close.push_str(&text[after.clone()]);
                 open.insert_str(0, &text[before.clone()]);
             }
-            if chosen(&w, &text[before.clone()]) {
+            if let Some(instead) = chosen(&w, &text[before.clone()]) {
+                if !instead.is_empty() {
+                    close_others.push(']');
+                    open_others.insert_str(0, &instead);
+                }
                 let start = end + close.len() + open_others.len();
                 let new = format!("{close}{open_others}{close_others}{open}");
                 found = Some((end, start, new));
@@ -6506,7 +6531,9 @@ impl Document {
             // What is typed next is normal text.
             let before = self.caret;
             self.drop_unused_format();
-            let looks = |w: &Wrapper, open: &str| w.style.is_some() || open.starts_with("#text(");
+            let looks = |w: &Wrapper, open: &str| {
+                (w.style.is_some() || open.starts_with("#text(")).then(String::new)
+            };
             return match self.end_formats(looks) {
                 Err(Refusal::Nothing) if self.caret != before => Ok(()),
                 other => other,

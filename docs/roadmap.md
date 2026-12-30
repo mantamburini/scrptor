@@ -384,3 +384,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | The panel of a new formula shows its code at once: before, it was blank until something was typed. |
 | 2026-12-30 | 3.2 | Clear Formatting on a part of a word with more formats keeps it selected: before, the caret went in the code and nothing more could be written. |
 | 2026-12-30 | 1.11 | Enter or Shift+Enter between two words and then Backspace give them back with their space: before, the two words were glued. |
+| 2026-12-30 | 3.2 | The size of the document chosen after words with a size and a colour ends the size and keeps the colour: before, it did nothing. An empty line with more formats leaves no empty command in the code. |
