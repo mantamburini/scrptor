@@ -66,6 +66,7 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/editing.rs` | random sequences of commands, against what a writer expects |
 | `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/recovery.rs`, `tests/remembered.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
 | `tests/gui/drive.py` | keys and mouse on the real window |
+| `tests/gui/accessible.py` | the real window without a mouse |
 | in `src/bin/scrptor/i18n.rs` | no label missing or unused, every command in the manual, different letters in each menu |
 
 The graphical tests need `mutter`, PyGObject and a development build. They do not touch the session of the user. They depend on timing: do not compile meanwhile.

@@ -13,6 +13,8 @@ A heading **dragged** to another place of the panel takes there its whole **sect
 - **Move Up** and **Move Down** (Alt+Page Up and Page Down) exchange it with the one beside it in the same chapter;
 - **One Level Deeper** and **One Level Back** (Alt+Shift+Right and Left) change its headings and those inside of it.
 
+From the keyboard, **F6** goes from the page to the panel and the arrows go from heading to heading, with the page that follows: the keys of the sections work there too, the **Menu** key opens the same commands, and Esc goes back to the page.
+
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
 
 In a narrow window, such as one that takes half of the screen, the buttons of the toolbar from the alignment to the formula go on a second row.
@@ -21,8 +23,12 @@ In a narrow window, such as one that takes half of the screen, the buttons of th
 
 - **View > Zoom In** and **Zoom Out** (Ctrl++, Ctrl+-), or **Ctrl** with the wheel. **Actual Size** is Ctrl+0.
 - The number at the bottom right opens a list of sizes, with **Page Width**, which is also in the **View** menu.
-- **View > Full Screen** (F11) leaves only the page: the bars come back when the pointer goes to the top, and Esc or F11 end it.
+- **View > Full Screen** (F11) leaves only the page: the bars come back when the pointer goes to the top or with **F10**, and Esc or F11 end it.
 - **View > Typewriter Scrolling** keeps the line that is being written in the middle of the window.
+
+## Without a mouse
+
+Every command is in the menus, which open with **F10**; the keys that go from one part of the window to another are in [Shortcuts](shortcuts.md#window).
 
 [Back to the manual](index.md)
 

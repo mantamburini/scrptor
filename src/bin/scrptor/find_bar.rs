@@ -128,6 +128,28 @@ impl FindBar {
         close.set_valign(gtk::Align::Start);
         content.append(&close);
         let root = gtk::Revealer::builder().child(&content).build();
+        // Tab does not stop at them.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let choices = [case.downgrade(), words.downgrade()];
+        keys.connect_key_pressed(move |_, key, _, held| {
+            let wanted = match key {
+                gdk::Key::c | gdk::Key::C => &choices[0],
+                gdk::Key::w | gdk::Key::W => &choices[1],
+                _ => return glib::Propagation::Proceed,
+            };
+            let modifiers = gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::SHIFT_MASK
+                | gdk::ModifierType::ALT_MASK;
+            match wanted.upgrade() {
+                Some(choice) if held & modifiers == gdk::ModifierType::ALT_MASK => {
+                    choice.set_active(!choice.is_active());
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        root.add_controller(keys);
         Self {
             root,
             find,

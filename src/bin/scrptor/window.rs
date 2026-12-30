@@ -1,5 +1,6 @@
 //! The main window: commands, keyboard, mouse and files.
 
+mod keyboard;
 mod mouse;
 
 use std::cell::{Cell, RefCell};
@@ -104,6 +105,7 @@ struct Editor {
     view: PageView,
     /// The bars above and below, which go away with the whole screen.
     bars: adw::ToolbarView,
+    menus: gtk::PopoverMenuBar,
     /// The line of the caret stays in the middle of the window.
     typewriter: Cell<bool>,
     scroller: gtk::ScrolledWindow,
@@ -652,6 +654,7 @@ impl Editor {
             title,
             view,
             bars,
+            menus: bar,
             typewriter: Cell::new(false),
             scroller,
             status,
@@ -726,6 +729,12 @@ impl Editor {
             }
         });
         let weak = Rc::downgrade(&editor);
+        editor.outline.connect_moved(move |place| {
+            if let Some(editor) = weak.upgrade() {
+                editor.navigate(|d| d.set_caret(place, false));
+            }
+        });
+        let weak = Rc::downgrade(&editor);
         editor.outline.connect_drag(move |from, before| {
             if let Some(editor) = weak.upgrade() {
                 editor.edit(|d| d.carry_section(from, before));
@@ -737,6 +746,7 @@ impl Editor {
                 editor.navigate(|d| d.set_caret(place, false));
             }
         });
+        editor.connect_leaving([&bottom, &toolbar, &below]);
         editor.connect_keyboard();
         editor.connect_mouse();
         editor.connect_drop();
@@ -1487,6 +1497,9 @@ impl Editor {
             }
             gdk::Key::Menu => self.open_menu_at_caret(),
             gdk::Key::F10 if extend => self.open_menu_at_caret(),
+            // Not to the button that closes the panel, which comes first.
+            gdk::Key::F6 if !extend && self.outline.focus() => {}
+            gdk::Key::F10 if self.window.is_fullscreen() => self.show_menus(),
             gdk::Key::BackSpace if ctrl => self.edit(|d| d.delete_word(false)),
             gdk::Key::Delete | gdk::Key::KP_Delete if ctrl => self.edit(|d| d.delete_word(true)),
             gdk::Key::BackSpace => self.edit(Document::backspace),
@@ -1532,13 +1545,16 @@ impl Editor {
             self.open_context_menu(
                 f64::from(rect.x()),
                 f64::from(rect.y() + rect.height() / 2.0),
+                true,
             );
         }
     }
 
-    fn open_context_menu(&self, x: f64, y: f64) {
+    /// The menu at a point. With the mouse the caret goes there; from the keyboard it is
+    /// already in its place, and so is the selection.
+    fn open_context_menu(&self, x: f64, y: f64, by_keys: bool) {
         self.view.grab_focus();
-        if self.is_current() && !self.is_selected(x, y) {
+        if !by_keys && self.is_current() && !self.is_selected(x, y) {
             self.perform(Move::Point {
                 x,
                 y,
@@ -2512,7 +2528,9 @@ impl Editor {
 
     /// Inserts an image from a file, or changes the one clicked last.
     async fn choose_image(&self) {
+        // Or the one that was selected with the arrows.
         let clicked = self.clicked_code.borrow().clone();
+        let clicked = clicked.or_else(|| self.document.borrow().selection());
         // Not in the condition below: the document would stay borrowed while waiting.
         let width = clicked
             .as_ref()

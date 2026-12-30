@@ -80,7 +80,7 @@ impl Editor {
         let editor = Rc::downgrade(self);
         menu.connect_pressed(move |_, _, x, y| {
             if let Some(editor) = editor.upgrade() {
-                editor.open_context_menu(x, y);
+                editor.open_context_menu(x, y, false);
             }
         });
         let middle = gtk::GestureClick::builder()

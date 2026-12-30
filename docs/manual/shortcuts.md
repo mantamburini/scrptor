@@ -34,6 +34,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Ctrl+Backspace, Ctrl+Delete | delete the word before or after |
 | Ctrl+F, Ctrl+H | find, replace |
 | Ctrl+G, Ctrl+Shift+G | next match, previous match |
+| Alt+C, Alt+W in the search bar | match case, whole words only |
 | F7 | check spelling |
 | Shift+F3 | small letters, a capital for each word, all capitals |
 | Ctrl+Shift+Space | non-breaking space |
@@ -91,9 +92,12 @@ The ones of Word where they exist. In the menus each command shows its own.
 | --- | --- |
 | F1, Ctrl+? | manual, list of the shortcuts |
 | F9 | document outline |
+| F6, Shift+F6 | from the page to the open panels, and back |
+| Ctrl+Tab, Ctrl+Shift+Tab | from the page to what is after or before it: panels and bars |
+| F10 | menus, also in full screen |
 | F11 | full screen |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size (also at the bottom right) |
 | Ctrl+Shift+K | code panel |
-| Esc | back to the page from the search bar, the code panel or a footnote |
+| Esc | back to the page from the bars, the panels or a footnote |
 
 [Back to the manual](index.md)
