@@ -3,6 +3,7 @@
 //! The `.typ` text is the only state. Every operation is a small textual edit, so
 //! whatever the editor does not understand is left exactly as it was.
 
+mod letters;
 mod moving;
 mod raw;
 
@@ -1358,7 +1359,7 @@ impl Document {
 
     /// Enter: new paragraph, new list item, or end of the list.
     pub fn enter(&mut self) -> Outcome {
-        if let Some(result) = self.raw_enter() {
+        if let Some(result) = self.raw_enter().or_else(|| self.start_rule()) {
             return result;
         }
         if self.selection().is_some() {

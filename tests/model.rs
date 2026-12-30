@@ -3517,6 +3517,55 @@ fn signs_typed_at_the_start_or_around_words() {
 }
 
 #[test]
+fn small_and_capital_letters() {
+    let next = |d: &mut Document| d.change_case().unwrap();
+    // One after the other, on the same words.
+    let mut d = open("a [[one #strong[t]wo l'ora]] b");
+    for expected in [
+        "One #strong[T]wo L'ora",
+        "ONE #strong[T]WO L'ORA",
+        "one #strong[t]wo l'ora",
+    ] {
+        next(&mut d);
+        assert_eq!(d.text(), format!("a {expected} b"));
+    }
+    check("say hel|lo", next, "say Hel|lo");
+    check("[[stra\u{df}e X]]", next, "STRASSE X|");
+    // Not the addresses and the code.
+    check(
+        "[[see https://a.org/b now]]",
+        next,
+        "See https://a.org/b Now|",
+    );
+    assert!(open("`ab|c`").change_case().is_err());
+    assert!(open("|").change_case().is_err());
+}
+
+#[test]
+fn a_space_that_does_not_break() {
+    let space = |d: &mut Document| d.hard_space().unwrap();
+    check("10|km", space, "10~|km");
+    check("10[[ ]]km", space, "10~|km");
+    check("`10|km`", space, "`10\u{a0}|km`");
+    // Alone in its line it would be an empty one.
+    assert!(open("a\n\n|~\n\nb").hard_space().is_err());
+}
+
+#[test]
+fn a_line_across_the_page() {
+    let mut d = open("a|\n\nb");
+    d.insert_rule().unwrap();
+    assert_eq!(d.text(), "a\n\n#line(length: 100%)\n\n\n\nb");
+    let mut d = open("|");
+    for _ in 0..3 {
+        d.insert("-").unwrap();
+    }
+    d.enter().unwrap();
+    d.insert("x").unwrap();
+    assert_eq!(d.text(), "#line(length: 100%)\n\nx");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

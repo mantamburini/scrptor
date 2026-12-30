@@ -179,6 +179,7 @@ struct Look {
     italic: bool,
     underline: bool,
     strike: bool,
+    highlight: bool,
     above: bool,
     below: bool,
     code: bool,
@@ -349,6 +350,7 @@ impl Reader {
             "i" | "em" | "cite" | "dfn" | "var" => self.look.italic = true,
             "u" | "ins" => self.look.underline = true,
             "s" | "strike" | "del" => self.look.strike = true,
+            "mark" => self.look.highlight = true,
             "sup" => self.look.above = true,
             "sub" => self.look.below = true,
             "code" | "kbd" | "samp" | "tt" => self.look.code = true,
@@ -729,11 +731,12 @@ fn write_piece(piece: &Piece, out: &mut String) {
 
 /// The formats, from the outermost, with their sign and their function.
 type Format = (fn(&Look) -> bool, Option<&'static str>, &'static str);
-const FORMATS: [Format; 6] = [
+const FORMATS: [Format; 7] = [
     (|l| l.bold, Some("*"), "strong"),
     (|l| l.italic, Some("_"), "emph"),
     (|l| l.underline, None, "underline"),
     (|l| l.strike, None, "strike"),
+    (|l| l.highlight, None, "highlight"),
     (|l| l.above, None, "super"),
     (|l| l.below, None, "sub"),
 ];
@@ -1024,9 +1027,10 @@ fn write_call(call: &LinkedNode, out: &mut String) {
         Some(Style::Italic) => "i",
         Some(Style::Underline) => "u",
         Some(Style::Strike) => "s",
+        Some(Style::Highlight) => "mark",
         Some(Style::Superscript) => "sup",
         Some(Style::Subscript) => "sub",
-        None => "",
+        Some(Style::SmallCaps) | None => "",
     };
     if !tag.is_empty() {
         write_tag(tag, "", call, out);

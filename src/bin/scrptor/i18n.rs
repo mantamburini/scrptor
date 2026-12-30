@@ -113,6 +113,7 @@ mod tests {
             include_str!("menus.rs"),
             include_str!("window.rs"),
             include_str!("setup.rs"),
+            include_str!("symbols.rs"),
             include_str!("find_bar.rs"),
             include_str!("code_panel.rs"),
             include_str!("picker.rs"),

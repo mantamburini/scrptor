@@ -155,6 +155,9 @@ pub fn bar() -> gio::Menu {
         ("menu-raw", "win.raw"),
         ("menu-superscript", "win.superscript"),
         ("menu-subscript", "win.subscript"),
+        ("menu-highlight", "win.highlight"),
+        ("menu-small-caps", "win.small-caps"),
+        ("menu-case", "win.case"),
         ("menu-clear-styles", "win.clear-styles"),
     ]);
     let alignment = section(&[
@@ -178,8 +181,14 @@ pub fn bar() -> gio::Menu {
             ("menu-footnote", "win.footnote"),
             ("menu-raw-block", "win.raw-block"),
             ("menu-page-break", "win.page-break"),
+            ("menu-rule", "win.rule"),
         ]),
     );
+    let signs = section(&[
+        ("menu-symbols", "win.symbols"),
+        ("menu-hard-space", "win.hard-space"),
+    ]);
+    insert.append_section(None, &signs);
     let lists = section(&[
         ("menu-contents", "win.contents"),
         ("menu-tables-list", "win.tables-list"),

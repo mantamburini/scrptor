@@ -213,3 +213,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Paragraphs, items, tables and quotes are moved up and down, duplicated and deleted with a key. Bold and the other formats work in the description of a term. |
 | 2026-12-30 | 1.11 | Text is pasted from browsers and word processors with its headings, lists, links, tables and formats, and copied to them in the same way. Paste Without Format takes only the words. |
 | 2026-12-30 | 1.11 | Raw text is written on the page: code among the words and blocks of code, with their own rules for Enter, Tab and signs. Headings, quotes and code start by typing `#`, `>` and backticks. |
+| 2026-12-30 | 1.11 | Highlight and small capitals; Change Case with Shift+F3; special characters in a window; non-breaking space; a line across the page, also with three hyphens and Enter. |

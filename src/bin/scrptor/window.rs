@@ -28,6 +28,7 @@ use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::setup;
+use crate::symbols;
 use crate::universe;
 use crate::worker::{self, Answer, Job, Jobs};
 
@@ -1626,6 +1627,21 @@ impl Editor {
         add("bold", |e| e.edit(|d| d.toggle(Style::Bold)));
         add("italic", |e| e.edit(|d| d.toggle(Style::Italic)));
         add("underline", |e| e.edit(|d| d.toggle(Style::Underline)));
+        add("highlight", |e| e.edit(|d| d.toggle(Style::Highlight)));
+        add("small-caps", |e| e.edit(|d| d.toggle(Style::SmallCaps)));
+        add("case", |e| e.edit(Document::change_case));
+        add("hard-space", |e| e.edit(Document::hard_space));
+        add("rule", |e| e.edit(Document::insert_rule));
+        add("symbols", |e| {
+            let editor = Rc::downgrade(e);
+            symbols::dialog(move |sign| {
+                if let Some(editor) = editor.upgrade() {
+                    editor.edit(|d| d.insert(sign));
+                    editor.view.grab_focus();
+                }
+            })
+            .present(Some(&e.window));
+        });
         add("strike", |e| e.edit(|d| d.toggle(Style::Strike)));
         add("superscript", |e| e.edit(|d| d.toggle(Style::Superscript)));
         add("subscript", |e| e.edit(|d| d.toggle(Style::Subscript)));

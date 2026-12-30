@@ -50,7 +50,7 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph, title or list item.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
-- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code. Undo works in the same way.
+- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three hyphens and Enter:** a line across the page. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code. Undo works in the same way.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
@@ -122,7 +122,7 @@ Typst only allows an item to go deeper if there is another item above it at the 
 
 ## Character formats
 
-Bold, italic, underline and strikethrough are in the toolbar; superscript and subscript in the **Format** menu. They can be combined.
+Bold, italic, underline and strikethrough are in the toolbar; superscript, subscript, **Highlight** (Ctrl+Shift+H) and **Small Capitals** in the **Format** menu. They can be combined.
 
 What is typed right after formatted words has their format. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
 
@@ -131,6 +131,8 @@ They act on the selection. Without a selection they act on the word with the car
 The number in the toolbar is the **size** of the characters: write another one and press Enter, or choose it from the arrow next to it. It is also in **Format > Size** and in the menu of the right button.
 
 **Format > Font and Colour** (Ctrl+D) gives another font, size or colour in a single window. To change the whole document use the [document settings](#document-settings) instead.
+
+**Format > Change Case** (Shift+F3) goes from small letters to a capital for each word, then to all capitals, then back.
 
 **Format > Clear Formatting** removes all of them from the selection or from the word.
 
@@ -184,6 +186,8 @@ A click selects an image, which gets a blue frame: Delete takes it away with its
 All in the **Insert** menu.
 
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
+- **Horizontal Line** draws a line as wide as the text; three hyphens and Enter do the same.
+- **Special Characters** (Ctrl+Alt+S) opens a window with the signs that are not on the keyboard: a click writes one. **Non-Breaking Space** (Ctrl+Shift+Space) keeps two words on the same line, as in 10 km.
 - **Page Break** (Ctrl+Enter) starts a new page. In a table, a quote or another block, which Typst does not divide by hand, it goes after it; in columns it is not possible.
 - **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
@@ -288,6 +292,10 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+R | cross-reference |
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
+| Ctrl+Shift+H | highlight |
+| Shift+F3 | small letters, a capital for each word, all capitals |
+| Ctrl+Shift+Space | non-breaking space |
+| Ctrl+Alt+S | special characters |
 | Ctrl+Shift+C, Ctrl+Alt+K | code, block of code |
 | Ctrl+Shift+T | new from template |
 | F7 | check spelling |

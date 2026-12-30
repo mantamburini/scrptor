@@ -8,6 +8,7 @@ mod outline;
 mod page_view;
 mod picker;
 mod setup;
+mod symbols;
 mod universe;
 mod window;
 mod worker;
@@ -62,6 +63,10 @@ fn main() -> glib::ExitCode {
             ("win.setup", "<Ctrl><Shift>p"),
             ("win.character", "<Ctrl>d"),
             ("win.underline", "<Ctrl>u"),
+            ("win.highlight", "<Ctrl><Shift>h"),
+            ("win.case", "<Shift>F3"),
+            ("win.hard-space", "<Ctrl><Shift>space"),
+            ("win.symbols", "<Ctrl><Alt>s"),
             ("win.raw", "<Ctrl><Shift>c"),
             ("win.raw-block", "<Ctrl><Alt>k"),
             ("win.superscript", "<Ctrl>period"),

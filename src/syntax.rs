@@ -33,17 +33,21 @@ pub enum Style {
     Strike,
     Superscript,
     Subscript,
+    Highlight,
+    SmallCaps,
 }
 
 impl Style {
     /// Every style.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Bold,
         Self::Italic,
         Self::Underline,
         Self::Strike,
         Self::Superscript,
         Self::Subscript,
+        Self::Highlight,
+        Self::SmallCaps,
     ];
 
     /// The markup delimiter, if there is one.
@@ -64,6 +68,8 @@ impl Style {
             Self::Strike => "strike",
             Self::Superscript => "super",
             Self::Subscript => "sub",
+            Self::Highlight => "highlight",
+            Self::SmallCaps => "smallcaps",
         }
     }
 
@@ -351,6 +357,7 @@ const BLOCK_CALLS: &[&str] = &[
     "bibliography",
     "pagebreak",
     "colbreak",
+    "line",
 ];
 
 /// Whether the expression is a table, a figure or another block with no text around.
