@@ -324,3 +324,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 2.5 | A table inserted before other text no longer leaves two empty lines in the code. |
 | 2026-12-30 | 1.11 | Enter and then Backspace in bold words give back the same code: when two paragraphs join, two texts with the same format become one. |
 | 2026-12-30 | 2.9 | Justify, with a formula on a line of its own in the selection, made it disappear from the page: Typst does not take one in a justified paragraph. |
+| 2026-12-30 | 1.2 | What is cut and pasted in the same place comes back exactly as it was. |

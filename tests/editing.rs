@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, Layout};
 use scrptor::map::Hit;
-use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER, Position};
+use scrptor::model::{Alignment, Copied, Document, ListKind, Look, PLACEHOLDER, Position};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use typst::layout::{Frame, FrameItem};
@@ -228,7 +228,11 @@ const COMMANDS: &[Command] = &[
     ("cut", |d, _| _ = d.cut()),
     ("cut, paste", |d, _| {
         if let Ok(copied) = d.cut() {
-            _ = d.paste(&copied);
+            // As from another place: in this one the text only comes back.
+            _ = d.paste(&Copied {
+                plain: format!("{} ", copied.plain),
+                ..copied
+            });
         }
     }),
     ("move to the end", |d, _| {
@@ -414,7 +418,9 @@ fn judge(
             return String::new();
         }
         // It was already so.
-        let old = Document::new(&old_text);
+        let mut old = Document::new(&old_text);
+        // Without the mark of the caret, a label can have nothing to be of.
+        old.set_caret(old_text.len(), false);
         if e.split("; ").all(missing) && look(engine, &old).is_err() {
             return String::new();
         }
@@ -504,12 +510,27 @@ fn judge(
                 }
             }
         }
+        "cut" if selected.is_some() && doc.text() != old_text => {
+            let mut back = Document::new(&old_text);
+            let range = selected.clone().unwrap_or_default();
+            back.set_caret(range.start, false);
+            back.set_caret(range.end, true);
+            if let Ok(copied) = back.cut()
+                && (back.paste(&copied).is_err() || back.text() != old_text)
+            {
+                return fail("pasted in the same place, it does not come back");
+            }
+        }
         "cut, paste" if selected.is_some() => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }
             let paragraphs = |t: &str| t.split("\n\n").filter(|p| !p.trim().is_empty()).count();
-            if paragraphs(doc.text()) != paragraphs(&old_text) {
+            // From the middle of a note or of a cell to the text around, the place to paste
+            // is not inside of it any more.
+            if !selected_words.contains(['[', ']'])
+                && paragraphs(doc.text()) != paragraphs(&old_text)
+            {
                 return fail("paragraphs are joined or divided");
             }
         }
@@ -520,6 +541,8 @@ fn judge(
             if !old_text.contains("outline")
                 && plain(&new).replace(['•', '‣'], "") != plain(&old).replace(['•', '‣'], "")
                 && !old_text.contains("+ ")
+                // The heading left above has a number too.
+                && !old_text.contains("numbering")
             {
                 return fail("text appears or disappears");
             }

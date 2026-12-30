@@ -111,6 +111,18 @@ pub struct Document {
     redo: Vec<Change>,
     /// Undo depth at the last save; `None` if that state is unreachable.
     saved: Option<usize>,
+    last_cut: Option<LastCut>,
+}
+
+/// The last thing cut: pasted where it was, it comes back exactly as it was.
+#[derive(Clone)]
+struct LastCut {
+    copied: Copied,
+    before: Source,
+    /// Where the selection ended.
+    end: usize,
+    after: Source,
+    caret: usize,
 }
 
 impl Document {
@@ -124,6 +136,7 @@ impl Document {
             lowest: 0,
             redo: Vec::new(),
             saved: Some(0),
+            last_cut: None,
         };
         doc.caret = doc.first_position();
         doc.anchor = doc.caret;
@@ -2526,8 +2539,34 @@ impl Document {
     /// Copies the selection and deletes it.
     pub fn cut(&mut self) -> Result<Copied, Refusal> {
         let copied = self.copy().ok_or(Refusal::Nothing)?;
+        let (before, end) = (self.source.clone(), self.caret.max(self.anchor));
         self.delete_selection()?;
+        self.last_cut = Some(LastCut {
+            copied: copied.clone(),
+            before,
+            end,
+            after: self.source.clone(),
+            caret: self.caret,
+        });
         Ok(copied)
+    }
+
+    /// Pastes what was just cut in the place it was cut from; false if it is not so.
+    fn put_back(&mut self, copied: &Copied) -> bool {
+        let here = |cut: &&LastCut| {
+            (self.caret, self.anchor) == (cut.caret, cut.caret)
+                && cut.copied == *copied
+                && cut.after.text() == self.text()
+        };
+        let Some(cut) = self.last_cut.as_ref().filter(here).cloned() else {
+            return false;
+        };
+        let selection = (self.caret, self.anchor);
+        self.source = cut.before;
+        self.caret = self.canonical(cut.end);
+        self.anchor = self.caret;
+        self.keep(cut.after.text(), selection, false);
+        true
     }
 
     /// Pastes the cells of a spreadsheet as a table, in a figure as the other ones.
@@ -2705,6 +2744,9 @@ impl Document {
 
     /// Pastes something copied from the editor, with its formatting.
     pub fn paste(&mut self, copied: &Copied) -> Outcome {
+        if self.put_back(copied) {
+            return Ok(());
+        }
         if let Some(result) = self.raw_insert(&copied.plain, false) {
             return result;
         }
@@ -6270,7 +6312,13 @@ impl Document {
             whole(&LinkedNode::new(self.source.root()), anchor)
         };
 
-        let (start, old_part, new_part) = difference(&old, self.text());
+        self.keep(&old, selection, typing);
+        Ok(())
+    }
+
+    /// Remembers the change from the text and the selection of before, to undo it.
+    fn keep(&mut self, old: &str, selection: (usize, usize), typing: bool) {
+        let (start, old_part, new_part) = difference(old, self.text());
         let change = Change {
             start,
             old: old_part.to_owned(),
@@ -6284,7 +6332,6 @@ impl Document {
             self.saved = None;
         }
         self.record(change);
-        Ok(())
     }
 
     /// An address goes on until the next space: a command or a sign right after it would
