@@ -135,27 +135,6 @@ impl Document {
         })
     }
 
-    /// Makes a line across the page of a paragraph of three hyphens, when it ends.
-    pub(super) fn start_rule(&mut self) -> Option<Outcome> {
-        if self.selection().is_some() || !self.text()[..self.caret].ends_with("--") {
-            return None;
-        }
-        let root = LinkedNode::new(self.source.root());
-        let markup = self.enclosing_markup(&root);
-        let block = super::blocks(self.text(), &markup, &(self.caret..self.caret));
-        let block = block.first().filter(|b| !b.marked)?;
-        let words = self.text()[block.start..block.end].trim_end();
-        if words.replace('\\', "") != "---" {
-            return None;
-        }
-        let range = block.start..block.start + words.len();
-        Some(self.as_one_step(|d| {
-            let start = range.start;
-            d.commit(vec![Edit::new(range, "")], Some(start), false)?;
-            d.insert_rule()
-        }))
-    }
-
     /// Adds a line as wide as the text.
     pub fn insert_rule(&mut self) -> Outcome {
         self.insert_block("#line(length: 100%)")

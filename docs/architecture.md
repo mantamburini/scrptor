@@ -16,7 +16,7 @@
 | `src/model/raw.rs` | code written on the page, which has rules of its own |
 | `src/model/moving.rs` | paragraphs moved, duplicated and deleted |
 | `src/model/sections.rs` | headings moved with all that is under them |
-| `src/model/typed.rs` | formulas, links and tables that start from the signs typed |
+| `src/model/typed.rs` | formulas that start from the signs typed |
 | `src/model/marks.rs` | words pasted across the edge of a format, formats typed as signs or copied |
 | `src/model/letters.rs` | capitals, special characters, lines across the page |
 | `src/model/lists.rs` | number that a list starts from |

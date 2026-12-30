@@ -158,7 +158,7 @@ const COMMANDS: &[Command] = &[
     ("section back", |d, _| _ = d.shift_section(false)),
     ("signs", |d, _| {
         let group = d.start_group();
-        for key in "so $a^2$ *b* __c__ [d](x.org) `e` ==f== ".chars() {
+        for key in "so $a^2$ *b* _c_ `e` ".chars() {
             let key = key.to_string();
             if d.insert(&key).is_ok() {
                 d.read_signs(&key);

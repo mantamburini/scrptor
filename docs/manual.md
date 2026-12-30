@@ -49,11 +49,15 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it goes up one level, and from the first one it ends the list. On an empty line it adds another one, which Backspace takes away. In the middle of a heading it makes two headings; at the start it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph, title or list item.
-- **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
-- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three hyphens and Enter:** a line across the page. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code.
-- **`*bold*`** or `**bold**`, **`_italic_`**, `~~strikethrough~~` and `==highlight==`: the words between the signs take the format when the last one is typed. Undo works in the same way.
+The signs of Typst work while typing, and only those: the ones of Markdown (`#`, `>`, `**`, `[words](address)`...) stay as they are typed. If a sign was wanted as it is, one Undo brings it back.
+
+- **At the start of a paragraph, with a space after them:** `-` starts a list, `+` or `1.` a numbered list, `=`, `==` and `===` a heading of that level.
+- **`*bold*`** and **`_italic_`**: the words take the format when the second sign is typed.
+- **`` `code` ``:** code among the words. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them.
 - **`$x^2$`:** a formula, when the second sign is typed; `$ x^2 $`, with the spaces and alone in its paragraph, is a formula on a line of its own. Prices such as $5 stay as they are.
-- **`[words](address)`:** a link. **`| a | b |` and Enter:** a table with these words in the first row.
+
+Other keys:
+
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
@@ -201,7 +205,7 @@ A click selects an image, which gets a blue frame: Delete takes it away with its
 All in the **Insert** menu.
 
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
-- **Horizontal Line** draws a line as wide as the text; three hyphens and Enter do the same.
+- **Horizontal Line** draws a line as wide as the text.
 - **Special Characters** (Ctrl+Alt+S) opens a window with the signs that are not on the keyboard: a click writes one. **Non-Breaking Space** (Ctrl+Shift+Space) keeps two words on the same line, as in 10 km.
 - **Page Break** (Ctrl+Enter) starts a new page. In a table, a quote or another block, which Typst does not divide by hand, it goes after it; in columns it is not possible.
 - **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.

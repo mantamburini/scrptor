@@ -3501,9 +3501,9 @@ fn signs_typed_at_the_start_or_around_words() {
         text.insert(d.caret(), '|');
         assert_eq!(text, expected, "from {keys:?}");
     };
-    typed("|", "## A\nb", "== A\n\nb|");
+    typed("|", "== A\nb", "== A\n\nb|");
     typed("|", "=== A", "=== A|");
-    typed("|", "> a", "#quote(block: true)[a|]");
+    typed("|", "+ a", "+ a|");
     typed("|", "see `a*b` c", "see `a*b` c|");
     typed("|", "``a`` b", "\\`\\`a\\`\\` b|");
     typed(
@@ -3512,8 +3512,7 @@ fn signs_typed_at_the_start_or_around_words() {
         "```rust\nf\n  g\n```\n\nb|\n\nz",
     );
     typed("|", "see *a b* c", "see *a b* c|");
-    typed("|", "**a** _b_ __c__", "*a* _b_ *c*|");
-    typed("|", "~~a~~ and ==b==.", "#strike[a] and #highlight[b].|");
+    typed("|", "*a* _b_ c", "*a* _b_ c|");
     typed("- |", "*a*: b", "- *a*: b|");
     typed("|", "(_a_)", "(_a_)|");
     typed("|", "2 * 3 * 4", "2 \\* 3 \\* 4|");
@@ -3571,13 +3570,59 @@ fn a_line_across_the_page() {
     let mut d = open("a|\n\nb");
     d.insert_rule().unwrap();
     assert_eq!(d.text(), "a\n\n#line(length: 100%)\n\n\n\nb");
-    let mut d = open("|");
-    for _ in 0..3 {
-        d.insert("-").unwrap();
+}
+
+#[test]
+fn the_signs_of_markdown_are_only_letters() {
+    for keys in [
+        "# a",
+        "## a",
+        "> a",
+        "* a",
+        "1) a",
+        "**a** b",
+        "__a__ b",
+        "~~a~~ b",
+        "==a== b",
+        "[a](x.org) b",
+        "| a | b |\nc",
+        "---\nc",
+    ] {
+        let mut d = Document::new("");
+        for c in keys.chars() {
+            if c == '\n' {
+                d.enter().unwrap();
+            } else {
+                d.insert(&c.to_string()).unwrap();
+                d.read_signs(&c.to_string());
+            }
+        }
+        let text = d.text().to_owned();
+        for made in [
+            "#quote",
+            "#strike",
+            "#highlight",
+            "#link",
+            "table(",
+            "#line",
+            "#strong",
+        ] {
+            assert!(!text.contains(made), "from {keys:?}: {text}");
+        }
+        let root = typst::syntax::parse(&text);
+        assert!(
+            root.children().all(|n| !matches!(
+                n.kind(),
+                typst::syntax::SyntaxKind::Heading
+                    | typst::syntax::SyntaxKind::ListItem
+                    | typst::syntax::SyntaxKind::EnumItem
+                    | typst::syntax::SyntaxKind::Strong
+                    | typst::syntax::SyntaxKind::Emph
+            )),
+            "from {keys:?}: {text}"
+        );
+        println!("{keys:?} -> {text:?}");
     }
-    d.enter().unwrap();
-    d.insert("x").unwrap();
-    assert_eq!(d.text(), "#line(length: 100%)\n\nx");
 }
 
 #[test]
@@ -3900,7 +3945,7 @@ fn an_indented_list_stays_under_its_paragraph() {
 }
 
 #[test]
-fn formulas_links_and_tables_are_typed() {
+fn formulas_are_typed() {
     let page = |keys: &str| {
         let mut d = Document::new("");
         for c in keys.chars() {
@@ -3923,21 +3968,6 @@ fn formulas_links_and_tables_are_typed() {
         ("$USD$ ", "\\$USD\\$ "),
         ("$alpha + #$ ", "\\$alpha + \\#\\$ "),
         ("so $ a $", "so \\$ a \\$"),
-        ("[my *own* site](x.org), ", "\\[my *own* site\\](x.org), "),
-        (
-            "[my site](x.org), ok",
-            "#link(\"https://x.org\")[my site], ok",
-        ),
-        (
-            "[site](https://x.org/a_b).",
-            "#link(\"https://x.org/a_b\")[site].",
-        ),
-        ("[1](see)", "\\[1\\](see)"),
-        (
-            "| a | b* |\nc",
-            "#figure(table(\n  columns: (1fr, 1fr),\n  table.header([a], [b\\*]),\n  [c], [],\n))",
-        ),
-        ("|a|\nb", "|a|\n\nb"),
     ] {
         let d = page(keys);
         assert!(d.text().contains(expected), "from {keys:?}: {}", d.text());

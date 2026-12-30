@@ -707,7 +707,7 @@ impl Document {
         result
     }
 
-    /// Makes a list, a heading or a quote of a paragraph that starts with the sign of one,
+    /// Makes a list or a heading of a paragraph that starts with the sign Typst has for it,
     /// just typed. It is a step of its own: Undo leaves the sign as it is.
     pub fn start_block(&mut self) -> Outcome {
         let root = LinkedNode::new(self.source.root());
@@ -723,8 +723,8 @@ impl Document {
         let typed = block.start.min(self.caret)..self.caret;
         let written = &self.text()[typed.clone()];
         let sign = match written {
-            "\\- " | "\\* " | "• " => "- ",
-            "1\\. " | "1) " => "+ ",
+            "\\- " => "- ",
+            "\\+ " | "1\\. " => "+ ",
             _ => "",
         };
         if !sign.is_empty() {
@@ -735,17 +735,11 @@ impl Document {
         let level = ["= ", "== ", "=== "]
             .iter()
             .position(|sign| written == *sign);
-        let level = level.or_else(|| ["# ", "## ", "### "].iter().position(|s| written == *s));
-        if level.is_none() && written != "> " {
-            return Err(Refusal::Nothing);
-        }
+        let level = level.ok_or(Refusal::Nothing)? + 1;
         self.as_one_step(|d| {
             let start = typed.start;
             d.commit(vec![Edit::new(typed, "")], Some(start), false)?;
-            match level {
-                Some(level) => d.set_heading(level + 1),
-                None => d.toggle_quote(),
-            }
+            d.set_heading(level)
         })
     }
 
@@ -1399,11 +1393,7 @@ impl Document {
 
     /// Enter: new paragraph, new list item, or end of the list.
     pub fn enter(&mut self) -> Outcome {
-        if let Some(result) = self
-            .raw_enter()
-            .or_else(|| self.start_rule())
-            .or_else(|| self.start_table())
-        {
+        if let Some(result) = self.raw_enter() {
             return result;
         }
         if self.selection().is_some() {

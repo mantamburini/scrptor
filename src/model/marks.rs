@@ -138,14 +138,12 @@ impl Document {
             " " => self.start_block(),
             "`" => self.close_raw(),
             "$" => self.close_formula(),
-            ")" => self.close_link(),
-            "*" | "_" | "~" | "=" => self.close_marks(typed.chars().next().unwrap_or_default()),
+            "*" | "_" => self.close_marks(typed.chars().next().unwrap_or_default()),
             _ => Ok(()),
         };
     }
 
-    /// `*bold*`, `_italic_`, `**bold**`, `~~strike~~` and `==highlight==`, when the last
-    /// sign has been typed.
+    /// `*bold*` and `_italic_`, the signs of Typst, when the last one has been typed.
     fn close_marks(&mut self, sign: char) -> Outcome {
         let end = self.caret;
         let signs = self.signs_before()?;
@@ -155,10 +153,8 @@ impl Document {
         };
         let size = run(signs.len());
         let style = match (sign, size) {
-            ('*', 1 | 2) | ('_', 2) => Style::Bold,
+            ('*', 1) => Style::Bold,
             ('_', 1) => Style::Italic,
-            ('~', 2) => Style::Strike,
-            ('=', 2) => Style::Highlight,
             _ => return Err(Refusal::Nothing),
         };
         let close = signs.len() - size;
