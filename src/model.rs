@@ -3020,10 +3020,30 @@ impl Document {
     /// lists, quotes and the like.
     fn stands_alone(&self, root: &LinkedNode, block: &Block) -> bool {
         let range = block.start..block.end;
-        !block.marked
-            && ["pagebreak", "colbreak", "outline", "bibliography"]
-                .iter()
-                .any(|name| has_call(root, &range, name))
+        if block.marked || !self.text()[range.clone()].contains('#') {
+            return false;
+        }
+        let known = ["page", "pagebreak", "colbreak", "outline", "bibliography"];
+        let mut names: Vec<String> = known.map(str::to_owned).into();
+        // The functions of the document that have one of them inside.
+        for binding in root.children() {
+            if binding.kind() == SyntaxKind::LetBinding
+                && names
+                    .iter()
+                    .any(|n| has_call(&binding, &binding.range(), n))
+                && let Some(name) = binding
+                    .children()
+                    .find_map(|c| match c.kind() {
+                        SyntaxKind::Ident => Some(c),
+                        SyntaxKind::Closure => c.children().next(),
+                        _ => None,
+                    })
+                    .filter(|c| c.kind() == SyntaxKind::Ident)
+            {
+                names.push(name.leaf_text().to_string());
+            }
+        }
+        names.iter().any(|name| has_call(root, &range, name))
     }
 
     /// Aligns the selected paragraphs. Left is how they are without a command.
@@ -3488,7 +3508,9 @@ impl Document {
             let edit = Edit::new(self.caret..self.caret, format!("{open}]"));
             return self.commit(vec![edit], Some(self.caret + open.len()), false);
         };
-        if found.iter().any(|b| self.stands_alone(&root, b)) {
+        // The rules of a page do not work inside something else.
+        let rules = self.text()[first.start..last.end].contains("#set page");
+        if rules || found.iter().any(|b| self.stands_alone(&root, b)) {
             return Err(Refusal::Code);
         }
         // An empty item at the end needs the space after its sign.
@@ -3893,10 +3915,16 @@ impl Document {
         };
         let (row, column) = (row.min(changed.rows - 1), column.min(changed.columns - 1));
         let cell = changed.cells.iter().find(|c| c.covers(row, column));
-        let Some(content) = cell.and_then(|c| c.content.as_ref()) else {
-            return Ok(());
+        // One made by code cannot be written in: the nearest that can, or what follows.
+        let near = || {
+            let cells = changed.cells.iter().filter(|c| c.content.is_some());
+            cells.min_by_key(|c| (c.row.abs_diff(row), c.column.abs_diff(column)))
         };
-        self.caret = content.end - 1;
+        let cell = cell.filter(|c| c.content.is_some()).or_else(near);
+        self.caret = match cell.and_then(|c| c.content.as_ref()) {
+            Some(content) => content.end - 1,
+            None => self.step_right(changed.range.end),
+        };
         self.anchor = self.caret;
         if let Some(last) = self.undo.last_mut() {
             last.after = (self.caret, self.anchor);
@@ -4026,6 +4054,9 @@ impl Document {
     /// Refers to a place returned by [`Document::places`], giving it a label if it has
     /// none. Headings without numbers are referred to by their text.
     pub fn insert_reference(&mut self, place: &Place) -> Outcome {
+        if !place.is_reachable() {
+            return Err(Refusal::Code);
+        }
         let root = LinkedNode::new(self.source.root());
         let pos = self.selection().map_or(self.caret, |s| s.end);
         if in_code(&root, pos) {
@@ -5779,7 +5810,7 @@ fn without_page_breaks(code: &str) -> String {
     let root = LinkedNode::new(source.root());
     let mut out = code.to_owned();
     for node in root.children().rev() {
-        let alone = ["pagebreak", "outline", "bibliography"]
+        let alone = ["page", "pagebreak", "outline", "bibliography"]
             .iter()
             .any(|name| call_name_is(&node, name));
         if alone {
@@ -5958,7 +5989,8 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
         "linebreak",
         "lorem",
     ];
-    const BLOCKS: [&str; 24] = [
+    const BLOCKS: [&str; 25] = [
+        "page",
         "align",
         "block",
         "par",
@@ -6499,7 +6531,10 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
         let Some(r) = run.take() else { return };
         let slice = &text[r.clone()];
         let start = r.start + slice.len() - slice.trim_start().len();
-        let end = r.start + slice.trim_end_matches(['\n', '\t']).len();
+        // What comes in front of the next line, indented or not, is not of this one.
+        let words = slice.trim_end().len();
+        let rest = &slice[words..];
+        let end = r.start + words + rest.find('\n').unwrap_or(rest.trim_end_matches('\t').len());
         if start < end {
             all.push(Block {
                 start,

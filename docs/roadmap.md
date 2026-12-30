@@ -230,3 +230,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | A line typed in place of the one after a comment no longer ends in the comment. |
 | 2026-12-30 | 1.11 | Numbered lists start from any number. Full screen, and the line that is written kept in the middle of the window. |
 | 2026-12-30 | 1.11 | The borders of the columns are dragged with the mouse; a double click fits a column to its words. |
+| 2026-12-30 | 1.1 | Pages made by `#page` and the rules of a page do not end in headings, lists and quotes. |
+| 2026-12-30 | 1.1 | Tried on more real documents: functions of the writer with a page break inside do not go in lists and quotes, no labels in a `#let`, no caret in the cells made by code. |
+| 2026-12-30 | 1.1 | A heading, a quote or an alignment on a paragraph no longer takes in the indented list under it. |

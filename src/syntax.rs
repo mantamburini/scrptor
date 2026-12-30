@@ -365,6 +365,7 @@ const BLOCK_CALLS: &[&str] = &[
     "image",
     "outline",
     "bibliography",
+    "page",
     "pagebreak",
     "colbreak",
     "line",

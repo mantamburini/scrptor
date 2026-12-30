@@ -1851,7 +1851,8 @@ impl Editor {
     // ------------------------------------------ references, citations, formulas
 
     async fn choose_place(&self) {
-        let places = self.document.borrow().places();
+        let mut places = self.document.borrow().places();
+        places.retain(scrptor::references::Place::is_reachable);
         if places.is_empty() {
             return self.alert(&tr("place-none"), &tr("place-none-body"));
         }

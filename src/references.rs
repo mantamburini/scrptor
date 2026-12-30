@@ -28,6 +28,9 @@ pub struct Place {
     pub level: usize,
     /// Where the text of a heading starts.
     pub start: usize,
+    /// In the value of a `#let`, which can be shown more than once: a label written there
+    /// would be too.
+    pub(crate) repeated: bool,
     /// Where a label goes.
     pub(crate) end: usize,
 }
@@ -92,10 +95,22 @@ fn collect(node: &LinkedNode, shown: &dyn Fn(&LinkedNode) -> String, out: &mut V
                 kind,
                 text: text.split_whitespace().collect::<Vec<_>>().join(" "),
                 label,
+                repeated: false,
                 end: child.range().end,
             });
         }
+        let first = out.len();
         collect(child, shown, out);
+        if child.kind() == SyntaxKind::LetBinding {
+            out[first..].iter_mut().for_each(|p| p.repeated = true);
+        }
+    }
+}
+
+impl Place {
+    /// Whether a reference can lead to it.
+    pub fn is_reachable(&self) -> bool {
+        self.label.is_some() || !self.repeated
     }
 }
 

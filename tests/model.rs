@@ -3835,6 +3835,71 @@ fn a_list_starts_from_another_number() {
 }
 
 #[test]
+fn whole_pages_do_not_go_in_paragraphs() {
+    let mut d = open("[[A\n\n#page(header: none)[In]\n\nB]]");
+    d.set_heading(1).unwrap();
+    assert_eq!(d.text(), "= A\n\n#page(header: none)[In]\n\n= B");
+    let mut d = open("[[A\n\n#page[In]\n\nB]]");
+    d.toggle_list(ListKind::Numbered).unwrap();
+    assert_eq!(d.text(), "+ A\n\n#page[In]\n\n+ B");
+    for text in [
+        "[[A\n\n#page[In]\n\nB]]",
+        "[[A\n\n#set page(numbering: \"1\")\n\nB]]",
+    ] {
+        assert!(open(text).toggle_quote().is_err());
+    }
+}
+
+#[test]
+fn the_caret_leaves_cells_made_by_code() {
+    let mut d = open("#grid(columns: 2, [a|], [b], [c], stack(x), stack(y), [d])\n\nEnd");
+    d.change_table(TableChange::DeleteRow).unwrap();
+    assert_eq!(
+        show(&d),
+        "#grid(columns: 2, [c|], stack(x), stack(y), [d])\n\nEnd"
+    );
+    let mut d = open("#grid(columns: 2, [a|], [b], stack(x), stack(y))\n\nEnd");
+    d.change_table(TableChange::DeleteRow).unwrap();
+    d.insert("x").unwrap();
+    assert!(d.text().ends_with("xEnd"), "{}", d.text());
+}
+
+#[test]
+fn functions_with_a_page_break_stay_out_of_lists() {
+    let part = "#let part(title) = {\n  pagebreak()\n  title\n}\n#let day(x) = part[Day #x]\n\n";
+    let mut d = open(&format!("{part}[[A\n\n#day[one]\n\nB]]"));
+    d.toggle_list(ListKind::Bulleted).unwrap();
+    assert_eq!(d.text(), format!("{part}- A\n\n#day[one]\n\n- B"));
+    let mut d = open(&format!("{part}#day[one]|"));
+    assert!(d.toggle_quote().is_err());
+    // What is written once and shown in more places cannot have a name.
+    let d = open("#let song = [\n  == Song\n]\n\n#song\n#song\n\n= Title\n\n|");
+    let places = d.places().into_iter().filter(|p| p.is_reachable());
+    assert_eq!(places.map(|p| p.text).collect::<Vec<_>>(), ["Title"]);
+}
+
+#[test]
+fn an_indented_list_stays_under_its_paragraph() {
+    let text = "#box[\n  A|b\n  - c\n  - d\n]";
+    let styled = |command: fn(&mut Document)| {
+        let mut d = open(text);
+        command(&mut d);
+        d.text().to_owned()
+    };
+    let list = "\n  - c\n  - d\n]";
+    assert_eq!(
+        styled(|d| d.set_heading(1).unwrap()),
+        format!("#box[\n  = Ab{list}")
+    );
+    let quote = styled(|d| d.toggle_quote().unwrap());
+    assert_eq!(quote, format!("#box[\n  #quote(block: true)[Ab]{list}"));
+    let numbers = styled(|d| d.toggle_list(ListKind::Numbered).unwrap());
+    assert_eq!(numbers, format!("#box[\n  + Ab{list}"));
+    let center = styled(|d| d.set_alignment(Alignment::Center).unwrap());
+    assert_eq!(center, format!("#box[\n  #align(center)[Ab]{list}"));
+}
+
+#[test]
 fn an_empty_aligned_line_goes_away_alone() {
     let delete = |d: &mut Document| _ = d.delete_forward();
     let backspace = |d: &mut Document| _ = d.backspace();
