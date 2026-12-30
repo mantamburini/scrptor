@@ -7,7 +7,7 @@ use std::sync::Arc;
 use scrptor::engine::{Engine, Layout, Reached, render};
 use scrptor::map::{Hit, Spot};
 use scrptor::model::Document;
-use scrptor::project::{Change, Project, Trouble, find_mains, from_disk};
+use scrptor::project::{Change, Project, Trouble, find_books, find_mains, from_disk};
 use scrptor::quick::{Base, Quick};
 use scrptor::references::PlaceKind;
 use scrptor::search::Query;
@@ -583,6 +583,41 @@ fn the_pdf_of_a_chapter_has_the_numbers_of_the_book() {
             .pdf_of(TWO, &book.path("chapters/three.typ"))
             .is_err()
     );
+}
+
+#[test]
+fn the_first_and_the_last_words_of_the_book() {
+    let book = Book::new("edges");
+    let layout = book.lay_out("chapters/two.typ", TWO);
+    let (file, offset, spot) = layout.edge(false).unwrap();
+    assert_eq!((book.name(&file).as_str(), spot.page), ("cover.typ", 0));
+    assert_eq!(offset, FILES[1].1.find("A cover").unwrap());
+    let last = layout.document.pages().len() - 1;
+    // The bibliography is not written in any file: the last words before it.
+    let (file, offset, spot) = layout.edge(true).unwrap();
+    assert_eq!(book.name(&file), "chapters/six.typ");
+    assert_eq!(offset, SIX.trim_end().len());
+    assert!(spot.page <= last);
+}
+
+#[test]
+fn a_book_is_what_nobody_includes() {
+    let book = Book::new("books");
+    let books = |file: &str| -> Vec<_> {
+        let books = find_books(&book.path(file), &from_disk);
+        books.iter().map(|path| book.name(path)).collect()
+    };
+    let stones = "chapters/four/stones.typ";
+    assert_eq!(books("main.typ"), [""; 0]);
+    assert_eq!(books(stones), ["main.typ"]);
+    book.write("proof.typ", "#include \"chapters/four.typ\"");
+    book.write("all.typ", "#include \"proof.typ\"");
+    assert_eq!(books(stones), ["main.typ", "all.typ"]);
+    // Each of these is in the other.
+    book.write("a.typ", "#include \"b.typ\"");
+    book.write("b.typ", "#include \"a.typ\"\n#include \"c.typ\"");
+    book.write("c.typ", "Alone");
+    assert_eq!(books("c.typ").len(), 2);
 }
 
 #[test]

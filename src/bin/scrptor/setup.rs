@@ -9,7 +9,7 @@ use scrptor::engine::font_families;
 use scrptor::model::{Look, Looks};
 use scrptor::settings::{self, Margins, NUMBER_PLACES, Setting, Settings};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_with};
 
 /// What applies a change to the document.
 type Apply = Rc<dyn Fn(Setting)>;
@@ -352,8 +352,13 @@ pub async fn ask_character(
     changes
 }
 
-/// Builds the window; every change is passed to `apply` at once.
-pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::PreferencesDialog {
+/// Builds the window; every change is passed to `apply` at once. `file` is the name of the
+/// file with the settings, if it is not the one being written.
+pub fn dialog(
+    settings: &Settings,
+    file: Option<&str>,
+    apply: impl Fn(Setting) + 'static,
+) -> adw::PreferencesDialog {
     let apply: Apply = Rc::new(apply);
     let send = |make: fn(String) -> Setting| {
         let apply = apply.clone();
@@ -593,6 +598,10 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         .content_width(600)
         .build();
     for page in [&page, &text, &titles, &around] {
+        if let Some(file) = file {
+            // Said on every page, because each is seen alone.
+            page.set_description(&tr_with("setup-file", "file", file));
+        }
         dialog.add(page);
     }
     dialog.set_focus(Some(&paper));

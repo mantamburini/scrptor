@@ -184,6 +184,34 @@ impl Layout {
         }
     }
 
+    /// The first place where something is written, or the last, in whatever file.
+    pub fn edge(&self, last: bool) -> Option<(PathBuf, usize, Spot)> {
+        let pages = 0..self.document.pages().len();
+        let maps: Vec<_> = self
+            .sources
+            .keys()
+            .filter_map(|file| Some((*file, self.map_of(*file)?)))
+            .collect();
+        let on_page = |page: usize| {
+            let lines = maps
+                .iter()
+                .filter_map(|(file, map)| Some((map.line_after(page, None, !last)?, *file, map)));
+            let order = |a: &(f32, _, _), b: &(f32, _, _)| a.0.total_cmp(&b.0);
+            let (line, file, map) = match last {
+                true => lines.max_by(order)?,
+                false => lines.min_by(order)?,
+            };
+            // Far off the page, but not so far that distances lose precision.
+            let x = if last { 1.0e5 } else { -1.0e5 };
+            let (offset, spot) = map.on_line(&self.text(file)?, page, x, line)?;
+            Some((self.root.path(file), offset, spot))
+        };
+        match last {
+            true => pages.rev().find_map(on_page),
+            false => pages.into_iter().find_map(on_page),
+        }
+    }
+
     /// The pages from the first to the last with something of a file, or of those that it
     /// includes.
     pub fn pages_of(&self, file: &Path) -> Option<Range<usize>> {
@@ -262,6 +290,11 @@ impl Layout {
         let map = Arc::new(PageMap::new(&self.document, source, Vec::new()));
         maps().insert(file, map.clone());
         Some(map)
+    }
+
+    /// The text these pages were made from, as the document of the file has it.
+    pub fn text_of(&self, file: &Path) -> Option<String> {
+        self.text(self.root.id(file)?)
     }
 
     /// The text of a file as its document has it.

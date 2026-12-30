@@ -49,6 +49,7 @@ cargo run -- document.typ
 | `src/map.rs` | map between page and text |
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
 | `src/bin/scrptor/` | GTK interface |
+| `src/bin/scrptor/window/project.rs` | the files of a project in a window: which one is active, saving, undo and search in all |
 | `src/bin/scrptor/on_disk.rs` | the file of a text: version, shape, safety copy, reading and writing |
 | `data/style.css`, `data/icons/` | style and icons of the interface; `build.rs` puts them in the program |
 | `src/bin/scrptor/code_colors.rs` | colours of the code panel, only for the lines that are seen |

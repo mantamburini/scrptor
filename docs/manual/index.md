@@ -5,6 +5,7 @@ New here? Start with [Getting started](../getting-started.md).
 | Page | What is in it |
 | --- | --- |
 | [Files, templates, PDF](files.md) | opening, saving, recovering, templates, PDF, printing, language of the program |
+| [Books and projects](projects.md) | documents in more files: a main file and its chapters |
 | [Writing](writing.md) | keys, signs of Typst, selecting, moving, copying, find and replace, spelling |
 | [Look of the text and of the page](formatting.md) | headings, characters, lists, alignment, columns, document settings |
 | [Tables and images](tables-and-images.md) | tables, cells, figures, captions, images |

@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// How many files are in the list.
 const FILES: usize = 10;
+/// How many choices of a main file are kept.
+const BOOKS: usize = 200;
 
 /// The last files opened or saved, from the most recent.
 pub fn files(folder: &Path) -> Vec<PathBuf> {
@@ -58,6 +60,43 @@ fn write(folder: &Path, name: &str, text: &str) {
     if done.is_err() {
         let _ = fs::remove_file(&new);
     }
+}
+
+/// The main file that a file was last opened in; itself, if it was opened alone.
+pub fn book(folder: &Path, file: &Path) -> Option<PathBuf> {
+    let known = books(folder).into_iter();
+    known
+        .rev()
+        .find(|(path, _)| path == file)
+        .map(|(_, main)| main)
+}
+
+/// Remembers the main file to open a file in.
+pub fn set_book(folder: &Path, file: &Path, main: &Path) {
+    let plain = |path: &Path| {
+        path.to_str()
+            .is_some_and(|p| !p.contains(['\n', '\r', '\t']))
+    };
+    if !plain(file) || !plain(main) {
+        return;
+    }
+    let mut all = books(folder);
+    all.retain(|(path, _)| path != file);
+    all.push((file.to_owned(), main.to_owned()));
+    let first = all.len().saturating_sub(BOOKS);
+    let lines = all[first..].iter();
+    let lines: String = lines
+        .map(|(file, main)| format!("{}\t{}\n", file.display(), main.display()))
+        .collect();
+    write(folder, "books.txt", &lines);
+}
+
+fn books(folder: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let text = fs::read_to_string(folder.join("books.txt")).unwrap_or_default();
+    let pairs = text.lines().filter_map(|line| line.split_once('\t'));
+    pairs
+        .map(|(file, main)| (file.into(), main.into()))
+        .collect()
 }
 
 /// The size of a window.

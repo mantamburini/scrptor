@@ -1,0 +1,47 @@
+# Books and projects
+
+A long document can be in more files: a main one, with the settings, the cover and the table of contents, and one for each chapter. The main file brings in the others with lines such as `#include "chapters/01-river.typ"`. Scrptor shows the whole book and writes each change in the file it belongs to.
+
+- [Opening](#opening)
+- [Writing](#writing)
+- [Saving](#saving)
+- [Find and replace](#find-and-replace)
+- [Settings](#settings)
+- [PDF](#pdf)
+
+## Opening
+
+Open the main file or any chapter: in both cases the window shows the whole book, and with a chapter the caret is in it. The main file is looked for in the folder of the chapter and in the three above it.
+
+If the chapter is part of more than one book, the window asks once which one to open, and remembers the answer for that file. **File > Open This File Alone** shows only the active file, without the look and the numbers that come from the main one; the same command, now with a tick, goes back to the book. This choice is remembered too.
+
+The title has the name of the main file; under it there are the folder and, if it is not the main one, the file where the caret is.
+
+## Writing
+
+A click on the text of another file, or the arrows from the end of one to the next, take the caret there: from then on, what is written goes in that file. The page does not move. **Ctrl+Home** and **Ctrl+End** go to the first and to the last words of the book.
+
+- A selection stays inside one file.
+- **Undo** and **Redo** follow the order in which things were done, in whatever file, and go where the change is.
+- The arrows pass over an empty chapter, because there is nothing of it on the page.
+- Two windows never have the same file: opening a chapter of a book already open goes there.
+
+## Saving
+
+**File > Save** writes all the files that changed and says how many. The dot in the title is there if any of them has changes, and closing the window lists them by name. The safety copies, and the bar that says when another program has changed a file, are for each file.
+
+**File > Save As** on the main file goes on with the new name. On a chapter it writes a copy, and the book keeps the file it has.
+
+## Find and replace
+
+The search goes through all the files, in the order of the book, and the numbers beside it count them all. **Replace All** also changes them all, and is undone in one step. The button **This file** limits both to the file with the caret.
+
+## Settings
+
+**File > Document Settings** are of the whole book: they are written in the main file, also when the caret is in a chapter, and the window says so.
+
+## PDF
+
+**File > Export as PDF** and **File > Print** are of the whole book. **File > Export This File as PDF** has only the pages with the active file, with the numbers, the citations and the references they have in the book. A page that is half of another chapter is there whole.
+
+[Back to the manual](index.md)

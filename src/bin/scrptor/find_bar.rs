@@ -13,6 +13,8 @@ pub struct FindBar {
     pub count: gtk::Label,
     pub case: gtk::ToggleButton,
     pub words: gtk::ToggleButton,
+    /// Only in the file being written; seen only in a project.
+    pub here: gtk::ToggleButton,
     replacing: gtk::Box,
 }
 
@@ -53,6 +55,8 @@ impl FindBar {
             .build();
         let case = toggle("Aa", "find-case");
         let words = toggle("“ab”", "find-words");
+        let here = toggle(&tr("find-here"), "find-here-use");
+        here.set_visible(false);
         let replace = gtk::Entry::builder()
             .placeholder_text(tr("replace-placeholder"))
             .width_chars(24)
@@ -108,6 +112,7 @@ impl FindBar {
         first.append(&icon("go-down-symbolic", "find-next", "win.find-next"));
         first.append(&case);
         first.append(&words);
+        first.append(&here);
         first.append(&count);
         let rows = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -135,6 +140,7 @@ impl FindBar {
             count,
             case,
             words,
+            here,
             replacing,
         }
     }

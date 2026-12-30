@@ -281,7 +281,12 @@ pub fn bar(recent: &gio::Menu) -> gio::Menu {
             ("menu-open", "win.open"),
         ][..],
         &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
-        &[("menu-export", "win.export"), ("menu-print", "win.print")],
+        &[
+            ("menu-export", "win.export"),
+            ("menu-export-part", "win.export-part"),
+            ("menu-print", "win.print"),
+        ],
+        &[("menu-alone", "win.alone")],
         &[("menu-setup", "win.setup")],
         &[("menu-close", "window.close")],
     ] {

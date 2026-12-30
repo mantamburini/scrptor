@@ -16,6 +16,8 @@ menu-recent-clear = _Clear the List
 menu-save = _Save
 menu-save-as = Save _As…
 menu-export = _Export as PDF…
+menu-export-part = Export This _File as PDF…
+menu-alone = Open This File A_lone
 menu-print = _Print…
 menu-setup = _Document Settings…
 menu-close = _Close
@@ -192,7 +194,9 @@ tip-strike = Strikethrough
 
 status-problem = The code marked ⚠ does not work: { $message }
 status-error = Typst reports an error: { $message }
-status-file = Text of the file { $file }: a double click opens it.
+status-file = Text of the file { $file }, which is not of this project.
+status-code-first = The code in the panel has an error: correct it or close the panel before going to another file.
+status-not-in-book = { $file } is not in the book any more.
 status-is-code = This is Typst code: it can be edited in the code panel (Ctrl+Shift+K).
 status-code = Typst code, double-click to edit it: { $code }
 status-invalid = Change undone: it would have made the document invalid.
@@ -206,6 +210,8 @@ status-merged = A merged cell is in the way: change it in the code panel.
 status-format = Format copied: select other words and choose Paste Format.
 status-exported = Exported to { $name }.
 status-saved = Saved.
+status-saved-files = Files saved: { $count }.
+status-copy-saved = A copy was saved as { $name }. The book still has the file with the old name.
 status-saved-rest = Saved, but not the code in the panel: it has an error, so it is not in the document.
 status-no-copy = Save now: the safety copy cannot be written ({ $error }).
 
@@ -240,6 +246,8 @@ disk-changed = Another program has changed the file.
 disk-changed-unsaved = Another program has changed the file, and here there are changes not saved. Saving asks before overwriting it.
 disk-gone = The file is not in its place any more. Saving writes it again.
 disk-reload = _Load Again
+book-which = Where is { $file } to be opened?
+book-alone = This file alone
 open-failed = Cannot open the file
 pdf-failed = Cannot make the PDF
 print-failed = Cannot print
@@ -248,6 +256,7 @@ not-utf8 = it is not UTF-8 text
 
 ## Document settings
 
+setup-file = These settings are of the whole project: they are written in { $file }.
 setup-title = Document Settings
 setup-by-code = Set by the code of the document
 setup-page = Page
@@ -298,6 +307,8 @@ setup-leading = Space between lines (em)
 find-placeholder = Find
 find-nothing = Not found
 find-case = Match case
+find-here = This file
+find-here-use = Only in the file being written, not in the whole project
 find-words = Whole words only
 find-previous = Previous (Ctrl+Shift+G)
 find-next = Next (Ctrl+G)
@@ -305,6 +316,7 @@ find-close = Close (Esc)
 replace-placeholder = Replace with
 replace-one = Replace
 replace-all = Replace All
+status-replaced-files = Files: { $count }.
 status-replaced = Replaced: { $count }.
 
 ## Code panel

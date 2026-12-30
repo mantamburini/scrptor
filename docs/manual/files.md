@@ -30,11 +30,11 @@ Every few seconds, and when you leave the window, the changes that are not saved
 
 ## PDF and printing
 
-**File > Export as PDF** proposes the name and the folder of the document. **File > Print** opens the print window of the system. Both use the document as it is on the page, even if it is not saved.
+**File > Export as PDF** proposes the name and the folder of the document. **Export This File as PDF** is for the [documents in more files](projects.md#pdf). **File > Print** opens the print window of the system. Both use the document as it is on the page, even if it is not saved.
 
 ## Documents in more files
 
-The text of a file added with `#include` is shown on the page, but is changed in its own window: a **double click** on it opens the file. Once that is saved, going back to the first window shows the changes.
+A book with a file for each chapter is written as one document, and every change goes in the file it belongs to: see [Books and projects](projects.md).
 
 ## Language
 

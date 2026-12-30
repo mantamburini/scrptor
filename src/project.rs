@@ -197,6 +197,19 @@ pub fn find_mains(file: &Path, read: Read) -> Vec<PathBuf> {
     order.into_iter().map(|(.., path)| path).collect()
 }
 
+/// The main files a file can be opened in: those that no other one includes.
+pub fn find_books(file: &Path, read: Read) -> Vec<PathBuf> {
+    let mains = find_mains(file, read);
+    let inside = |main: &PathBuf, other: &PathBuf| {
+        let folder = other.parent().unwrap_or(Path::new(""));
+        reached(folder, other, read, &mut HashMap::new()).contains(main)
+    };
+    let top = |main: &&PathBuf| !mains.iter().any(|m| m != *main && inside(main, m));
+    let top: Vec<_> = mains.iter().filter(top).cloned().collect();
+    // Two files that include each other are one as good as the other.
+    if top.is_empty() { mains } else { top }
+}
+
 /// The Typst files of a folder, by name; not those that are elsewhere through a link.
 fn texts_in(folder: &Path) -> Vec<PathBuf> {
     let Ok(files) = std::fs::read_dir(folder) else {

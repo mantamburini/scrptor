@@ -2260,27 +2260,194 @@ def spelling(session: Session) -> None:
         program.wait(5)
 
 
-def included(session: Session) -> None:
-    """A double click on included text opens its file; changes come back when it is saved."""
-    folder = OUT / "included-test"
+def small_book(name: str) -> Path:
+    """A main file with two chapters, the first pages of an invented book."""
+    folder = OUT / name
     shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir()
-    (folder / "part.typ").write_text("Words of the part")
-    document = folder / "main.typ"
-    document.write_text('Here\n\n#include "part.typ"')
-    program = session.start(document)
-    try:
-        session.double_click(265, 236)
-        time.sleep(3)
-        session.key("Control_L", "Home")
-        session.type("New ")
+    (folder / "chapters").mkdir(parents=True)
+    (folder / "chapters/01-river.typ").write_text("= The River\n\nWater from the hills.\n")
+    (folder / "chapters/02-mill.typ").write_text("= The Mill\n\nWheels in the water.\n")
+    (folder / "book.typ").write_text(
+        '#set page(paper: "a4")\n#set text(lang: "en")\n\nThe Valley\n\n'
+        '#include "chapters/01-river.typ"\n\n#include "chapters/02-mill.typ"\n'
+    )
+    return folder
+
+
+def included(session: Session) -> None:
+    """A click or the arrows go to the text of another file, that is written there."""
+    book = small_book("included-test")
+    river, mill, main = (book / n for n in ("chapters/01-river.typ", "chapters/02-mill.typ", "book.typ"))
+    texts = {file: file.read_text() for file in (river, mill, main)}
+
+    def saved(**changed: str) -> None:
         session.key("Control_L", "s")
         time.sleep(0.8)
-        assert (folder / "part.typ").read_text() == "New Words of the part"
+        for name, file in (("river", river), ("mill", mill), ("main", main)):
+            want = changed.get(name, texts[file])
+            assert file.read_text() == want, (name, file.read_text())
+            texts[file] = want
+
+    program = session.start(main)
+    try:
+        session.picture(program, "39-book.png")
+        # Down from the main file, through the first chapter, to the second.
+        session.key("Control_L", "Home")
+        session.key("End")
+        session.type("!")
+        session.key("Down")
+        session.key("End")
+        session.type("1")
+        session.picture(program, "39-chapter.png")
+        for _ in range(2):
+            session.key("Down")
+        session.key("End")
+        session.type("2")
+        saved(main=texts[main].replace("Valley", "Valley!"), river=texts[river].replace("River", "River1"),
+              mill=texts[mill].replace("Mill", "Mill2"))
+        # Left from the start of a file is the end of the one before, and back.
+        session.key("Home")
+        session.key("Left")
+        session.type("q")
+        session.key("Right")
+        session.type("w")
+        saved(river=texts[river].replace("hills.", "hills.q"), mill=texts[mill].replace("= The", "= wThe"))
+        # Undo goes back in the order things were done, whatever the file.
+        for _ in range(2):
+            session.key("Control_L", "z")
+            time.sleep(0.3)
+        saved(river=texts[river].replace("q", ""), mill=texts[mill].replace("w", "", 1))
+        session.key("Control_L", "Shift_L", "z")
+        saved(river=texts[river].replace("hills.", "hills.q"))
+        session.key("Control_L", "End")
+        session.type(" End")
+        saved(mill=texts[mill].replace("water.", "water. End"))
+        session.key("Control_L", "Home")
+        session.type("In ")
+        saved(main=texts[main].replace("The Valley", "In The Valley"))
+        # A click in the text of a chapter, where the word is on the page.
+        session.key("Control_L", "f")
+        session.type("hills")
+        time.sleep(0.6)
+        session.key("Escape")
+        x, y = highlight_centre(session, program)
+        session.key("Control_L", "Home")
+        session.click(x, y)
+        session.picture(program, "39-clicked.png")
+        session.type("X")
+        session.double_click(x, y)
+        session.key("Delete")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert "hi" not in river.read_text(), river.read_text()
+        assert "Water from the" in river.read_text(), river.read_text()
+        assert main.read_text() == texts[main], "the wrong file changed"
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def book_files(session: Session) -> None:
+    """Saving, closing, recovery and changes of other programs, for each file of a book."""
+    book = small_book("book-files-test")
+    river, mill, main = (book / n for n in ("chapters/01-river.typ", "chapters/02-mill.typ", "book.typ"))
+    # A chapter opens in its book.
+    program = session.start(mill)
+    try:
+        session.type("A ")
+        session.key("Control_L", "Home")
+        session.type("B ")
+        session.picture(program, "60-opened.png")
+        # Closing asks about both, by name.
+        session.key("Control_L", "w")
+        time.sleep(0.8)
+        session.picture(program, "60-closing.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        assert program.poll() is None
+        time.sleep(6)
+    finally:
+        program.kill()
+        program.wait(5)
+    assert "A " not in mill.read_text()
+    program = session.start(recover=True)
+    try:
+        session.picture(program, "60-recovery.png")
+        session.key("Return")
+        time.sleep(3)
+        session.key("Shift_L")
+        session.picture(program, "60-recovered.png")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert mill.read_text().startswith("= A The Mill"), mill.read_text()
+        assert "B The Valley" in main.read_text(), main.read_text()
+        left = list(Path(session.env["XDG_DATA_HOME"]).rglob("*.typ"))
+        assert not left, f"copies left behind: {left}"
+    finally:
+        program.terminate()
+        program.wait(5)
+    # Another program changes a chapter that is open but not active.
+    program = session.start(river)
+    try:
+        session.type("C")
+        session.key("Control_L", "Home")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        river.write_text("= Changed\n")
+        session.key("Control_L", "n")  # a new window: coming back looks at the files
+        time.sleep(2)
         session.key("Control_L", "w")
         time.sleep(1.5)
-        session.picture(program, "39-included.png")
-        assert document.read_text().startswith("Here"), "the wrong file changed"
+        session.picture(program, "60-changed.png")
+        session.type("D ")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert river.read_text() == "= Changed\n", "what another program wrote was lost"
+        assert "D B The Valley" in main.read_text(), main.read_text()
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def which_book(session: Session) -> None:
+    """A chapter of two books: it is asked once, and it can be opened alone."""
+    book = small_book("which-book-test")
+    river = book / "chapters/01-river.typ"
+    (book / "short.typ").write_text('Short\n\n#include "chapters/01-river.typ"\n')
+    program = session.start(river)
+    try:
+        session.picture(program, "61-which.png")
+        session.type("short")
+        session.key("Return")
+        time.sleep(2)
+        session.picture(program, "61-short.png")
+        session.key("Control_L", "Home")
+        session.type("Very ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (book / "short.typ").read_text().startswith("Very Short")
+    finally:
+        program.terminate()
+        program.wait(5)
+    # Not asked again.
+    program = session.start(river, recover=True)
+    try:
+        session.type("Z")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert river.read_text().startswith("= ZThe River"), river.read_text()
+        session.hold("Alt_L", "f")
+        time.sleep(0.5)
+        session.picture(program, "61-menu.png")
+        session.key("l")
+        time.sleep(2)
+        session.key("Control_L", "Home")
+        session.type("Y")
+        session.picture(program, "61-alone.png")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert river.read_text().startswith("= YZThe River"), river.read_text()
     finally:
         program.terminate()
         program.wait(5)
@@ -2468,7 +2635,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

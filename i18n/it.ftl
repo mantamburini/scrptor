@@ -12,6 +12,8 @@ menu-recent-clear = _Svuota l'elenco
 menu-save = _Salva
 menu-save-as = Salva _con nome…
 menu-export = _Esporta in PDF…
+menu-export-part = Esporta solo _questo file in PDF…
+menu-alone = Apri da so_lo questo file
 menu-print = S_tampa…
 menu-setup = _Impostazioni del documento…
 menu-close = C_hiudi
@@ -188,7 +190,9 @@ tip-strike = Barrato
 
 status-problem = Il codice segnato con ⚠ non funziona: { $message }
 status-error = Typst segnala un errore: { $message }
-status-file = Testo del file { $file }: un doppio clic lo apre.
+status-file = Testo del file { $file }, che non è di questo progetto.
+status-code-first = Il codice del pannello ha un errore: va corretto, o il pannello va chiuso, prima di passare a un altro file.
+status-not-in-book = { $file } non è più nel libro.
 status-is-code = Questo è codice Typst: si modifica nel pannello del codice (Ctrl+Maiusc+K).
 status-code = Codice Typst, doppio clic per modificarlo: { $code }
 status-invalid = Modifica annullata: avrebbe reso non valido il documento.
@@ -202,6 +206,8 @@ status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice
 status-format = Formato copiato: seleziona altre parole e scegli Incolla formato.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
+status-saved-files = File salvati: { $count }.
+status-copy-saved = Una copia è stata salvata come { $name }. Nel libro resta il file con il nome di prima.
 status-saved-rest = Salvato, ma non il codice del pannello: ha un errore, quindi non è nel documento.
 status-no-copy = Salvare ora: impossibile scrivere la copia di sicurezza ({ $error }).
 
@@ -236,6 +242,8 @@ disk-changed = Un altro programma ha modificato il file.
 disk-changed-unsaved = Un altro programma ha modificato il file, e qui ci sono modifiche non salvate. Prima di sovrascriverlo viene chiesto.
 disk-gone = Il file non è più al suo posto. Salvando viene scritto di nuovo.
 disk-reload = _Ricarica
+book-which = Dove si apre { $file }?
+book-alone = Solo questo file
 open-failed = Impossibile aprire il file
 pdf-failed = Impossibile creare il PDF
 print-failed = Impossibile stampare
@@ -244,6 +252,7 @@ not-utf8 = non è testo UTF-8
 
 ## Document settings
 
+setup-file = Queste impostazioni sono di tutto il progetto: sono scritte in { $file }.
 setup-title = Impostazioni del documento
 setup-by-code = Definito dal codice del documento
 setup-page = Pagina
@@ -294,6 +303,8 @@ setup-leading = Spazio tra le righe (em)
 find-placeholder = Trova
 find-nothing = Non trovato
 find-case = Maiuscole/minuscole
+find-here = Questo file
+find-here-use = Solo nel file in cui si scrive, non in tutto il progetto
 find-words = Solo parole intere
 find-previous = Precedente (Ctrl+Maiusc+G)
 find-next = Successivo (Ctrl+G)
@@ -301,6 +312,7 @@ find-close = Chiudi (Esc)
 replace-placeholder = Sostituisci con
 replace-one = Sostituisci
 replace-all = Sostituisci tutto
+status-replaced-files = File: { $count }.
 status-replaced = Sostituiti: { $count }.
 
 ## Code panel

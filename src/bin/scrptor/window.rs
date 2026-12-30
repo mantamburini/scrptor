@@ -1,15 +1,18 @@
 //! The main window: commands, keyboard, mouse and files.
 
 mod mouse;
+mod project;
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use scrptor::engine::Reached;
 use scrptor::images;
 use scrptor::map::{Hit, Spot};
 use scrptor::model::{
@@ -99,13 +102,19 @@ thread_local! {
     static OPEN: RefCell<Vec<Weak<Editor>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The window that has the file, if there is one: two would overwrite each other.
-fn showing(file: &gio::File) -> Option<Rc<Editor>> {
+/// The windows that are open.
+fn open_editors() -> Vec<Rc<Editor>> {
     OPEN.with_borrow_mut(|open| {
         open.retain(|editor| editor.upgrade().is_some_and(|e| e.window.is_visible()));
-        let mut editors = open.iter().filter_map(Weak::upgrade);
-        editors.find(|editor| editor.disk.borrow().is(file))
+        open.iter().filter_map(Weak::upgrade).collect()
     })
+}
+
+/// The window that has the file, alone or in a project, if there is one: two would
+/// overwrite each other.
+fn showing(file: &gio::File) -> Option<Rc<Editor>> {
+    let mut editors = open_editors().into_iter();
+    editors.find(|editor| editor.own_name(file).is_some())
 }
 
 struct Editor {
@@ -158,6 +167,8 @@ struct Editor {
     document: RefCell<Document>,
     /// The file of the document and its safety copy.
     disk: RefCell<OnDisk>,
+    /// The other files of the project.
+    book: project::Book,
     jobs: Jobs,
     /// The version and the page of the last preview shown.
     previewed: Cell<(u64, usize)>,
@@ -178,8 +189,10 @@ struct Editor {
 /// Opens a window on a file, or on a new document. The window that already has the file
 /// comes forward.
 pub fn open(app: &adw::Application, file: Option<gio::File>) {
-    if let Some(editor) = file.as_ref().and_then(showing) {
-        editor.window.present();
+    if let Some(file) = &file
+        && let Some(editor) = showing(file)
+    {
+        editor.come_forward(file);
         return;
     }
     let text = new_document(&document_language());
@@ -255,7 +268,11 @@ fn recover(app: &adw::Application, orphan: Orphan) {
     // The file may have been opened again, and nothing done in it yet.
     let file = orphan.path.as_ref().map(gio::File::for_path);
     let open = file.as_ref().and_then(showing);
-    let editor = open.filter(|e| !e.is_unsaved()).unwrap_or_else(|| {
+    let free = |editor: &Rc<Editor>| {
+        let own = file.as_ref().and_then(|file| editor.own_name(file));
+        own.is_none_or(|path| !editor.is_changed(&path))
+    };
+    let editor = open.filter(free).unwrap_or_else(|| {
         let editor = Editor::build(app);
         editor.window.present();
         #[cfg(debug_assertions)]
@@ -263,13 +280,7 @@ fn recover(app: &adw::Application, orphan: Orphan) {
         editor
     });
     editor.view.grab_focus();
-    let text = orphan.text.clone();
-    editor.disk.borrow_mut().recover(orphan);
-    editor.replace_document(&text);
-    editor.document.borrow_mut().mark_unsaved();
-    editor.update_state();
-    editor.copy_for_safety();
-    editor.look_at_file();
+    editor.recover(orphan);
 }
 
 fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
@@ -682,6 +693,7 @@ impl Editor {
             im: gtk::IMMulticontext::new(),
             document: RefCell::new(Document::new("")),
             disk: RefCell::new(OnDisk::new(&recovery_folder())),
+            book: project::Book::default(),
             jobs,
             previewed: Cell::default(),
             version: Cell::new(0),
@@ -711,7 +723,7 @@ impl Editor {
             // Included files may have been changed elsewhere, also in this program.
             if let Some(editor) = weak.upgrade()
                 && window.is_active()
-                && editor.document.borrow().text().contains("include")
+                && (editor.is_book() || editor.document.borrow().text().contains("include"))
             {
                 editor.refresh();
             }
@@ -784,7 +796,7 @@ impl Editor {
                 problem,
             } => {
                 // Even if older than the text, it is the best view available.
-                self.view.set_layout(Some(layout));
+                self.view.set_layout(Some(self.seen_from_here(layout)));
                 self.shown.set(version);
                 self.failed.set(false);
                 if version == self.version.get() {
@@ -805,6 +817,9 @@ impl Editor {
                 }
                 self.update_view();
                 self.count();
+                if version == self.version.get() {
+                    self.leave_what_is_gone();
+                }
             }
             Answer::Error { version, message } => {
                 if version == self.version.get() {
@@ -844,12 +859,13 @@ impl Editor {
     fn refresh(&self) {
         let version = self.version.get() + 1;
         self.version.set(version);
+        self.note_change();
         self.follow_code();
         let (text, placeholders) = self.document.borrow().layout_text();
         self.requested.replace((text.clone(), placeholders.clone()));
         self.jobs.send(Job::Layout {
             version,
-            file: None,
+            file: self.part(),
             text,
             placeholders,
             caret: self.document.borrow().caret(),
@@ -930,20 +946,8 @@ impl Editor {
                 action.set_enabled(doc.selection().is_some());
             }
         }
-        let disk = self.disk.borrow();
-        let name = disk.name().unwrap_or_else(|| tr("untitled"));
-        let unsaved = doc.is_modified() || self.code.is_refused() || disk.is_gone();
-        let mark = if unsaved { "• " } else { "" };
-        self.title.set_title(&format!("{mark}{name}"));
-        let folder = disk.parent();
-        self.title
-            .set_subtitle(&folder.map_or_else(String::new, |folder| {
-                match folder.strip_prefix(glib::home_dir()) {
-                    Ok(inside) => Path::new("~").join(inside).display().to_string(),
-                    Err(_) => folder.display().to_string(),
-                }
-            }));
-        self.window.set_title(Some(&name));
+        drop(doc);
+        self.show_title();
     }
 
     /// The size at the caret, unless another one is being typed.
@@ -1044,21 +1048,26 @@ impl Editor {
         match result {
             Ok(()) => self.refresh(),
             Err(refusal) => {
-                self.warn(&match refusal {
-                    Refusal::Code => tr("status-is-code"),
-                    Refusal::Invalid => tr("status-invalid"),
-                    Refusal::Nothing => String::new(),
-                    Refusal::List => tr("status-nested-list"),
-                    Refusal::Title => tr("status-title"),
-                    Refusal::Columns => tr("status-columns"),
-                    Refusal::NoColumns => tr("status-no-columns"),
-                    Refusal::NoPage => tr("status-no-page"),
-                    Refusal::Merged => tr("status-merged"),
-                });
+                self.refuse(refusal);
                 // A selection may have been removed before the refusal.
                 self.after_move();
             }
         }
+    }
+
+    /// Says why a command was not done.
+    fn refuse(&self, refusal: Refusal) {
+        self.warn(&match refusal {
+            Refusal::Code => tr("status-is-code"),
+            Refusal::Invalid => tr("status-invalid"),
+            Refusal::Nothing => String::new(),
+            Refusal::List => tr("status-nested-list"),
+            Refusal::Title => tr("status-title"),
+            Refusal::Columns => tr("status-columns"),
+            Refusal::NoColumns => tr("status-no-columns"),
+            Refusal::NoPage => tr("status-no-page"),
+            Refusal::Merged => tr("status-merged"),
+        });
     }
 
     /// Moves inside the text, without needing the layout.
@@ -1267,8 +1276,25 @@ impl Editor {
         let Some(layout) = self.view.layout() else {
             return;
         };
+        if let Move::Point {
+            x,
+            y,
+            extend: false,
+            ..
+        } = action
+            && let Some((page, px, py)) = self.view.page_at(x, y)
+        {
+            let hit = layout.hit(self.document.borrow().text(), page, px, py);
+            if let Some((file, _)) = hit.filter(|(file, _)| *file != layout.active()) {
+                if self.activate(&file) {
+                    self.request(action);
+                }
+                return;
+            }
+        }
         let mut doc = self.document.borrow_mut();
         let mut message = String::new();
+        let mut elsewhere = None;
         let mut opening = false;
         let mut column = None;
         match action {
@@ -1338,9 +1364,6 @@ impl Editor {
                     Some(Hit::File(path)) => {
                         drop(doc);
                         self.status.set_text(&tr_with("status-file", "file", &path));
-                        if clicks == 2 {
-                            self.open_included(&path);
-                        }
                         return;
                     }
                     None => {}
@@ -1361,14 +1384,29 @@ impl Editor {
                 let adjustment = self.scroller.vadjustment();
                 let far = 0.85 * adjustment.page_size();
                 let enough = |at: &Spot| !screen || (height(*at) - start).abs() >= far;
-                let reached = layout.map.steps(doc.text(), spot, x, down, enough);
-                let mut target = reached.map(|(next, at)| {
-                    spot = at;
-                    next
-                });
+                let from = (spot, x);
+                let reached = Self::travel(&layout, doc.text(), from, (down, extend), enough);
+                let mut target = match reached {
+                    Some(Reached::Here(next, at)) => {
+                        spot = at;
+                        Some(next)
+                    }
+                    Some(Reached::Elsewhere(file, next, at)) => {
+                        spot = at;
+                        elsewhere = Some((file, next, at));
+                        None
+                    }
+                    None => None,
+                };
                 if screen {
                     // The caret stays where it was in the window: the pages go under it.
                     adjustment.set_value(adjustment.value() + height(spot) - start);
+                }
+                if let Some((file, next, at)) = elsewhere {
+                    drop(doc);
+                    self.go_to(&file, next, Some(at));
+                    self.column.set(column);
+                    return;
                 }
                 if target.is_none() && down && doc.in_table() {
                     target = doc.after_last_block();
@@ -1501,16 +1539,16 @@ impl Editor {
             gdk::Key::Delete | gdk::Key::KP_Delete if ctrl => self.edit(|d| d.delete_word(true)),
             gdk::Key::BackSpace => self.edit(Document::backspace),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.edit(Document::delete_forward),
-            gdk::Key::Left if ctrl => self.navigate(|d| d.move_word(false, extend)),
-            gdk::Key::Right if ctrl => self.navigate(|d| d.move_word(true, extend)),
-            gdk::Key::Left => self.navigate(|d| d.move_by(false, extend)),
-            gdk::Key::Right => self.navigate(|d| d.move_by(true, extend)),
-            gdk::Key::Home if ctrl => self.navigate(|d| d.move_to_edge(false, extend)),
-            gdk::Key::End if ctrl => self.navigate(|d| d.move_to_edge(true, extend)),
+            gdk::Key::Left if ctrl => self.go_beside(false, extend, Document::move_word),
+            gdk::Key::Right if ctrl => self.go_beside(true, extend, Document::move_word),
+            gdk::Key::Left => self.go_beside(false, extend, Document::move_by),
+            gdk::Key::Right => self.go_beside(true, extend, Document::move_by),
+            gdk::Key::Home if ctrl => self.go_to_edge(false, extend),
+            gdk::Key::End if ctrl => self.go_to_edge(true, extend),
             gdk::Key::Home => self.request(Move::Edge { end: false, extend }),
             gdk::Key::End => self.request(Move::Edge { end: true, extend }),
-            gdk::Key::Up if ctrl => self.navigate(|d| d.move_paragraph(false, extend)),
-            gdk::Key::Down if ctrl => self.navigate(|d| d.move_paragraph(true, extend)),
+            gdk::Key::Up if ctrl => self.go_beside(false, extend, Document::move_paragraph),
+            gdk::Key::Down if ctrl => self.go_beside(true, extend, Document::move_paragraph),
             gdk::Key::Up => self.request(Move::Vertical {
                 down: false,
                 screen: false,
@@ -1973,6 +2011,13 @@ impl Editor {
         });
         add("replace-all", |e| {
             let (query, new) = (e.find_bar.query(), e.find_bar.replace.text());
+            if let Some((count, files)) = e.replace_in_all(&query, &new) {
+                e.find_bar.count.set_text("");
+                let text = tr_with("status-replaced", "count", &count.to_string());
+                let files = tr_with("status-replaced-files", "count", &files.to_string());
+                e.status.set_text(&format!("{text} {files}"));
+                return;
+            }
             let replaced = e.document.borrow_mut().replace_all(&query, &new);
             e.refresh();
             let count = replaced.unwrap_or(0).to_string();
@@ -1982,8 +2027,20 @@ impl Editor {
         });
         add("export", |e| {
             let e = e.clone();
-            glib::spawn_future_local(async move { e.export().await });
+            glib::spawn_future_local(async move { e.export(false).await });
         });
+        add("export-part", |e| {
+            let e = e.clone();
+            glib::spawn_future_local(async move { e.export(true).await });
+        });
+        let alone = gio::SimpleAction::new_stateful("alone", None, &false.to_variant());
+        let editor = Rc::downgrade(self);
+        alone.connect_activate(move |_, _| {
+            if let Some(editor) = editor.upgrade() {
+                glib::spawn_future_local(async move { editor.toggle_alone().await });
+            }
+        });
+        self.window.add_action(&alone);
         add("print", |e| {
             let e = e.clone();
             glib::spawn_future_local(async move { e.print().await });
@@ -1992,25 +2049,13 @@ impl Editor {
             if !e.leaves_code() && e.in_field("text.undo") {
                 return;
             }
-            e.edit(|d| {
-                if d.undo() {
-                    Ok(())
-                } else {
-                    Err(Refusal::Nothing)
-                }
-            });
+            e.undo();
         });
         add("redo", |e| {
             if !e.leaves_code() && e.in_field("text.redo") {
                 return;
             }
-            e.edit(|d| {
-                if d.redo() {
-                    Ok(())
-                } else {
-                    Err(Refusal::Nothing)
-                }
-            });
+            e.redo();
         });
         add("raw", |e| e.edit(Document::toggle_raw));
         add("raw-block", |e| e.edit(Document::raw_block));
@@ -2926,10 +2971,10 @@ impl Editor {
 
     /// Whether something would be lost by leaving the document as it is.
     fn is_unsaved(&self) -> bool {
-        self.is_modified() || self.code.is_refused()
+        !self.unsaved().is_empty() || self.code.is_refused()
     }
 
-    /// Whether the text is not on disk, because it changed or because its file went away.
+    /// Whether the text of the active file is not on disk, because it changed or because its file went away.
     fn is_modified(&self) -> bool {
         self.document.borrow().is_modified() || self.disk.borrow().is_gone()
     }
@@ -2984,7 +3029,7 @@ impl Editor {
         };
         let changed = on(Self::search_again);
         bar.find.connect_search_changed(move |_| changed());
-        for toggle in [&bar.case, &bar.words] {
+        for toggle in [&bar.case, &bar.words, &bar.here] {
             let changed = on(Self::search_again);
             toggle.connect_toggled(move |_| changed());
         }
@@ -3014,6 +3059,7 @@ impl Editor {
                 .set(doc.selection().map_or(doc.caret(), |s| s.start));
             doc.copy().map(|c| c.plain).filter(|t| !t.contains('\n'))
         };
+        self.book.search_file.replace(self.active());
         self.bars.set_reveal_top_bars(true);
         self.find_bar.open(replacing, selected.as_deref());
     }
@@ -3029,6 +3075,10 @@ impl Editor {
         if !self.find_bar.root.reveals_child() {
             return;
         }
+        let file = self.book.search_file.borrow().clone();
+        if let Some(file) = file {
+            self.activate(&file);
+        }
         self.navigate(|d| d.set_caret(self.search_from.get(), false));
         self.find_next(false);
     }
@@ -3040,8 +3090,11 @@ impl Editor {
             self.find_bar.find.remove_css_class("error");
             return;
         }
-        let mut found = None;
-        self.navigate(|d| found = d.find_next(&query, back));
+        let found = self.find_in_all(&query, back).unwrap_or_else(|| {
+            let mut found = None;
+            self.navigate(|d| found = d.find_next(&query, back));
+            found
+        });
         let text = match found {
             Some((index, count)) => format!("{} / {count}", index + 1),
             None => tr("find-nothing"),
@@ -3071,20 +3124,45 @@ impl Editor {
         self.view.grab_focus();
     }
 
-    /// The settings of the document: changes are seen at once, and undone together.
+    /// The settings of the document, which are in the main file of a project: changes are seen at once, and undone together.
     fn open_setup(self: &Rc<Self>) {
-        let settings = self.document.borrow().settings();
-        let group = Cell::new(Some(self.document.borrow_mut().start_group()));
-        let weak = Rc::downgrade(self);
-        let dialog = setup::dialog(&settings, move |setting| {
-            if let Some(editor) = weak.upgrade() {
-                editor.edit(|d| d.change_setting(&setting));
+        let Some(main) = self.main().filter(|_| self.part().is_some()) else {
+            let settings = self.document.borrow().settings();
+            let group = Cell::new(Some(self.document.borrow_mut().start_group()));
+            let weak = Rc::downgrade(self);
+            let dialog = setup::dialog(&settings, None, move |setting| {
+                if let Some(editor) = weak.upgrade() {
+                    editor.edit(|d| d.change_setting(&setting));
+                }
+            });
+            let weak = Rc::downgrade(self);
+            dialog.connect_closed(move |_| {
+                if let (Some(editor), Some(group)) = (weak.upgrade(), group.take()) {
+                    editor.document.borrow_mut().end_group(group);
+                    editor.view.grab_focus();
+                }
+            });
+            dialog.present(Some(&self.window));
+            return;
+        };
+        let start = self.change(&main, |d| (d.settings(), d.start_group()));
+        let Some((settings, group)) = start else {
+            return;
+        };
+        let group = Cell::new(Some(group));
+        let (weak, file) = (Rc::downgrade(self), main.clone());
+        let name = self.short(&main);
+        let dialog = setup::dialog(&settings, Some(&name), move |setting| {
+            if let Some(editor) = weak.upgrade()
+                && let Some(Err(refusal)) = editor.change(&file, |d| d.change_setting(&setting))
+            {
+                editor.refuse(refusal);
             }
         });
         let weak = Rc::downgrade(self);
         dialog.connect_closed(move |_| {
             if let (Some(editor), Some(group)) = (weak.upgrade(), group.take()) {
-                editor.document.borrow_mut().end_group(group);
+                editor.change(&main, |d| d.end_group(group));
                 editor.view.grab_focus();
             }
         });
@@ -3118,7 +3196,7 @@ impl Editor {
             // The panel waits for a pause before giving what is written there.
             editor.apply_code();
             if sure.get() || !editor.is_unsaved() {
-                editor.disk.borrow_mut().close();
+                editor.close_files();
                 editor.remember_size();
                 return glib::Propagation::Proceed;
             }
@@ -3142,19 +3220,6 @@ impl Editor {
             }
             None => glib::ControlFlow::Break,
         });
-    }
-
-    fn copy_for_safety(&self) {
-        let doc = self.document.borrow();
-        let unsaved = self.is_modified().then(|| doc.text());
-        let result = self.disk.borrow_mut().copy(unsaved);
-        if let Err(error) = result {
-            glib::g_warning!("scrptor", "no safety copy: {error}");
-            // Who writes must know that only what is saved is safe.
-            let error = error.to_string();
-            self.status
-                .set_text(&tr_with("status-no-copy", "error", &error));
-        }
     }
 
     /// For automatic tests: saves a picture of the window to the path in
@@ -3212,13 +3277,18 @@ impl Editor {
         if !self.is_unsaved() {
             return true;
         }
-        let modified = self.is_modified();
+        let names = self.unsaved_names();
+        let modified = !names.is_empty();
         let (title, body, discard) = match (modified, self.code.is_refused()) {
             (true, false) => ("unsaved-title", "unsaved-body", "answer-discard"),
             (true, true) => ("unsaved-title", "refused-rest", "answer-discard"),
             (false, _) => ("refused-title", "refused-body", "answer-lose"),
         };
-        let dialog = adw::AlertDialog::new(Some(&tr(title)), Some(&tr(body)));
+        let mut body = tr(body);
+        if modified && self.is_book() {
+            body = format!("{body}\n\n{}", names.join("\n"));
+        }
+        let dialog = adw::AlertDialog::new(Some(&tr(title)), Some(&body));
         dialog.add_responses(&[("cancel", &tr("answer-cancel")), ("discard", &tr(discard))]);
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
@@ -3247,13 +3317,27 @@ impl Editor {
             .build()
     }
 
-    /// Brings forward another window that already has the file; false if none has.
-    fn is_elsewhere(&self, file: &gio::File) -> bool {
-        let other = showing(file).filter(|editor| editor.window != self.window);
-        if let Some(editor) = &other {
-            editor.window.present();
+    /// Shows the window with a file that it has.
+    fn come_forward(&self, file: &gio::File) {
+        self.window.present();
+        if let Some(path) = self.own_name(file).filter(|_| self.is_book()) {
+            self.activate(&path);
         }
-        other.is_some()
+        self.view.grab_focus();
+    }
+
+    /// Goes to a file that a window already has, here or in another one; false if none has
+    /// it, or if it is the one shown here.
+    fn is_elsewhere(&self, file: &gio::File) -> bool {
+        let Some(editor) = showing(file) else {
+            return false;
+        };
+        let here = editor.window == self.window;
+        if here && editor.own_name(file) == self.active() {
+            return false;
+        }
+        editor.come_forward(file);
+        true
     }
 
     async fn choose_and_open(&self) {
@@ -3288,8 +3372,8 @@ impl Editor {
     /// Writes the last files in the menu, if they are not the ones already there.
     fn show_recent(&self) {
         let mut files = remembered::files(&data_folder());
-        let open = self.disk.borrow().path();
-        files.retain(|file| Some(file) != open.as_ref());
+        let open = [self.active(), self.main()];
+        files.retain(|file| !open.iter().flatten().any(|open| open == file));
         if *self.recent_files.borrow() != files {
             menus::fill_recent(&self.recent, &files);
             self.recent_files.replace(files);
@@ -3305,70 +3389,6 @@ impl Editor {
         };
         if !self.window.is_fullscreen() {
             remembered::set_size(&data_folder(), size);
-        }
-    }
-
-    fn load(&self, file: &gio::File) {
-        let opened = self.disk.borrow_mut().open(file);
-        match opened {
-            Ok(text) => {
-                self.replace_document(&text);
-                self.remember_file(file);
-                self.look_at_file();
-            }
-            Err(error) => {
-                if let Some(path) = file.path() {
-                    remembered::forget_file(&data_folder(), &path);
-                    self.show_recent();
-                }
-                if self.version.get() == 0 {
-                    self.replace_document(&new_document(&document_language()));
-                }
-                self.alert(&tr("open-failed"), &error);
-            }
-        }
-    }
-
-    /// Says if the file was changed or taken away by another program. Nothing is read
-    /// again without being asked.
-    fn look_at_file(&self) {
-        let gone = self.disk.borrow().is_gone();
-        let state = self.disk.borrow_mut().look();
-        let reload = state == State::Changed && !self.is_unsaved();
-        match state {
-            State::Same => {}
-            State::Changed if reload => self.banner.set_title(&tr("disk-changed")),
-            State::Changed => self.banner.set_title(&tr("disk-changed-unsaved")),
-            State::Gone => self.banner.set_title(&tr("disk-gone")),
-        }
-        let label = reload.then(|| tr("disk-reload"));
-        self.banner.set_button_label(label.as_deref());
-        self.banner.set_revealed(state != State::Same);
-        if gone != self.disk.borrow().is_gone() {
-            self.update_state();
-        }
-    }
-
-    /// Reads the file again after another program changed it.
-    fn reload(&self) {
-        self.apply_code();
-        let file = self.disk.borrow().file().cloned();
-        let Some(file) = file.filter(|_| !self.is_unsaved()) else {
-            // Something was written while the offer was there.
-            return self.look_at_file();
-        };
-        let caret = self.document.borrow().caret();
-        self.load(&file);
-        self.navigate(|d| d.set_caret(caret, false));
-        self.view.grab_focus();
-    }
-
-    /// Opens a file whose text is part of this document.
-    fn open_included(&self, path: &str) {
-        let folder = self.disk.borrow().file().and_then(|f| f.parent());
-        let app = self.window.application().and_downcast::<adw::Application>();
-        if let (Some(folder), Some(app)) = (folder, app) {
-            open(&app, Some(folder.resolve_relative_path(path)));
         }
     }
 
@@ -3449,9 +3469,10 @@ impl Editor {
     /// Shows the text of the file just opened, or of none.
     fn replace_document(&self, text: &str) {
         self.document.replace(Document::new(text));
+        self.forget_project();
         self.jobs.send(Job::Open {
-            main: self.disk.borrow().path(),
-            active: None,
+            main: self.main(),
+            active: self.part(),
         });
         self.pending.borrow_mut().clear();
         self.view.set_caret(None, Vec::new());
@@ -3459,77 +3480,40 @@ impl Editor {
         self.refresh();
     }
 
-    /// Saves; true if the document is safely on disk.
+    /// Saves every file that changed; true if all is safely on disk.
     async fn save(&self, choose: bool) -> bool {
         self.apply_code();
-        let other = if choose || self.disk.borrow().file().is_none() {
-            let dialog = self.dialog(&tr("dialog-save"));
-            dialog.set_initial_name(Some(&tr("default-file-name")));
-            match dialog.save_future(Some(&self.window)).await {
-                Ok(file) => Some(file),
-                Err(_) => return false,
-            }
-        } else {
-            None
+        if choose || self.disk.borrow().file().is_none() {
+            return self.save_with_name().await;
+        }
+        self.save_all().await
+    }
+
+    /// Whether to write over what another program has written.
+    async fn ask_to_overwrite(&self, name: Option<&str>) -> bool {
+        let title = match name {
+            Some(name) => format!("{}: {name}", tr("changed-title")),
+            None => tr("changed-title"),
         };
-        let text = self.document.borrow().text().to_owned();
-        let write = |over| self.disk.borrow_mut().write(&text, other.as_ref(), over);
-        let mut result = write(false);
-        if result == Err(Unwritten::Changed) {
-            let dialog =
-                adw::AlertDialog::new(Some(&tr("changed-title")), Some(&tr("changed-body")));
-            dialog.add_responses(&[
-                ("cancel", &tr("answer-cancel")),
-                ("overwrite", &tr("answer-overwrite")),
-            ]);
-            dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
-            dialog.set_close_response("cancel");
-            if dialog.choose_future(Some(&self.window)).await != "overwrite" {
-                return false;
-            }
-            result = write(true);
-        }
-        match result {
-            Ok(()) => {
-                // Something may have been typed while a dialog was open.
-                if self.document.borrow().text() == text {
-                    self.document.borrow_mut().mark_saved();
-                }
-                if let Some(file) = &other {
-                    self.jobs.send(Job::Open {
-                        main: file.path(),
-                        active: None,
-                    });
-                    self.remember_file(file);
-                    self.refresh();
-                }
-                self.copy_for_safety();
-                self.look_at_file();
-                self.update_state();
-                match self.code.is_refused() {
-                    true => self.warn(&tr("status-saved-rest")),
-                    false => self.status.set_text(&tr("status-saved")),
-                }
-                !self.document.borrow().is_modified()
-            }
-            Err(problem) => {
-                if let Unwritten::Failed(error) = problem {
-                    self.alert(&tr("save-failed"), &error);
-                }
-                false
-            }
-        }
+        let dialog = adw::AlertDialog::new(Some(&title), Some(&tr("changed-body")));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("overwrite", &tr("answer-overwrite")),
+        ]);
+        dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("cancel");
+        dialog.choose_future(Some(&self.window)).await == "overwrite"
     }
 
     /// The PDF of the document as it is now, even if it is not saved.
-    async fn pdf(&self) -> Option<Vec<u8>> {
+    async fn pdf(&self, only: Option<PathBuf>) -> Option<Vec<u8>> {
         self.apply_code();
         let (reply, answer) = async_channel::bounded(1);
         let text = self.document.borrow().text().to_owned();
         self.jobs.send(Job::Pdf {
-            file: None,
+            file: self.part(),
             text,
-            only: None,
+            only,
             reply,
         });
         match answer.recv().await {
@@ -3542,13 +3526,17 @@ impl Editor {
         }
     }
 
-    async fn export(&self) {
+    /// Asks for a file and writes the PDF there: of all, or of the pages of the active file.
+    async fn export(&self, part: bool) {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some("PDF"));
         filter.add_mime_type("application/pdf");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
-        let file = self.disk.borrow().file().cloned();
+        let file = match self.main().filter(|_| !part) {
+            Some(main) => Some(gio::File::for_path(main)),
+            None => self.disk.borrow().file().cloned(),
+        };
         let name = file.as_ref().and_then(gio::File::basename);
         let name = name.unwrap_or_else(|| tr("default-file-name").into());
         let dialog = gtk::FileDialog::builder()
@@ -3560,7 +3548,10 @@ impl Editor {
         let Ok(target) = dialog.save_future(Some(&self.window)).await else {
             return;
         };
-        let Some(pdf) = self.pdf().await else { return };
+        let only = self.active().filter(|_| part);
+        let Some(pdf) = self.pdf(only).await else {
+            return;
+        };
         let flags = gio::FileCreateFlags::NONE;
         match target
             .replace_contents_future(pdf, None, false, flags)
@@ -3577,7 +3568,9 @@ impl Editor {
     }
 
     async fn print(&self) {
-        let Some(pdf) = self.pdf().await else { return };
+        let Some(pdf) = self.pdf(None).await else {
+            return;
+        };
         let dialog = gtk::PrintDialog::builder()
             .title(tr("dialog-print"))
             .build();

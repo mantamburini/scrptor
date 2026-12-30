@@ -25,7 +25,6 @@ pub enum Job {
     },
     /// The text of a file of the project that is not being written, if it is open in the
     /// editor; without one it is read from disk again.
-    #[allow(dead_code, reason = "for the interface of projects")]
     File { path: PathBuf, text: Option<String> },
     /// Lay out this version of the text of the active file. What was sent for another one
     /// stays as its text.

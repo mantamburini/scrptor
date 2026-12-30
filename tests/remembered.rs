@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use scrptor::remembered::{Size, add_file, files, forget_file, forget_files, set_size, size};
+use scrptor::remembered::{
+    Size, add_file, book, files, forget_file, forget_files, set_book, set_size, size,
+};
 
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("scrptor-{name}-{}", std::process::id()));
@@ -49,5 +51,27 @@ fn the_size_of_the_window() {
         std::fs::write(folder.join("window.txt"), wrong).unwrap();
         assert_eq!(size(&folder), None, "{wrong}");
     }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn the_book_a_file_is_opened_in() {
+    let folder = folder("book");
+    let (chapter, main) = (Path::new("/docs/one.typ"), Path::new("/docs/book.typ"));
+    assert_eq!(book(&folder, chapter), None);
+    set_book(&folder, chapter, main);
+    set_book(&folder, Path::new("/docs/two.typ"), main);
+    assert_eq!(book(&folder, chapter).as_deref(), Some(main));
+    // The last choice is the one that counts, and a file can be alone.
+    set_book(&folder, chapter, chapter);
+    assert_eq!(book(&folder, chapter).as_deref(), Some(chapter));
+    // A name that would break the list is not kept.
+    set_book(&folder, Path::new("/docs/a\nb.typ"), main);
+    assert_eq!(book(&folder, Path::new("/docs/a\nb.typ")), None);
+    for i in 0..300 {
+        set_book(&folder, Path::new(&format!("/docs/{i}.typ")), main);
+    }
+    assert_eq!(book(&folder, chapter), None);
+    assert!(book(&folder, Path::new("/docs/299.typ")).is_some());
     std::fs::remove_dir_all(&folder).unwrap();
 }
