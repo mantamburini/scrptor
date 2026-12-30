@@ -9,16 +9,16 @@ use super::{
 };
 
 /// The paragraphs chosen, among those around them.
-struct Chosen<'a> {
-    markup: LinkedNode<'a>,
-    all: Vec<Block>,
+pub(super) struct Chosen<'a> {
+    pub markup: LinkedNode<'a>,
+    pub all: Vec<Block>,
     /// First and last of the chosen ones in `all`.
-    first: usize,
-    last: usize,
+    pub first: usize,
+    pub last: usize,
 }
 
 impl Chosen<'_> {
-    fn range(&self) -> Range<usize> {
+    pub fn range(&self) -> Range<usize> {
         self.all[self.first].start..self.all[self.last].end
     }
 
@@ -170,7 +170,7 @@ impl Document {
 
     /// The paragraphs of the selection or of the caret; from the first line of an item,
     /// the item.
-    fn chosen<'a>(&self, root: &LinkedNode<'a>) -> Option<Chosen<'a>> {
+    pub(super) fn chosen<'a>(&self, root: &LinkedNode<'a>) -> Option<Chosen<'a>> {
         let range = self.selection().unwrap_or(self.caret..self.caret);
         // The innermost item that has all of it.
         let mut markup = self.enclosing_markup(root);

@@ -310,6 +310,9 @@ const COMMANDS: &[Command] = &[
             _ = d.correct(&range, "right");
         }
     }),
+    ("sort", |d, _| _ = d.sort(false)),
+    ("sort down", |d, _| _ = d.sort(true)),
+    ("join paragraphs", |d, _| _ = d.join_paragraphs()),
     ("select all", |d, _| d.select_all()),
     ("click", |d, l| click(d, l, 7919, false)),
     ("click elsewhere", |d, l| click(d, l, 104_729, false)),
@@ -606,7 +609,7 @@ fn judge(
             }
         }
         "bold" | "italic" | "size" | "heading 1" | "heading 2" | "normal" | "bullets"
-        | "numbers" | "center" | "align left" | "quote" => {
+        | "numbers" | "center" | "align left" | "quote" | "sort" | "sort down" => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }

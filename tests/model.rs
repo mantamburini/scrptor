@@ -5246,3 +5246,64 @@ fn nothing_is_carried_between_the_cells() {
     assert_eq!(doc.carry(target, false), Err(Refusal::Code));
     assert_eq!(doc.text(), before);
 }
+
+#[test]
+fn putting_in_order() {
+    let up = |d: &mut Document| d.sort(false).unwrap();
+    let down = |d: &mut Document| d.sort(true).unwrap();
+    check(
+        "- pear\n- Éclair\n- ap|ple",
+        up,
+        "- ap|ple\n- Éclair\n- pear",
+    );
+    check("- a\n- c|\n- b", down, "- c|\n- b\n- a");
+    // With what is inside of them; the numbers stay where they are.
+    check("1. b\n   - x\n2. a|", up, "1. a|\n2. b\n   - x");
+    check("- z\n  - b|\n  - a\n- y", up, "- z\n  - a\n  - b|\n- y");
+    check("/ b: x|\n/ a: y", up, "/ a: y\n/ b: x|");
+    check("- Part 10|\n- *Part 9*", up, "- *Part 9*\n- Part 10|");
+    check("x\n\n[[b\n\na]]\n\nc", up, "x\n\na\n\nb|\n\nc");
+    assert_eq!(open("b|\n\na").sort(false), Err(Refusal::Nothing));
+    assert_eq!(open("- a\n- b|").sort(false), Err(Refusal::Nothing));
+    assert_eq!(open("[[b\n\n= a]]").sort(false), Err(Refusal::Code));
+}
+
+#[test]
+fn rows_in_order() {
+    let table = |rows: &str| {
+        format!("#figure(table(\n  columns: 2,\n  table.header([N], [A]),\n  {rows},\n))")
+    };
+    let from = table("[b], [1.250,5|]").replace("],\n))", "],\n  [c], [9],\n  [a], [20],\n))");
+    let to = |rows: [&str; 3]| table(&rows.join(",\n  "));
+    check(
+        &from,
+        |d| d.sort(false).unwrap(),
+        &to(["[c], [9]", "[a], [20]", "[b], [1.250,5|]"]),
+    );
+    let from = to(["[b|], [1]", "[], [2]", "[a], [3]"]);
+    check(
+        &from,
+        |d| d.sort(false).unwrap(),
+        &to(["[a], [3]", "[b|], [1]", "[], [2]"]),
+    );
+    let mut doc = open("#table(columns: 2, [b|], [c], table.cell(colspan: 2)[a])");
+    assert_eq!(doc.sort(false), Err(Refusal::Merged));
+}
+
+#[test]
+fn paragraphs_become_one() {
+    let join = |d: &mut Document| d.join_paragraphs().unwrap();
+    check(
+        "x\n\n[[Some long-\n\nwinded *text*\n\nof a PDF]]\n\ny",
+        join,
+        "x\n\nSome longwinded *text* of a PDF|\n\ny",
+    );
+    check("[[a \\\nb]]", join, "a b|");
+    check(
+        "#par(justify: true)[[[a]\n\n#par(justify: true)[b]]]",
+        join,
+        "#par(justify: true)[a b|]",
+    );
+    assert_eq!(open("[[- a\n\nb]]").join_paragraphs(), Err(Refusal::Code));
+    assert_eq!(open("[[a b]]").join_paragraphs(), Err(Refusal::Nothing));
+}

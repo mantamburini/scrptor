@@ -3,6 +3,7 @@
 //! The `.typ` text is the only state. Every operation is a small textual edit, so
 //! whatever the editor does not understand is left exactly as it was.
 
+mod arrange;
 mod cells;
 mod dragging;
 mod letters;

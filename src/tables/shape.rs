@@ -264,6 +264,21 @@ impl Table {
         }]
     }
 
+    /// The cells of the rows that are not in the header or in the footer, if none of them
+    /// is merged or missing.
+    pub fn plain_rows(&self) -> Option<Vec<Vec<usize>>> {
+        let grouped = |i: &usize| self.groups.iter().any(|(_, cells)| cells.contains(i));
+        let cells: Vec<_> = (0..self.cells.len()).filter(|i| !grouped(i)).collect();
+        let rows: Vec<_> = cells.chunks(self.columns).map(<[usize]>::to_vec).collect();
+        let whole = |row: &Vec<usize>| {
+            let mut cells = row.iter().map(|i| &self.cells[*i]).enumerate();
+            row.len() == self.columns
+                && cells
+                    .all(|(column, c)| c.column == column && c.tall.size == 1 && c.wide.size == 1)
+        };
+        rows.iter().all(whole).then_some(rows)
+    }
+
     /// The code of the alignment that the table gives to the cell at a place.
     pub fn alignment(&self, call: &LinkedNode, pos: usize) -> Option<String> {
         let inside = |c: &Cell| {

@@ -23,6 +23,7 @@ cargo run -- document.typ
 | `src/images.rs` | copies images next to the document |
 | `src/files.rs` | mark and ends of line of a file, to write it back as it was |
 | `src/model/raw.rs` | code written on the page, which has rules of its own |
+| `src/model/arrange.rs` | paragraphs, items and rows of tables in order, paragraphs made one |
 | `src/model/moving.rs` | paragraphs moved, duplicated and deleted |
 | `src/model/sections.rs` | headings moved with all that is under them |
 | `src/model/typed.rs` | formulas that start from the signs typed |
