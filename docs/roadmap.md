@@ -135,6 +135,14 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
   - writing in a chapter of a long book is not slower than in a document of the same length.
 
   The trial of the window on a whole invented book, with three bibliographies, is in the graphical tests `whole_book`, `book_with_faults` and `copy_of_a_book`.
+- [ ] **4.7 Managing the bibliography.** Today an entry of a BibLaTeX or Hayagriva file is chosen and cited; the file itself is written elsewhere. To be added, from the Document menu:
+  - a window with all the entries of the document or of the book: search, order, those cited and those never cited, citations without an entry;
+  - new entry, edit, duplicate, delete, with a form for each kind (book, article, chapter, thesis, web page) that shows what is missing; the key is proposed, and when it changes the citations change too;
+  - entries pasted as BibTeX, or found from a DOI or an ISBN, only when asked, because the number goes to an outside service;
+  - the style of the citations and of the list, among those of Typst or from a CSL file, with a preview; title of the list; more than one bibliography in a book;
+  - for each citation the page or chapter, and its form: in brackets, in the sentence, only the year, in a note.
+
+  What the program does not know in the file stays as it is, comments and fields included, so that it can also be used with Zotero or JabRef. *Done when:* a chapter with thirty citations is written without opening the file elsewhere.
 
 ## Phase 5: publication
 
