@@ -56,6 +56,8 @@ pub struct CodePanel {
     whole: Cell<bool>,
     /// The code as it is in the document.
     shown: RefCell<String>,
+    /// The document did not take what was written.
+    refused: Cell<bool>,
     /// The program is writing in the panel, not the user.
     loading: Cell<bool>,
 }
@@ -134,6 +136,7 @@ impl CodePanel {
             range: RefCell::default(),
             whole: Cell::new(false),
             shown: RefCell::default(),
+            refused: Cell::new(false),
             loading: Cell::new(false),
         }
     }
@@ -194,9 +197,7 @@ impl CodePanel {
             self.view
                 .scroll_to_mark(&buffer.get_insert(), 0.1, false, 0.0, 0.0);
         }
-        self.shown.replace(code);
-        self.range.replace(range);
-        self.show_error(None);
+        self.accepted(code, range);
     }
 
     /// The place of the caret of the panel in the document.
@@ -255,8 +256,29 @@ impl CodePanel {
         (code != *self.shown.borrow()).then_some(code)
     }
 
+    /// Whether the document refused what is written here.
+    pub fn is_refused(&self) -> bool {
+        self.refused.get() && self.changed().is_some()
+    }
+
+    /// Forgets that something was refused; true if it was.
+    pub fn forgive(&self) -> bool {
+        let refused = self.refused.replace(false);
+        if refused {
+            self.show_error(None);
+        }
+        refused
+    }
+
+    /// The document has not taken the change, for this reason.
+    pub fn refuse(&self, message: &str) {
+        self.refused.set(true);
+        self.show_error(Some(message));
+    }
+
     /// The document has taken the change.
     pub fn accepted(&self, code: String, range: Range<usize>) {
+        self.refused.set(false);
         self.shown.replace(code);
         self.range.replace(range);
         self.show_error(None);

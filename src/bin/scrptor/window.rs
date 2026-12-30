@@ -887,7 +887,8 @@ impl Editor {
         }
         let disk = self.disk.borrow();
         let name = disk.name().unwrap_or_else(|| tr("untitled"));
-        let mark = if doc.is_modified() { "• " } else { "" };
+        let unsaved = doc.is_modified() || self.code.is_refused();
+        let mark = if unsaved { "• " } else { "" };
         self.title.set_title(&format!("{mark}{name}"));
         let folder = disk.parent();
         self.title
@@ -1020,7 +1021,8 @@ impl Editor {
         movement(&mut self.document.borrow_mut());
         self.column.set(None);
         self.status.set_text("");
-        if self.code.is_open() {
+        // Code with an error stays until it is right, or the panel is closed.
+        if self.code.is_open() && !self.code.is_refused() {
             self.clicked_code.take();
             if self.code.is_whole() && self.code.changed().is_none() {
                 let doc = self.document.borrow();
@@ -1364,7 +1366,7 @@ impl Editor {
                 "win.code"
             };
             let _ = self.view.activate_action(action, None);
-        } else if self.code.is_open() {
+        } else if self.code.is_open() && !self.code.is_refused() {
             self.load_code();
         }
         self.after_move();
@@ -2764,6 +2766,9 @@ impl Editor {
         self.code.wider.connect_clicked(move |_| {
             if let Some(editor) = editor.upgrade() {
                 editor.apply_code();
+                if editor.code.is_refused() {
+                    return;
+                }
                 let doc = editor.document.borrow();
                 let range = doc.code_outside(&editor.code.range());
                 let range = range.unwrap_or(0..doc.text().len());
@@ -2837,6 +2842,9 @@ impl Editor {
         self.apply_code();
         self.code.root.set_visible(false);
         self.view.grab_focus();
+        if self.code.forgive() {
+            self.update_state();
+        }
     }
 
     /// Puts in the document what was written in the panel.
@@ -2845,9 +2853,14 @@ impl Editor {
         // panel must be on its code before writing there.
         self.follow_code();
         let Some(new) = self.code.changed() else {
+            // What was refused has been taken away by hand.
+            if self.code.forgive() {
+                self.update_state();
+            }
             return;
         };
         let range = self.code.range();
+        let refused = self.code.is_refused();
         let result = self.document.borrow_mut().replace_code(&range, &new);
         match result {
             Ok(range) => {
@@ -2857,8 +2870,18 @@ impl Editor {
                 self.refresh();
                 self.track_code();
             }
-            Err(message) => self.code.show_error(Some(&message)),
+            Err(message) => {
+                self.code.refuse(&message);
+                if !refused {
+                    self.update_state();
+                }
+            }
         }
+    }
+
+    /// Whether something would be lost by leaving the document as it is.
+    fn is_unsaved(&self) -> bool {
+        self.document.borrow().is_modified() || self.code.is_refused()
     }
 
     /// Keeps the panel on the same code while the document changes.
@@ -3042,7 +3065,9 @@ impl Editor {
         let sure = Cell::new(false);
         let sure = Rc::new(sure);
         self.window.connect_close_request(move |window| {
-            if sure.get() || !editor.document.borrow().is_modified() {
+            // The panel waits for a pause before giving what is written there.
+            editor.apply_code();
+            if sure.get() || !editor.is_unsaved() {
                 editor.disk.borrow_mut().close();
                 editor.remember_size();
                 return glib::Propagation::Proceed;
@@ -3133,18 +3158,25 @@ impl Editor {
 
     /// Asks what to do with unsaved changes; true if the document can be left.
     async fn confirm_discard(&self) -> bool {
-        if !self.document.borrow().is_modified() {
+        self.apply_code();
+        if !self.is_unsaved() {
             return true;
         }
-        let dialog = adw::AlertDialog::new(Some(&tr("unsaved-title")), Some(&tr("unsaved-body")));
-        dialog.add_responses(&[
-            ("cancel", &tr("answer-cancel")),
-            ("discard", &tr("answer-discard")),
-            ("save", &tr("answer-save")),
-        ]);
+        let modified = self.document.borrow().is_modified();
+        let (title, body, discard) = match (modified, self.code.is_refused()) {
+            (true, false) => ("unsaved-title", "unsaved-body", "answer-discard"),
+            (true, true) => ("unsaved-title", "refused-rest", "answer-discard"),
+            (false, _) => ("refused-title", "refused-body", "answer-lose"),
+        };
+        let dialog = adw::AlertDialog::new(Some(&tr(title)), Some(&tr(body)));
+        dialog.add_responses(&[("cancel", &tr("answer-cancel")), ("discard", &tr(discard))]);
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("save"));
+        dialog.set_default_response(Some("cancel"));
+        if modified {
+            dialog.add_response("save", &tr("answer-save"));
+            dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("save"));
+        }
         dialog.set_close_response("cancel");
         match dialog.choose_future(Some(&self.window)).await.as_str() {
             "save" => self.save(false).await,
@@ -3377,8 +3409,11 @@ impl Editor {
                 }
                 self.copy_for_safety();
                 self.update_state();
-                self.status.set_text(&tr("status-saved"));
-                true
+                match self.code.is_refused() {
+                    true => self.warn(&tr("status-saved-rest")),
+                    false => self.status.set_text(&tr("status-saved")),
+                }
+                !self.document.borrow().is_modified()
             }
             Err(problem) => {
                 if let Unwritten::Failed(error) = problem {

@@ -18,7 +18,7 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 
 The code has **colours**, and the paragraph being edited has a **grey background**. While you write or move on the page the panel follows the caret, so that its code is always in view; if the caret leaves the piece of code shown, the panel goes on with the whole document.
 
-- The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
+- The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed. Until it is right there is a dot before the name of the file, saving says that this code is not saved, and closing the window asks first; moving on the page leaves it in the panel.
 - The arrow at the top shows the code around the current one, up to the whole document.
 - **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document. Pressed in the panel, the same keys close it; on the page, they go to the panel.
 - **Undo** in the panel takes back the last change of the document, wherever it was made.

@@ -73,8 +73,6 @@ Leads to version 0.1: a simple text can be written from start to end without ope
   - Align Left is refused in a quote, in columns or in a table that are inside an aligned block.
   - The list button pressed twice on an item leaves empty lines between the items.
   - A table inserted before other text leaves too many empty lines in the file; bold divided with Enter and joined again is written in two pieces.
-  - After a crash, a file changed meanwhile by another program is not always recognised, and saving gives no warning; the old copy goes away also if the new one could not be written.
-  - Code that the panel refuses is not saved, and Save does not say it.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
@@ -326,3 +324,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.8 | The safety copy remembers the version of the file it comes from: after a crash, a file changed meanwhile by another program is always recognised, and saving asks. |
 | 2026-12-30 | 1.8 | What is recovered after a crash keeps its safety copy until a newer one is written: with a full disk or a folder that cannot be written, nothing is lost. |
 | 2026-12-30 | 1.8 | A file whose name is not in UTF-8 is recovered with its name after a crash: before, it became a document without a file. |
+| 2026-12-30 | 2.1 | Code with an error in the panel: Save says that it is not in the document, there is a dot in the title, and closing the window asks. What was written there just before closing was lost without asking. |

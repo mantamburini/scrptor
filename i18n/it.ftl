@@ -202,6 +202,7 @@ status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice
 status-format = Formato copiato: seleziona altre parole e scegli Incolla formato.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
+status-saved-rest = Salvato, ma non il codice del pannello: ha un errore, quindi non è nel documento.
 status-no-copy = Salvare ora: impossibile scrivere la copia di sicurezza ({ $error }).
 
 ## Dialogs
@@ -225,6 +226,10 @@ recover-body = Scrptor si è chiuso in modo imprevisto con modifiche non salvate
 save-first-title = Salvare prima il documento
 unsaved-title = Salvare le modifiche?
 unsaved-body = Le modifiche non salvate andranno perse.
+refused-title = Il codice del pannello non è nel documento
+refused-body = Ha un errore, quindi non si può salvare: andando avanti si perde.
+refused-rest = Il codice del pannello ha un errore e non è nel documento: andrà perso, anche salvando il resto.
+answer-lose = Perdi il codice
 changed-title = Il file è cambiato sul disco
 changed-body = Un altro programma lo ha modificato dopo l’apertura. Sovrascrivendolo si perdono quelle modifiche.
 open-failed = Impossibile aprire il file

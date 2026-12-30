@@ -206,6 +206,7 @@ status-merged = A merged cell is in the way: change it in the code panel.
 status-format = Format copied: select other words and choose Paste Format.
 status-exported = Exported to { $name }.
 status-saved = Saved.
+status-saved-rest = Saved, but not the code in the panel: it has an error, so it is not in the document.
 status-no-copy = Save now: the safety copy cannot be written ({ $error }).
 
 ## Dialogs
@@ -229,6 +230,10 @@ recover-body = Scrptor closed unexpectedly with changes that were not saved in: 
 save-first-title = Save the document first
 unsaved-title = Save changes?
 unsaved-body = Changes that are not saved will be lost.
+refused-title = The code in the panel is not in the document
+refused-body = It has an error, so it cannot be saved: going on loses it.
+refused-rest = The code in the panel has an error and is not in the document: it will be lost, also if the rest is saved.
+answer-lose = Lose the Code
 changed-title = The file has changed on disk
 changed-body = Another program modified it after it was opened. Overwriting it loses those changes.
 open-failed = Cannot open the file

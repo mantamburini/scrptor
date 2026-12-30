@@ -645,6 +645,46 @@ def code_panel(session: Session) -> None:
         program.wait(5)
 
 
+def refused_code(session: Session) -> None:
+    """Code with an error is not said to be saved, and is not lost without asking."""
+    document = OUT / "refused.typ"
+    document.write_text("Area: $a b$ end")
+    program = session.start(document)
+    try:
+        session.double_click(292, 210)
+        time.sleep(0.5)
+        session.key("Control_L", "a")
+        session.type("$a c")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        session.picture(program, "98-refused-saved.png")
+        assert document.read_text() == "Area: $a b$ end", "half written code was saved"
+        # At once: also what was written just before is asked about.
+        session.type(" d")
+        session.key("Control_L", "w")
+        time.sleep(1)
+        assert program.poll() is None, "the code was lost without asking"
+        session.picture(program, "98-refused-closing.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        # A movement on the page does not throw it away.
+        session.click(300, 600)
+        session.click(980, 600)
+        session.key("Control_L", "End")
+        # Finished and closed before the pause: the document has it, and asks to save.
+        session.type("$")
+        session.key("Control_L", "w")
+        time.sleep(1)
+        assert program.poll() is None, "the last change was lost without asking"
+        session.key("Return")
+        time.sleep(1.5)
+        assert document.read_text() == "Area: $a c d$ end", document.read_text()
+        assert program.poll() is not None, "still open"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def code_follows(session: Session) -> None:
     """The panel shows the code of the paragraph with the caret, also far away."""
     document = OUT / "follows.typ"
@@ -2312,7 +2352,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
