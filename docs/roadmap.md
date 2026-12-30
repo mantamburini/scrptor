@@ -50,6 +50,15 @@ Goal: a native application that looks familiar to Word users, where you write on
 Leads to version 0.1: a simple text can be written from start to end without opening the code.
 
 - [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Tried also at double density and at 125%. *Done when:* the reported defects are fixed, each with a test where possible.
+
+  Known and still open:
+
+  - Clear Formatting leaves something behind when size and colour were given one after the other to more paragraphs.
+  - Align Left is refused in a quote, in columns or in a table that are inside an aligned block.
+  - The list button pressed twice on an item leaves empty lines between the items.
+  - A table inserted before other text leaves too many empty lines in the file; bold divided with Enter and joined again is written in two pieces.
+  - After a crash, a file changed meanwhile by another program is not always recognised, and saving gives no warning; the old copy goes away also if the new one could not be written.
+  - Code that the panel refuses is not saved, and Save does not say it.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
