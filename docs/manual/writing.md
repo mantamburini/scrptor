@@ -55,6 +55,8 @@ If the selection spans more cells of a table, the text is deleted and the cells 
 
 - **Move Up** and **Move Down** (Alt+Up, Alt+Down) take it over the one next to it. An item of a list moves with the ones inside of it, among those of the same level. From inside a table, a figure or a quote, all of it moves.
 - **Duplicate** (Ctrl+Shift+D) writes it again below.
+- **Join Paragraphs** makes one of the selected ones, and of their lines: a text copied from a PDF often has one for each line. Words divided at the end of a line are whole again.
+- **Sort A to Z** and **Sort Z to A** put in order the selected paragraphs or items, the list the caret is in, or the rows of its table by the column of the caret; the first row stays if it is a header.
 - **Delete** (Ctrl+Shift+Backspace) takes it away.
 
 ## Copying and pasting

@@ -2155,6 +2155,9 @@ impl Editor {
             false => e.edit(|d| d.move_block(true)),
         });
         add("duplicate-block", |e| e.edit(Document::duplicate_block));
+        add("join-paragraphs", |e| e.edit(Document::join_paragraphs));
+        add("sort", |e| e.edit(|d| d.sort(false)));
+        add("sort-down", |e| e.edit(|d| d.sort(true)));
         add("delete-block", |e| e.edit(Document::delete_block));
         add("right", |e| e.edit(|d| d.set_alignment(Alignment::Right)));
         add("justified", |e| {

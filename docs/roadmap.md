@@ -34,7 +34,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 - The page on the screen is the one of the Typst compiler, not an imitation.
 - The editor writes readable Typst, as a person would.
 - Everything in the repository is in English. Labels are in `i18n/`, outside the code.
-- Tests, examples and documentation only use invented texts: the repository is public.
+- Tests, examples and documentation only use invented texts: the repository is meant to be public.
 
 ## Status
 
@@ -137,7 +137,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
 - [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg`.
-- [x] **5.2 Public repository on Codeberg.** No personal data, contribution guide, form to report problems. The tests are run before each commit; running them on Codeberg is still to be set up.
+- [ ] **5.2 Public repository.** Version 0.1.0 was on Codeberg for a few hours on 30 December 2026, then deleted: its Terms of Use do not admit projects written mostly by generative AI. A new place is to be chosen, after reading its terms; then the addresses in README, `Cargo.toml`, `data/` and `packaging/` change. No personal data, contribution guide, form to report problems. The tests are run before each commit; running them on Codeberg is still to be set up.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.
 - [x] **5.5 Manual review.** The manual grows with the program; here it is read again from start to end, with pictures.
@@ -351,3 +351,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.3 | Names for what had none, and the messages at the bottom are said by screen readers. |
 | 2026-12-30 | 5.3 | F10 opens the menus in full screen: with the bars out of sight nothing was seen. |
 | 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |
+| 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
+| 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
