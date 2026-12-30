@@ -840,6 +840,21 @@ def columns_of_a_table(session: Session) -> None:
         assert text == (
             "#table(columns: (4cm, 1fr), table.cell(colspan: 2)[a\n\nb], [c], [d])"
         ), repr(text)
+        # The second row is copied to a third one, which is added.
+        session.key("Tab")
+        session.key("Shift_L", "Right")
+        time.sleep(0.4)
+        session.picture(program, "53-cells.png")
+        session.key("Control_L", "c")
+        session.key("Right")
+        session.key("Tab")
+        session.key("Control_L", "v")
+        time.sleep(0.8)
+        session.picture(program, "54-cells-pasted.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text.count("[c]") == 2 and text.count("[d]") == 2, repr(text)
     finally:
         program.terminate()
         program.wait(5)

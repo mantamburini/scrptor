@@ -3,6 +3,7 @@
 //! The `.typ` text is the only state. Every operation is a small textual edit, so
 //! whatever the editor does not understand is left exactly as it was.
 
+mod cells;
 mod letters;
 mod marks;
 mod moving;
@@ -155,6 +156,15 @@ impl Document {
     /// Whether the character at the caret (or the selection) has `style`.
     pub fn has_style(&self, style: Style) -> bool {
         let root = LinkedNode::new(self.source.root());
+        if self.area().is_some() {
+            let mut leaves = self
+                .selected_ranges()
+                .into_iter()
+                .flat_map(|range| text_leaves(&root, &range))
+                .peekable();
+            return leaves.peek().is_some()
+                && leaves.all(|r| styles_at(&root, r.end.min(r.start + 1)).contains(&style));
+        }
         match self.selection() {
             None => styles_at(&root, self.caret).contains(&style),
             Some(range) => {
@@ -2063,6 +2073,9 @@ impl Document {
 
     /// Deletes the selection; with `keep`, what is typed next has the format it had.
     fn delete_selected(&mut self, keep: bool) -> Outcome {
+        if let Some(outcome) = self.clear_cells() {
+            return outcome;
+        }
         if self.selection().is_some()
             && let Some(result) = self.raw_delete(false)
         {
@@ -2170,6 +2183,9 @@ impl Document {
 
     /// The selection as plain text and as Typst text, to paste it elsewhere.
     pub fn copy(&self) -> Option<Copied> {
+        if let Some(copied) = self.copy_cells() {
+            return Some(copied);
+        }
         if let Some(copied) = self.raw_copy() {
             return Some(copied);
         }
@@ -2262,20 +2278,18 @@ impl Document {
 
     /// Pastes the formatted text of another program, which also gives it as plain text.
     pub fn paste_html(&mut self, html: &str, plain: &str) -> Outcome {
-        let typst = html::to_typst(html)
-            .filter(|_| !self.in_table() || !plain.contains('\t'))
-            .map(|typst| {
-                // They are not part of the paragraph where they come.
-                let alone = |line: &str| {
-                    let signs = ["#figure(", "#quote(", "#line(", "```"];
-                    signs.iter().any(|sign| line.starts_with(sign))
-                };
-                let first = if alone(&typst) { "\n\n" } else { "" };
-                let end = typst.rsplit("\n\n").next().unwrap_or_default();
-                let closed = ["\n))", "\n```"].iter().any(|sign| typst.ends_with(sign));
-                let last = if closed || alone(end) { "\n\n" } else { "" };
-                format!("{first}{typst}{last}")
-            });
+        let typst = html::to_typst(html).map(|typst| {
+            // They are not part of the paragraph where they come.
+            let alone = |line: &str| {
+                let signs = ["#figure(", "#quote(", "#line(", "```"];
+                signs.iter().any(|sign| line.starts_with(sign))
+            };
+            let first = if alone(&typst) { "\n\n" } else { "" };
+            let end = typst.rsplit("\n\n").next().unwrap_or_default();
+            let closed = ["\n))", "\n```"].iter().any(|sign| typst.ends_with(sign));
+            let last = if closed || alone(end) { "\n\n" } else { "" };
+            format!("{first}{typst}{last}")
+        });
         match typst {
             Some(typst) => self.paste(&Copied {
                 plain: plain.to_owned(),
@@ -2289,6 +2303,9 @@ impl Document {
     pub fn paste_plain(&mut self, text: &str) -> Outcome {
         if let Some(result) = self.raw_insert(text, false) {
             return result;
+        }
+        if let Some(outcome) = self.paste_rows(text) {
+            return outcome;
         }
         if let Some(rows) = spreadsheet(text)
             && !self.in_table()
@@ -2384,6 +2401,9 @@ impl Document {
     pub fn paste(&mut self, copied: &Copied) -> Outcome {
         if let Some(result) = self.raw_insert(&copied.plain, false) {
             return result;
+        }
+        if let Some(outcome) = self.paste_in_cells(&copied.typst) {
+            return outcome;
         }
         let alone = copied.typst.trim();
         let alone_calls = ["#pagebreak(", "#outline("];
@@ -2635,6 +2655,9 @@ impl Document {
     /// Gives a font, a size or a colour to the selection, to the word or, outside of a
     /// word, to what is typed next.
     pub fn set_look(&mut self, look: &Look) -> Outcome {
+        if let Some(outcome) = self.on_cells(|_| false, |d| d.set_look(look)) {
+            return outcome;
+        }
         let Some(mut range) = self.selection().or_else(|| self.word_at(self.caret)) else {
             return self.start_look(look);
         };
@@ -4812,15 +4835,12 @@ impl Document {
         operation: impl Fn(&mut Self) -> Outcome,
     ) -> Option<Outcome> {
         let range = self.selection()?;
+        let (table, inside) = self.area()?;
         let root = LinkedNode::new(self.source.root());
-        let (table, first) = tables::at(&root, range.start)?;
-        let (other, last) = tables::at(&root, range.end)?;
-        if table.range != other.range || first == last {
-            return None;
-        }
-        let written: Vec<_> = table.cells[first..=last]
+        let (first, last) = self.selected_cells(&root)?;
+        let written: Vec<_> = inside
             .iter()
-            .filter_map(|cell| cell.content.as_ref())
+            .filter_map(|i| table.cells[*i].content.as_ref())
             .map(|c| c.start + 1..c.end - 1)
             .filter(|c| !self.text()[c.clone()].trim().is_empty())
             .collect();
@@ -4849,7 +4869,8 @@ impl Document {
                 select(d, content);
                 match operation(d) {
                     Ok(()) => outcome = Ok(()),
-                    Err(Refusal::Nothing) => {}
+                    // A cell with only an image, for example.
+                    Err(Refusal::Nothing | Refusal::Code) => {}
                     Err(refusal) => return Err(refusal),
                 }
             }
@@ -4940,6 +4961,9 @@ impl Document {
 
     /// Turns a style on or off for the selection, the word, or what comes next.
     pub fn toggle(&mut self, style: Style) -> Outcome {
+        if let Some(outcome) = self.on_cells(|d| d.has_style(style), |d| d.toggle(style)) {
+            return outcome;
+        }
         let root = LinkedNode::new(self.source.root());
         let pos = self.caret;
         let Some(range) = self.selection() else {
@@ -5018,6 +5042,9 @@ impl Document {
 
     /// Removes every character style from the selection, or from the word.
     pub fn clear_styles(&mut self) -> Outcome {
+        if let Some(outcome) = self.on_cells(|_| false, Self::clear_styles) {
+            return outcome;
+        }
         let range = self.selection().or_else(|| self.word_at(self.caret));
         let root = LinkedNode::new(self.source.root());
         let mut range = with_whole_addresses(&root, range.ok_or(Refusal::Nothing)?);

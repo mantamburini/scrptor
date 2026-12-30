@@ -39,6 +39,15 @@ impl Table {
         }
     }
 
+    /// The cells of the rectangle between two.
+    pub fn inside(&self, first: usize, last: usize) -> Vec<usize> {
+        let (rows, columns) = self.area(first, last);
+        (0..self.cells.len())
+            .filter(|i| rows.contains(&self.cells[*i].row))
+            .filter(|i| columns.contains(&self.cells[*i].column))
+            .collect()
+    }
+
     /// Makes one cell of those between two, with the words of all of them.
     pub fn merge(
         &self,
@@ -48,10 +57,7 @@ impl Table {
         last: usize,
     ) -> Result<Vec<Replacement>, ()> {
         let (rows, columns) = self.area(first, last);
-        let inside: Vec<_> = (0..self.cells.len())
-            .filter(|i| rows.contains(&self.cells[*i].row))
-            .filter(|i| columns.contains(&self.cells[*i].column))
-            .collect();
+        let inside = self.inside(first, last);
         let [first, others @ ..] = &inside[..] else {
             return Err(());
         };

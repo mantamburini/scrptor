@@ -26,7 +26,7 @@ mod imp {
         pub caret: Cell<Option<Spot>>,
         pub caret_on: Cell<bool>,
         pub misspelled: RefCell<Vec<Range<usize>>>,
-        pub selection: RefCell<Option<Range<usize>>>,
+        pub selection: RefCell<Vec<Range<usize>>>,
         /// Vertical part on screen.
         pub visible: Cell<(f32, f32)>,
     }
@@ -109,7 +109,7 @@ mod imp {
                     None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),
                 }
                 let mut object = false;
-                if let (Some(range), Some(layout)) = (&*selection, &*layout) {
+                for (range, layout) in selection.iter().zip(layout.iter().cycle()) {
                     // An object has a frame, which is seen on any colour, and no caret.
                     if let Some([x0, top, x1, bottom]) = layout.map.object(page, range) {
                         object = true;
@@ -260,7 +260,7 @@ impl PageView {
         self.imp().caret.get()
     }
 
-    pub fn set_caret(&self, spot: Option<Spot>, selection: Option<Range<usize>>) {
+    pub fn set_caret(&self, spot: Option<Spot>, selection: Vec<Range<usize>>) {
         self.imp().caret.set(spot);
         self.imp().selection.replace(selection);
         self.imp().caret_on.set(true);

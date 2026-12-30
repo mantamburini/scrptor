@@ -376,7 +376,9 @@ impl Editor {
         context_menu.set_parent(&view);
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
-        header.pack_start(&gtk::PopoverMenuBar::from_model(Some(&menus::bar())));
+        let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar()));
+        menus::give_back_focus(&bar);
+        header.pack_start(&bar);
         let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
         // In a narrow window the buttons scroll instead of holding it wide.
         let toolbar = gtk::ScrolledWindow::builder()
@@ -600,7 +602,7 @@ impl Editor {
                     self.previewed.set((version, preview.page));
                     self.jobs.cover(preview.page);
                     self.view.set_page(preview.page, preview.image);
-                    self.view.set_caret(Some(preview.spot), None);
+                    self.view.set_caret(Some(preview.spot), Vec::new());
                     self.show_caret(true);
                 }
             }
@@ -725,7 +727,7 @@ impl Editor {
             .map
             .locate(doc.text(), doc.caret(), self.view.caret())
             .or_else(|| layout.map.nearest(doc.text(), doc.caret()));
-        self.view.set_caret(spot, doc.selection());
+        self.view.set_caret(spot, doc.selected_ranges());
         drop(doc);
         self.show_caret(scroll);
     }
@@ -1015,7 +1017,7 @@ impl Editor {
                             top: py,
                             bottom: py,
                         };
-                        self.view.set_caret(Some(near), None);
+                        self.view.set_caret(Some(near), Vec::new());
                         doc.set_caret(offset, extend);
                         match clicks {
                             2 => doc.select_word(),
@@ -1073,7 +1075,7 @@ impl Editor {
                     target = doc.after_last_block();
                 }
                 if let Some(target) = target {
-                    self.view.set_caret(Some(spot), None);
+                    self.view.set_caret(Some(spot), Vec::new());
                     doc.set_caret(target, extend);
                 }
             }
@@ -2777,7 +2779,7 @@ impl Editor {
             .send(Job::Open(file.as_ref().and_then(|f| f.path())));
         self.file.replace(file);
         self.pending.borrow_mut().clear();
-        self.view.set_caret(None, None);
+        self.view.set_caret(None, Vec::new());
         self.view.set_layout(None);
         self.refresh();
     }

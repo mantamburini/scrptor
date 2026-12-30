@@ -218,3 +218,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Aligned and justified paragraphs, also in lists, keep their alignment when they are cut and pasted in one another. |
 | 2026-12-30 | 1.11 | Cells of a table are merged and divided from the menu; columns get a width and an alignment. |
 | 2026-12-30 | 1.11 | Words pasted across the edge of a format keep their own and join those around: italics in italics are no longer straight, bold no longer goes on to the words pasted after it. |
+| 2026-12-30 | 1.11 | Cells of a table are selected as a rectangle: formatted, emptied, copied and pasted one by one, also from a spreadsheet. |
+| 2026-12-30 | 1.1 | After a command of the menu bar the keyboard goes back to the page: what was typed next was lost. |

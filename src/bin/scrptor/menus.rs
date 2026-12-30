@@ -1,5 +1,6 @@
 //! The menu bar and the right button menu.
 
+use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::i18n::tr;
@@ -286,4 +287,43 @@ pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
     ]);
     menu.append_section(None, &last);
     menu
+}
+
+/// When a menu of the bar closes, one goes on writing: the focus goes back where it was.
+pub fn give_back_focus(bar: &gtk::PopoverMenuBar) {
+    bar.connect_root_notify(|bar| {
+        let Some(window) = bar.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let last = glib::WeakRef::<gtk::Widget>::new();
+        let bar = bar.downgrade();
+        window.connect_focus_widget_notify(move |window| {
+            let (Some(bar), Some(now)) = (bar.upgrade(), GtkWindowExt::focus(window)) else {
+                return;
+            };
+            if !now.is_ancestor(&bar) {
+                last.set(Some(&now));
+                return;
+            }
+            let (last, window) = (last.clone(), window.downgrade());
+            glib::idle_add_local_once(move || {
+                let children = |widget: Option<gtk::Widget>| {
+                    std::iter::successors(widget, |c| c.next_sibling())
+                };
+                let open = children(bar.first_child())
+                    .flat_map(|item| children(item.first_child()))
+                    .any(|child| child.is::<gtk::Popover>() && child.is_visible());
+                let still = window
+                    .upgrade()
+                    .and_then(|w| GtkWindowExt::focus(&w))
+                    .is_some_and(|now| now.is_ancestor(&bar));
+                if still
+                    && !open
+                    && let Some(last) = last.upgrade()
+                {
+                    last.grab_focus();
+                }
+            });
+        });
+    });
 }

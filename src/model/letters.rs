@@ -1,5 +1,7 @@
 //! Commands on the letters: capitals, and signs that are not on the keyboard.
 
+use std::ops::Range;
+
 use typst::syntax::{LinkedNode, SyntaxKind};
 
 use super::{
@@ -54,13 +56,23 @@ impl Document {
     /// Goes from small letters to a capital for each word, then to all capitals, then back.
     pub fn change_case(&mut self) -> Outcome {
         let range = self.selection().or_else(|| self.word_at(self.caret));
-        let range = range.ok_or(Refusal::Nothing)?;
+        let mut range = range.ok_or(Refusal::Nothing)?;
+        let selected = self.selected_ranges();
+        if let ([first, .., last], true) = (&selected[..], self.area().is_some()) {
+            range = first.start..last.end;
+        }
+        let within = |r: &Range<usize>| {
+            selected.len() < 2
+                || selected
+                    .iter()
+                    .any(|s| s.start <= r.start && r.end <= s.end)
+        };
         let root = LinkedNode::new(self.source.root());
         let kind = |at: usize| after(&root, at).map(|l| l.kind());
         // Not the addresses.
         let parts: Vec<_> = text_leaves(&root, &range)
             .into_iter()
-            .filter(|r| kind(r.start) != Some(SyntaxKind::Link))
+            .filter(|r| kind(r.start) != Some(SyntaxKind::Link) && within(r))
             .map(|r| (r.start.max(range.start)..r.end.min(range.end), r.start))
             .collect();
         let words: String = parts.iter().map(|(r, _)| &self.text()[r.clone()]).collect();

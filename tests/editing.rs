@@ -319,6 +319,11 @@ fn judge(
     let old_text = doc.text().to_owned();
     let old = letters(before);
     let selected = doc.selection();
+    let selected_words: String = doc
+        .selected_ranges()
+        .iter()
+        .map(|r| &doc.text()[r.clone()])
+        .collect();
     let old_caret = doc.caret();
     let had = doc.has_style(match name {
         "bold" => Style::Bold,
@@ -508,12 +513,12 @@ fn judge(
             if selected.is_none() && !name.starts_with("select") && doc.selection().is_some() {
                 return fail("something is selected");
             }
-            if let Some(range) = &selected
+            if selected.is_some()
                 && matches!(name, "bold" | "italic" | "size")
                 && doc.text() != old_text
             {
                 let changed = old.iter().zip(&new).filter(|(a, b)| a != b).count();
-                let inside = old_text[range.clone()]
+                let inside = selected_words
                     .chars()
                     .filter(|c| !c.is_whitespace())
                     .count();

@@ -1759,7 +1759,7 @@ fn selections_inside_functions() {
         "#show: it => [x #it]\n#f(a: 1)[#g[u | z]]",
     );
     check("#let x = [u [[v]] z]", backspace, "#let x = [u | z]");
-    check("#table([a[[b], [c]]d])", backspace, "#table([a|], [d])");
+    check("#table([a[[b], [c]]d])", backspace, "#table([|], [])");
     check("x[[y #columns(2)[ab]] cd]", backspace, "x|#columns(2)[ cd]");
     assert_eq!(
         copied("#columns(2)[ab *[[cd]]* ef]"),
@@ -1767,7 +1767,10 @@ fn selections_inside_functions() {
     );
     assert_eq!(
         copied("#table([a[[b], [c]]d])"),
-        ("b\n\nc".into(), "b\n\nc".into())
+        (
+            "ab\ncd".into(),
+            "\n\n#table(\n  columns: 1,\n  [ab],\n  [cd],\n)\n\n".into()
+        )
     );
 }
 
@@ -3714,6 +3717,66 @@ fn cells_become_one_and_are_divided() {
     let mut d = chosen("#table(columns: 1, table.header([«a]), [b»])");
     assert!(d.change_table(merge).is_err());
     assert!(chosen("#table([a|])").change_table(split).is_err());
+}
+
+#[test]
+fn cells_are_selected_as_a_rectangle() {
+    let table = |rows: &str| format!("#table(\n  columns: 3,\n  {rows},\n)");
+    let start = "[a], [«b], [c],\n  [d], [e], [f»],\n  [g], [h], [i]";
+    let mut d = chosen(&table(start));
+    let words: Vec<_> = d.selected_ranges().into_iter().collect();
+    let words: Vec<_> = words.iter().map(|r| &d.text()[r.clone()]).collect();
+    assert_eq!(words, ["b", "c", "e", "f"]);
+    d.toggle(Style::Bold).unwrap();
+    assert!(d.has_style(Style::Bold));
+    let bold = "[a], [*b*], [*c*],\n  [d], [*e*], [*f*],\n  [g], [h], [i]";
+    assert_eq!(d.text(), table(bold));
+    d.toggle(Style::Bold).unwrap();
+    d.set_look(&Look::Size(Some(8.0))).unwrap();
+    assert!(d.text().contains("[d], [#text(size: 8pt)[e]]"));
+    d.clear_styles().unwrap();
+
+    let mut d = chosen(&table(start));
+    let copied = d.cut().unwrap();
+    assert_eq!(copied.plain, "b\tc\ne\tf");
+    let empty = "[a], [], [],\n  [d], [], [],\n  [g], [h], [i]";
+    assert_eq!(d.text(), table(empty));
+    d.paste(&copied).unwrap();
+    assert_eq!(d.text(), table(&start.replace(['«', '»'], "")));
+    // Out of a table it is a new one.
+    let mut d = open("Text|");
+    d.paste(&copied).unwrap();
+    assert_eq!(
+        d.text().trim_end(),
+        "Text\n\n#table(\n  columns: 2,\n  [b], [c],\n  [e], [f],\n)"
+    );
+    // What is typed takes the place of all of them.
+    let mut d = chosen(&table(start));
+    d.insert("x").unwrap();
+    assert_eq!(
+        d.text(),
+        table("[a], [x], [],\n  [d], [], [],\n  [g], [h], [i]")
+    );
+}
+
+#[test]
+fn pasted_cells_go_in_the_cells() {
+    // Rows and columns are added when there is no room.
+    let mut d = open("#table(\n  columns: 2,\n  [a], [b],\n  [c], [d|],\n)");
+    d.paste_plain("1\t2 *\n3\t4\n").unwrap();
+    assert_eq!(
+        d.text(),
+        "#table(\n  columns: 3,\n  [a], [b], [],\n  [c], [1], [2 \\*],\n  [], [3], [4],\n)"
+    );
+    // With their formats, from a page of the web.
+    let mut d = open("#table(columns: 2, [|a], [b])");
+    let html = "<table><tr><td><b>x</b></td><td>y</td></tr></table>";
+    d.paste_html(html, "x\ty").unwrap();
+    assert_eq!(d.text(), "#table(columns: 2, [*x*], [y])");
+    // The caret stays in the table, and one step takes all back.
+    assert!(d.in_table());
+    d.undo();
+    assert_eq!(d.text(), "#table(columns: 2, [a], [b])");
 }
 
 #[test]

@@ -35,7 +35,7 @@ pub(crate) struct Table {
 #[derive(Debug, Clone)]
 pub(crate) struct Cell {
     /// The whole argument: often only the content block.
-    range: Range<usize>,
+    pub range: Range<usize>,
     /// The content block, brackets included, if it can be written in.
     pub content: Option<Range<usize>>,
     pub row: usize,
