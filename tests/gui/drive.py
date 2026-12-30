@@ -1045,6 +1045,15 @@ def writing(session: Session) -> None:
             "= #outline()\n\nend\n\n~\n\n~\n\n#h(1.25cm)a\n\n"
             "#align(center)[b\n\nc]"
         ), repr(text)
+        # After End, what is typed is outside of the format.
+        session.key("Return")
+        session.type("a live view")
+        session.key("Shift_L", "Control_L", "Left")
+        session.key("Control_L", "i")
+        session.key("End")
+        session.type("?")
+        text = saved()
+        assert text.endswith("c\n\na live _view_?]"), repr(text)
     finally:
         program.terminate()
         program.wait(5)

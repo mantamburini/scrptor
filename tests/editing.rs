@@ -102,7 +102,8 @@ const COMMANDS: &[Command] = &[
     }),
     ("end", |d, l| {
         let part = d.text_around();
-        go(d, l, false, |l, t, s| l.map.line_edge(t, s, true, &part))
+        go(d, l, false, |l, t, s| l.map.line_edge(t, s, true, &part));
+        d.move_to_line_end(d.caret(), false);
     }),
     ("select home", |d, l| {
         let part = d.text_around();

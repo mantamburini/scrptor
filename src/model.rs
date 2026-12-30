@@ -463,6 +463,37 @@ impl Document {
         pos
     }
 
+    /// Goes to the end of the line, found on the page. What is typed there is outside of
+    /// a format that ends with the line, unless the format is that of the whole paragraph.
+    pub fn move_to_line_end(&mut self, target: usize, extend: bool) {
+        self.set_caret(target, extend);
+        if !extend {
+            self.leave_format();
+        }
+    }
+
+    fn leave_format(&mut self) {
+        let root = LinkedNode::new(self.source.root());
+        let mut pos = self.caret;
+        while let Some(w) = wrappers_at(&root, pos)
+            .into_iter()
+            .find(|w| w.inner.end == pos && !w.inner.is_empty())
+        {
+            let mut start = w.outer.start;
+            while let Some(around) = opened_at(&root, start) {
+                start = around.outer.start;
+            }
+            let whole = starts_line(&root, start)
+                || before(&root, start)
+                    .is_some_and(|l| is_marker(l.kind()) || marker_before(&root, &l).is_some());
+            if !self.is_format(&w) || whole {
+                break;
+            }
+            pos = w.outer.end;
+        }
+        (self.caret, self.anchor) = (pos, pos);
+    }
+
     /// Moves to the start or the end of the document.
     pub fn move_to_edge(&mut self, end: bool, extend: bool) {
         let target = if end {
@@ -472,6 +503,9 @@ impl Document {
             0
         };
         self.set_caret(target.max(self.first_position()), extend);
+        if end && !extend {
+            self.leave_format();
+        }
     }
 
     /// Where to write under a table or a figure that is the last thing in the document.

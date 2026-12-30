@@ -115,6 +115,8 @@ Typst only allows an item to go deeper if there is another item above it at the 
 
 Bold, italic, underline and strikethrough are in the toolbar; superscript and subscript in the **Format** menu. They can be combined.
 
+What is typed right after formatted words has their format. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
+
 They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
 
 The number in the toolbar is the **size** of the characters: write another one and press Enter, or choose it from the arrow next to it. It is also in **Format > Size** and in the menu of the right button.

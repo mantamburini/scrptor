@@ -1073,7 +1073,11 @@ impl Editor {
                 };
                 let part = doc.text_around();
                 if let Some(target) = layout.map.line_edge(doc.text(), spot, end, &part) {
-                    doc.set_caret(target, extend);
+                    if end {
+                        doc.move_to_line_end(target, extend);
+                    } else {
+                        doc.set_caret(target, extend);
+                    }
                 }
             }
         }

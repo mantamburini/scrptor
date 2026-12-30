@@ -2293,7 +2293,9 @@ fn the_edges_of_the_text_are_in_the_words() {
     let edge = |end| move |d: &mut Document| d.move_to_edge(end, false);
     let text = |a, b| format!("#align(center)[\n  #v(1cm)\n  #emph[{a}a]\n\n  b *c{b}*\n]\n");
     check(&text("", "|"), edge(false), &text("|", ""));
-    check(&text("|", ""), edge(true), &text("", "|"));
+    // At the end, out of the format of the last word.
+    let after = text("", "").replace("*c*", "*c*|");
+    check(&text("|", ""), edge(true), &after);
 }
 
 #[test]
@@ -3212,6 +3214,50 @@ fn a_link_on_more_items_or_cells() {
 fn a_slash_before_a_comment() {
     check("x |// Last\ny", typed("a/b"), "x a\\/b|// Last\ny");
     check("x|/* c */ y", typed("/"), "x\\/|/* c */ y");
+}
+
+#[test]
+fn the_end_of_the_line_is_outside_of_its_format() {
+    let end = |words: &'static str| {
+        move |d: &mut Document| {
+            let end = d.caret();
+            d.move_to_line_end(end, false);
+            d.insert(words).unwrap();
+        }
+    };
+    let italic = |d: &mut Document| {
+        d.toggle(Style::Italic).unwrap();
+        d.move_to_line_end(d.caret(), false);
+        d.insert("?").unwrap();
+    };
+    check(
+        "It is a [[live preview]]",
+        italic,
+        "It is a _live preview_?|",
+    );
+    check("a _b|_", end(" c"), "a _b_ c|");
+    check("a _b|_", end("c"), "a #emph[b]c|");
+    check("a *b _c|_*", end("?"), "a *b _c_*?|");
+    check(
+        "a #text(size: 20pt)[b|]",
+        end("?"),
+        "a #text(size: 20pt)[b]?|",
+    );
+    check("= a _b|_ <x>", end("?"), "= a _b_?| <x>");
+    check("- a _b|_", end("?"), "- a _b_?|");
+    // The format of all the paragraph goes on.
+    check("*b|*", end("?"), "*b?|*");
+    check("*b _c|_*", end("?"), "*b _c_?|*");
+    check("- *b|*", end("?"), "- *b?|*");
+    check("#table([*b|*], [c])", end("?"), "#table([*b?|*], [c])");
+    check(
+        "a _b|_",
+        |d| {
+            d.move_to_edge(true, false);
+            d.insert("?").unwrap();
+        },
+        "a _b_?|",
+    );
 }
 
 #[test]
