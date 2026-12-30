@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, Layout};
 use scrptor::map::Hit;
-use scrptor::model::{Alignment, Copied, Document, ListKind, Look, PLACEHOLDER, Position};
+use scrptor::model::{ACROSS, Alignment, Copied, Document, ListKind, Look, PLACEHOLDER, Position};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use typst::layout::{Frame, FrameItem};
@@ -257,6 +257,7 @@ const COMMANDS: &[Command] = &[
     ("remove link", |d, _| _ = d.remove_link()),
     ("two columns", |d, _| _ = d.set_columns(2)),
     ("one column", |d, _| _ = d.set_columns(1)),
+    ("across the page", |d, _| _ = d.set_columns(ACROSS)),
     ("column break", |d, _| _ = d.column_break()),
     ("middle", |d, _| _ = d.set_position(Position::Middle)),
     ("top", |d, _| _ = d.set_position(Position::Top)),

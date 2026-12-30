@@ -71,6 +71,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 
   - Clear Formatting leaves something behind when size and colour were given one after the other to more paragraphs.
   - Align Left is refused in a quote, in columns or in a table that are inside an aligned block.
+  - A note pasted in a text across the page is accepted, and Typst loses its words; one inserted from the menu is refused.
   - The list button pressed twice on an item leaves empty lines between the items.
   - A table inserted before other text leaves too many empty lines in the file; bold divided with Enter and joined again is written in two pieces.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
@@ -84,6 +85,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
 - [ ] **1.11 Editing like in other editors.** What a writer finds in Word, MarkText or TyX and misses here: whole paragraphs moved, duplicated and deleted; formatted text pasted from other programs; raw text written on the page; titles, quotes and code started by typing; highlighting, change of case, special characters. *Done when:* each of them has a command, a test and a place in the manual.
+  - An option for columns of the same height, for the last page of a document and for paragraphs in columns. Typst 0.15 fills the first to the end of the page before it starts the next and plans to change it; until then the editor can find the place of the column break and move it when the text changes.
 - [x] **1.12 Code that follows the page.** The panel with the code of the document has colours for the syntax, gives a grey background to the paragraph or block being edited, and scrolls to keep it in view while the caret moves on the page. *Done when:* wherever the caret goes, with keys or mouse, its code is seen and marked in the panel, in light and dark theme, and writing in a long document is not slower.
 
 ## Phase 2: content
@@ -353,3 +355,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |
 | 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
 | 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
+| 2026-12-30 | 1.11 | Across the Page in Format > Columns: paragraphs over the columns of the document, as the title of an article. |

@@ -38,6 +38,9 @@ use crate::tables::{self, Lines, TableChange, new_table};
 /// It only exists in the text sent to the compiler, never in the document.
 pub const PLACEHOLDER: char = '\u{a0}';
 
+/// The number of columns of a text that goes over all those of the page.
+pub const ACROSS: usize = 0;
+
 /// A hard space: alone in a paragraph, it is an empty line on the page.
 const EMPTY_LINE: &str = "~";
 
@@ -66,6 +69,8 @@ pub enum Refusal {
     Columns,
     /// A break of columns where there are none.
     NoColumns,
+    /// Typst loses the text of a note that is over the columns of the page.
+    NoNotes,
     /// A place on the page for what is in something else.
     NoPage,
     /// A merged cell starts in the row to delete.
@@ -3715,6 +3720,9 @@ impl Document {
         if in_code(&root, pos) || self.in_header() {
             return Err(Refusal::Code);
         }
+        if self.across_around().is_some() {
+            return Err(Refusal::NoNotes);
+        }
         let new = format!("#footnote[{}", close_call(self.text(), pos));
         let caret = pos + "#footnote[".len();
         self.anchor = self.caret;
@@ -4052,9 +4060,12 @@ impl Document {
         self.commit(edits, caret, false)
     }
 
-    /// Enter on an empty paragraph: at the end of a quote it goes on after it.
+    /// Enter on an empty paragraph: at the end of a quote, or of a text across the
+    /// columns, it goes on after it.
     fn leave_quote(&mut self) -> Outcome {
-        let (quote, content) = self.call_around("quote").ok_or(Refusal::Nothing)?;
+        let quote = self.call_around("quote");
+        let around = quote.or_else(|| self.across_around());
+        let (quote, content) = around.ok_or(Refusal::Nothing)?;
         let text = self.text();
         if !text[self.caret..content.end].trim().is_empty()
             || text[content.clone()].trim().is_empty()
@@ -4083,14 +4094,74 @@ impl Document {
         Some((count, call, content))
     }
 
-    /// How many columns the paragraph of the caret is in, without those of the page.
-    pub fn columns(&self) -> usize {
-        self.columns_around().map_or(1, |(count, ..)| count)
+    /// The text across the columns of the page the caret is in, and its content.
+    fn across_around(&self) -> Option<(Range<usize>, Range<usize>)> {
+        let (call, content) = self.call_around("place")?;
+        let head: String = self.text()[call.start..content.start]
+            .split_whitespace()
+            .collect();
+        head.contains("scope:\"parent\"").then_some((call, content))
     }
 
-    /// Puts the selected paragraphs in columns, or in one again.
+    /// How many columns the paragraph of the caret is in, without those of the page:
+    /// `ACROSS` if it goes over them.
+    pub fn columns(&self) -> usize {
+        match (self.columns_around(), self.across_around()) {
+            (Some((count, ..)), _) => count,
+            (None, Some(_)) => ACROSS,
+            (None, None) => 1,
+        }
+    }
+
+    /// Puts the selected paragraphs in columns, in one again, or `ACROSS` those of the
+    /// page, as the title of an article.
     pub fn set_columns(&mut self, count: usize) -> Outcome {
-        self.without_justified(true, |d| d.apply_columns(count))
+        self.without_justified(true, |d| {
+            if count == ACROSS {
+                return d.put_across();
+            }
+            if count == 1
+                && d.columns_around().is_none()
+                && let Some((call, content)) = d.across_around()
+            {
+                let slice = &d.text()[content.clone()];
+                let start = content.start + slice.len() - slice.trim_start().len();
+                let end = (content.start + slice.trim_end().len()).max(start);
+                return d.commit_blocks(vec![
+                    Edit::new(call.start..start, ""),
+                    Edit::new(end..call.end, ""),
+                ]);
+            }
+            d.apply_columns(count)
+        })
+    }
+
+    fn put_across(&mut self) -> Outcome {
+        // Typst only does it for what is directly on the page.
+        const NOT_IN: [&str; 14] = [
+            "block", "box", "pad", "place", "rect", "stack", "footnote", "quote", "figure",
+            "table", "grid", "columns", "list", "enum",
+        ];
+        if self.columns() == ACROSS {
+            return Ok(());
+        }
+        if self.columns_around().is_some() {
+            return self.as_one_step(|d| {
+                d.apply_columns(1)?;
+                d.put_across()
+            });
+        }
+        if NOT_IN.iter().any(|name| self.call_around(name).is_some()) {
+            return Err(Refusal::Code);
+        }
+        self.as_one_step(|d| {
+            d.wrap_blocks("#place(top, scope: \"parent\", float: true)[")?;
+            let around = d.across_around();
+            match around.is_some_and(|(_, content)| d.text()[content].contains("#footnote")) {
+                true => Err(Refusal::NoNotes),
+                false => Ok(()),
+            }
+        })
     }
 
     fn apply_columns(&mut self, count: usize) -> Outcome {
@@ -4138,16 +4209,21 @@ impl Document {
         if count < 2 {
             return Err(Refusal::Nothing);
         }
+        self.wrap_blocks(&format!("#columns({count})["))
+    }
+
+    /// Puts the selected paragraphs in a function, which starts with `open`.
+    fn wrap_blocks(&mut self, open: &str) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
         }
         let markup = self.enclosing_markup(&root);
         let range = self.selection().unwrap_or(self.caret..self.caret);
-        let open = format!("#columns({count})[");
         let found = blocks(self.text(), &markup, &range);
         let (Some(first), Some(last)) = (found.first(), found.last()) else {
             let caret = self.caret + open.len();
-            let edit = Edit::new(self.caret..self.caret, open + "]");
+            let edit = Edit::new(self.caret..self.caret, format!("{open}]"));
             return self.commit(vec![edit], Some(caret), false);
         };
         // The rules of a page do not work inside something else.

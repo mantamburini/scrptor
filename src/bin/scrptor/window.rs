@@ -18,7 +18,7 @@ use scrptor::engine::Reached;
 use scrptor::images;
 use scrptor::map::{Hit, Spot};
 use scrptor::model::{
-    Alignment, Copied, Document, Format, ListKind, Position, Refusal, new_document,
+    ACROSS, Alignment, Copied, Document, Format, ListKind, Position, Refusal, new_document,
 };
 use scrptor::recovery::{Orphan, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
@@ -1092,6 +1092,7 @@ impl Editor {
             Refusal::Title => tr("status-title"),
             Refusal::Columns => tr("status-columns"),
             Refusal::NoColumns => tr("status-no-columns"),
+            Refusal::NoNotes => tr("status-no-notes"),
             Refusal::NoPage => tr("status-no-page"),
             Refusal::Merged => tr("status-merged"),
         });
@@ -1873,6 +1874,8 @@ impl Editor {
                     editor.edit(|d| change(d, wanted));
                     if name == "columns" && editor.document.borrow().columns() > 1 {
                         editor.status.set_text(&tr("status-column-break"));
+                    } else if name == "columns" && editor.document.borrow().columns() == ACROSS {
+                        editor.status.set_text(&tr("status-across"));
                     }
                 }
             });

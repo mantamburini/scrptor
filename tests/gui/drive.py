@@ -873,6 +873,38 @@ def covers(session: Session) -> None:
         program.wait(5)
 
 
+def across(session: Session) -> None:
+    """The title of an article over its two columns, then its text."""
+    document = OUT / "across.typ"
+    words = "Many words for the columns, one after the other. " * 40
+    document.write_text(f"#set page(columns: 2)\n\nAn article\n\n{words}\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Home")
+        session.hold("Alt_L", "o")
+        time.sleep(0.4)
+        for key in "na":
+            session.key(key)
+            time.sleep(0.5)
+        time.sleep(0.6)
+        session.key("End")
+        session.key("Return")
+        session.type("Second line")
+        time.sleep(0.6)
+        session.picture(program, "77-across.png")
+        session.key("Return")
+        session.key("Return")
+        session.type("Below")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        start = '#place(top, scope: "parent", float: true)[An article\n\nSecond line]\n\nBelow'
+        assert start in text, repr(text[:200])
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def squares(session: Session) -> None:
     """A table made from the squares under its button."""
     document = OUT / "squares.typ"
@@ -2926,7 +2958,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

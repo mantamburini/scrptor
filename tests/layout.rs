@@ -656,6 +656,36 @@ fn the_arrows_stay_in_their_column() {
 }
 
 #[test]
+fn a_title_across_the_page() {
+    // Also from the middle of a centred text.
+    for wrapped in [false, true] {
+        let rules = "#set page(width: 200pt, height: 100pt, margin: 10pt, columns: 2)\n";
+        let body = "a1 \\ a2\n#colbreak()\nb1 \\ b2";
+        let text = match wrapped {
+            true => format!("{rules}#align(center)[TT\n\nx1]\n\n{body}"),
+            false => format!("{rules}TT\n\nx1\n\n{body}"),
+        };
+        let mut doc = Document::new(&text);
+        doc.set_caret(text.find("TT").unwrap() + 1, false);
+        doc.set_columns(scrptor::model::ACROSS).unwrap();
+        let text = doc.text().to_owned();
+        let layout = Engine::new(None).layout(&doc).unwrap();
+        assert_eq!(layout.document.pages().len(), 1);
+        let spot = |s: &str| {
+            let at = text.find(s).unwrap();
+            layout.map.locate(&text, at, None).unwrap()
+        };
+        assert!(spot("TT").top < spot("x1").top && spot("TT").top < spot("b1").top);
+        let hit = layout
+            .map
+            .hit(&text, 0, spot("TT").x + 1.0, spot("TT").top + 2.0);
+        assert!(matches!(hit, Some(Hit::Text(_))), "{hit:?}");
+        let met = lines_met(&text, "TT", true);
+        assert_eq!(met, ["x1", "a1", "a2", "b1", "b2"], "{text}");
+    }
+}
+
+#[test]
 fn a_title_over_the_columns() {
     let text = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
         A title as wide as the whole of the page\n\n\

@@ -1,7 +1,7 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use scrptor::model::{Alignment, Copied, Document, ListKind, Look, Position, Refusal};
+use scrptor::model::{ACROSS, Alignment, Copied, Document, ListKind, Look, Position, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
 use scrptor::tables::{Lines, TableChange};
@@ -4457,6 +4457,32 @@ fn paragraphs_in_columns() {
         columns(1),
         "a|\n\n  b\n\nc",
     );
+    // The title of an article, over the columns of the page.
+    let across = "#place(top, scope: \"parent\", float: true)[";
+    check("a|\n\nb", columns(ACROSS), &format!("{across}a|]\n\nb"));
+    check(&format!("{across}a|]\n\nb"), columns(1), "a|\n\nb");
+    check("#columns(2)[a|]", columns(ACROSS), &format!("{across}a|]"));
+    check(
+        "#align(center)[a|\n\nb]",
+        columns(ACROSS),
+        &format!("#align(center)[{across}a|]\n\nb]"),
+    );
+    let enter = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+    };
+    check(
+        &format!("{across}a|]\n\nb"),
+        enter,
+        &format!("{across}a]\n\n|\n\nb"),
+    );
+    let mut noted = open("a#footnote[n]|\n\nb");
+    assert_eq!(noted.set_columns(ACROSS), Err(Refusal::NoNotes));
+    assert_eq!(noted.text(), "a#footnote[n]\n\nb");
+    let refused = open(&format!("{across}a|]")).footnote();
+    assert_eq!(refused, Err(Refusal::NoNotes));
+    let refused = open("#figure[a|]").set_columns(ACROSS);
+    assert_eq!(refused, Err(Refusal::Code));
     let mut d = open("a\n\n[[= b\n\nc]]\n\nd");
     d.set_columns(2).unwrap();
     assert_eq!(d.text(), "a\n\n#columns(2)[= b\n\nc]\n\nd");
