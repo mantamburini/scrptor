@@ -1714,6 +1714,23 @@ def sizes(session: Session) -> None:
         session.picture(program, "49-size-chosen.png")
         text = saved()
         assert text == "#text(size: 8pt)[One] two", repr(text)
+        # Left without Enter: the size of the text is back, and nothing changes.
+        session.key("Control_L", "f")
+        session.picture(program, "49-size-before.png")
+        session.click(325, 63)
+        session.type("77")
+        session.click(380, 106)
+        time.sleep(0.5)
+        session.picture(program, "49-size-left.png")
+
+        def field(name: str) -> bytes:
+            image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+            data, row, size = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+            return b"".join(data[y * row + 306 * size:y * row + 350 * size] for y in range(50, 76))
+
+        assert field("49-size-before.png") == field("49-size-left.png"), "77 is still there"
+        session.key("Escape")
+        assert saved() == text
     finally:
         program.terminate()
         program.wait(5)

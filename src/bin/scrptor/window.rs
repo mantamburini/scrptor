@@ -2129,6 +2129,16 @@ impl Editor {
                 }
             });
         });
+        // What was typed and not confirmed does not stay there.
+        let editor = Rc::downgrade(self);
+        focus.connect_leave(move |_| {
+            let editor = editor.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(editor) = editor.upgrade() {
+                    editor.show_size(&editor.document.borrow());
+                }
+            });
+        });
         self.size.add_controller(focus);
         add("select-all", |e| {
             if !e.in_field("selection.select-all") {
