@@ -2,3 +2,13 @@ target/
 .claude/settings.local.json
 *.pdf
 __pycache__/
+
+# Made by the packaging tools
+/packaging/flatpak/cargo-sources.json
+/packaging/flatpak/build/
+/packaging/flatpak/.flatpak-builder/
+/packaging/aur/src/
+/packaging/aur/pkg/
+/packaging/aur/scrptor/
+/packaging/aur/*.pkg.tar.zst
+/flatpak-cargo-generator.py
