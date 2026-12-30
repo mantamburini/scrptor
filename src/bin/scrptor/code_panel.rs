@@ -109,11 +109,8 @@ impl CodePanel {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
-            .margin_top(8)
-            .margin_bottom(8)
-            .margin_start(8)
-            .margin_end(8)
-            .width_request(300)
+            .css_classes(["side"])
+            .width_request(320)
             .visible(false)
             .build();
         let pieces = gtk::FlowBox::builder()

@@ -83,6 +83,12 @@ fn more_formats() -> gio::Menu {
     menu
 }
 
+const POSITIONS: [(&str, &str); 3] = [
+    ("menu-top", "win.position::top"),
+    ("menu-middle", "win.position::middle"),
+    ("menu-bottom", "win.position::bottom"),
+];
+
 /// Across the page and down the page.
 fn alignment() -> gio::Menu {
     let menu = gio::Menu::new();
@@ -93,15 +99,16 @@ fn alignment() -> gio::Menu {
             ("menu-right", "win.right"),
             ("menu-justified", "win.justified"),
         ][..],
-        &[
-            ("menu-top", "win.position::top"),
-            ("menu-middle", "win.position::middle"),
-            ("menu-bottom", "win.position::bottom"),
-        ],
+        &POSITIONS,
     ] {
         menu.append_section(None, &section(items));
     }
     menu
+}
+
+/// Down the page only.
+pub fn positions() -> gio::Menu {
+    section(&POSITIONS)
 }
 
 fn columns() -> gio::Menu {

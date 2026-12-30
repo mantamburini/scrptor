@@ -319,7 +319,7 @@ impl Editor {
             .margin_end(12)
             .css_classes(["caption", "numeric"])
             .build();
-        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let bottom = gtk::Box::builder().css_classes(["status"]).build();
         bottom.append(&status);
         bottom.append(&counts);
         let zoom_label = gtk::Button::builder()
@@ -334,26 +334,22 @@ impl Editor {
             .margin_end(6)
             .css_classes(["zoom"])
             .build();
-        let smaller = button("zoom-out-symbolic", &tr("tip-zoom-out"), "win.zoom-out");
-        let larger = button("zoom-in-symbolic", &tr("tip-zoom-in"), "win.zoom-in");
+        let smaller = button("list-remove-symbolic", &tr("tip-zoom-out"), "win.zoom-out");
+        let larger = button("list-add-symbolic", &tr("tip-zoom-in"), "win.zoom-in");
         for button in [&smaller, &zoom_label, &larger] {
             button.add_css_class("flat");
             zoom.append(button);
         }
         bottom.append(&zoom);
         let formats: Vec<_> = [
-            (Style::Bold, "format-text-bold-symbolic", "tip-bold"),
-            (Style::Italic, "format-text-italic-symbolic", "tip-italic"),
+            (Style::Bold, "scrptor-bold-symbolic", "tip-bold"),
+            (Style::Italic, "scrptor-italic-symbolic", "tip-italic"),
             (
                 Style::Underline,
-                "format-text-underline-symbolic",
+                "scrptor-underline-symbolic",
                 "tip-underline",
             ),
-            (
-                Style::Strike,
-                "format-text-strikethrough-symbolic",
-                "tip-strike",
-            ),
+            (Style::Strike, "scrptor-strike-symbolic", "tip-strike"),
         ]
         .map(|(style, icon, tip)| (style, style_button(icon, &tr(tip))))
         .into();
@@ -422,11 +418,6 @@ impl Editor {
             let give_back = give_back.clone();
             list.connect_closed(move |_| give_back());
         }
-        sizes.connect_active_notify(move |button| {
-            if !button.is_active() {
-                give_back();
-            }
-        });
         let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context(None)));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
@@ -436,7 +427,9 @@ impl Editor {
         let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar()));
         menus::give_back_focus(&bar);
         header.pack_start(&bar);
-        let tools = gtk::Box::builder().css_classes(["toolbar"]).build();
+        let tools = gtk::Box::builder()
+            .css_classes(["toolbar", "tools"])
+            .build();
         // In a narrow window the buttons scroll instead of holding it wide.
         let toolbar = gtk::ScrolledWindow::builder()
             .child(&tools)
@@ -469,36 +462,82 @@ impl Editor {
         for (_, button) in &alignments {
             tools.append(button);
         }
+        let position = gtk::MenuButton::builder()
+            .icon_name("scrptor-middle-symbolic")
+            .menu_model(&menus::positions())
+            .tooltip_text(tr("tip-position"))
+            .focus_on_click(false)
+            .build();
+        tools.append(&position);
+        for button in [&sizes, &position] {
+            let give_back = give_back.clone();
+            button.connect_active_notify(move |button| {
+                if !button.is_active() {
+                    give_back();
+                }
+            });
+        }
         tools.append(&separator());
         tools.append(&bulleted);
         tools.append(&numbered);
         tools.append(&separator());
         for (icon, tip, action) in [
-            ("insert-link-symbolic", "tip-link", "win.link"),
-            ("insert-image-symbolic", "tip-image", "win.image"),
-            ("view-grid-symbolic", "tip-table", "win.table"),
+            ("scrptor-link-symbolic", "tip-link", "win.link"),
+            ("scrptor-image-symbolic", "tip-image", "win.image"),
+            ("scrptor-table-symbolic", "tip-table", "win.table"),
+            ("scrptor-note-symbolic", "tip-note", "win.footnote"),
+            ("scrptor-formula-symbolic", "tip-formula", "win.formula"),
         ] {
             tools.append(&button(icon, &tr(tip), action));
         }
-        tools.append(&separator());
-        tools.append(&button(
-            "view-list-symbolic",
-            &tr("tip-outline"),
+        // The panels and the settings are always in sight, at the end.
+        let panel = |icon: &str, tip: &str, action: &str, panel: &gtk::Box| {
+            let button = style_button(icon, &tr(tip));
+            button.set_action_name(Some(action));
+            let shown = panel.bind_property("visible", &button, "active");
+            shown.sync_create().build();
+            button
+        };
+        let outline = Rc::new(Outline::new());
+        let code = Rc::new(CodePanel::new());
+        let ends = gtk::Box::builder()
+            .css_classes(["toolbar", "tools"])
+            .build();
+        ends.append(&panel(
+            "scrptor-outline-symbolic",
+            "tip-outline",
             "win.outline",
+            &outline.root,
         ));
-        tools.append(&button(
-            "document-page-setup-symbolic",
+        ends.append(&panel(
+            "scrptor-code-symbolic",
+            "tip-code",
+            "win.code",
+            &code.root,
+        ));
+        ends.append(&button(
+            "scrptor-setup-symbolic",
             &tr("tip-setup"),
             "win.setup",
         ));
+        toolbar.set_hexpand(true);
+        let toolbar = {
+            let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            both.append(&toolbar);
+            both.append(&ends);
+            both
+        };
 
-        let content = adw::ToolbarView::new();
+        // A line divides the bars from the page.
+        let content = adw::ToolbarView::builder()
+            .top_bar_style(adw::ToolbarStyle::RaisedBorder)
+            .bottom_bar_style(adw::ToolbarStyle::RaisedBorder)
+            .build();
         let bars = content.clone();
         content.add_top_bar(&header);
         content.add_top_bar(&toolbar);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
-        let code = Rc::new(CodePanel::new());
         code.connect_pieces();
         let sides = gtk::Paned::builder()
             .start_child(&scroller)
@@ -507,7 +546,6 @@ impl Editor {
             .shrink_start_child(false)
             .shrink_end_child(false)
             .build();
-        let outline = Rc::new(Outline::new());
         let sides = gtk::Paned::builder()
             .start_child(&outline.root)
             .end_child(&sides)
@@ -519,7 +557,7 @@ impl Editor {
         content.add_bottom_bar(&bottom);
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .default_width(1000)
+            .default_width(1180)
             .default_height(900)
             .content(&content)
             .build();

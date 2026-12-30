@@ -7,6 +7,7 @@ description = "Prototype of a visual editor that writes Typst files directly"
 license = "GPL-3.0-only"
 repository = "https://codeberg.org/mantamburini/scrptor"
 publish = false
+build = "build.rs"
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }

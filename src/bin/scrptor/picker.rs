@@ -20,6 +20,7 @@ pub async fn pick(
         .build();
     let list = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
+        .valign(gtk::Align::Start)
         .selection_mode(gtk::SelectionMode::Browse)
         .build();
     for (text, about) in items {

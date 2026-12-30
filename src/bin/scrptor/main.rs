@@ -20,8 +20,13 @@ use gtk::{gio, glib};
 const APP_ID: &str = "page.codeberg.mantamburini.Scrptor";
 
 fn main() -> glib::ExitCode {
+    // The icons and the style are found by themselves under this path.
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/scrptor.gresource"));
+    let data = gio::Resource::from_data(&glib::Bytes::from_static(data));
+    gio::resources_register(&data.expect("made by the build"));
     let app = adw::Application::builder()
         .application_id(APP_ID)
+        .resource_base_path("/page/codeberg/mantamburini/Scrptor")
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|app| {

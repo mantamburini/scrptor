@@ -37,16 +37,6 @@ impl Outline {
         let list = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();
-        let style = gtk::CssProvider::new();
-        style.load_from_string(
-            "row.goes-before { box-shadow: inset 0 2px @accent_color; }
-             row.goes-after { box-shadow: inset 0 -2px @accent_color; }",
-        );
-        gtk::style_context_add_provider_for_display(
-            &list.display(),
-            &style,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
         let empty = gtk::Label::builder()
             .label(tr("outline-empty"))
             .wrap(true)
@@ -62,10 +52,8 @@ impl Outline {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
-            .margin_start(8)
-            .margin_end(8)
-            .margin_top(8)
-            .width_request(220)
+            .css_classes(["side"])
+            .width_request(230)
             .visible(false)
             .build();
         root.append(&head);

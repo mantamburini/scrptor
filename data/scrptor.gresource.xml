@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/page/codeberg/mantamburini/Scrptor">
+    <file>style.css</file>
+    <file>icons/scalable/actions/scrptor-bold-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-code-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-edges-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-formula-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-heading-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-image-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-italic-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-link-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-middle-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-note-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-outline-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-page-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-setup-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-strike-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-table-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-text-symbolic.svg</file>
+    <file>icons/scalable/actions/scrptor-underline-symbolic.svg</file>
+  </gresource>
+</gresources>

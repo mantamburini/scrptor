@@ -352,10 +352,12 @@ def settings(session: Session) -> None:
         text = saved()
         assert "top: 4cm" in text, repr(text)
 
-        # The header, near the end of the window.
+        # The header, in the last page of the window.
         session.key("Control_L", "Shift_L", "p")
         time.sleep(1)
-        for _ in range(22):
+        session.click(735, 233)
+        time.sleep(0.6)
+        for _ in range(2):
             session.key("Tab")
         session.type("My header")
         time.sleep(0.5)
@@ -678,6 +680,31 @@ def covers(session: Session) -> None:
         text = document.read_text()
         for part in ("#align(horizon)[Cover]", "#align(bottom)[Author]", "#pagebreak()\n\n= Start", "#columns(2)[Many"):
             assert part in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def dark_theme(session: Session) -> None:
+    """The window in the dark, with its panels and the settings: to be looked at."""
+    document = OUT / "dark.typ"
+    document.write_text(
+        '#set heading(numbering: "1.")\n\n= Night\n\nSome *bold* words, $x^2$ and #link("https://x.org")[a site].\n\n'
+        "== Stars\n\n- one\n- two\n\n#figure(table(\n  columns: (1fr, 1fr),\n  [a], [b],\n), caption: [Table])\n"
+    )
+    session.env["ADW_DEBUG_COLOR_SCHEME"] = "prefer-dark"
+    try:
+        program = session.start(document)
+    finally:
+        del session.env["ADW_DEBUG_COLOR_SCHEME"]
+    try:
+        session.key("F9")
+        session.key("Control_L", "Shift_L", "k")
+        time.sleep(1)
+        session.picture(program, "74-dark.png")
+        session.key("Control_L", "Shift_L", "p")
+        time.sleep(1)
+        session.picture(program, "75-dark-settings.png")
     finally:
         program.terminate()
         program.wait(5)
@@ -1128,8 +1155,8 @@ def typing_after_commands(session: Session) -> None:
 
     try:
         bar = {
-            "undo": 150, "redo": 190, "bold": 438, "center": 645, "bullets": 772,
-            "outline": 986, "outline-off": 986,
+            "undo": 136, "redo": 170, "bold": 420, "center": 601, "bullets": 748,
+            "outline": 1009, "outline-off": 1009,
         }
         for name, x in bar.items():
             before = page()
@@ -1139,7 +1166,7 @@ def typing_after_commands(session: Session) -> None:
             session.click(x, 63)
             time.sleep(0.2)
             check(name, before)
-        for name, x in {"link": 859, "image": 899, "table": 939, "setup": 1026, "styles": 265, "sizes": 391}.items():
+        for name, x in {"link": 827, "image": 861, "table": 895, "setup": 1077, "position": 703, "styles": 248, "sizes": 372}.items():
             before = page()
             session.click(x, 63)
             time.sleep(0.8)
@@ -1153,13 +1180,13 @@ def typing_after_commands(session: Session) -> None:
             session.key("Escape")
             time.sleep(0.4)
             check(f"menu-{name}", before)
-        for name, x, y in [("zoom-in", 1077, 983), ("zoom-label", 1031, 983), ("page-number", 868, 983), ("desk", 60, 500)]:
+        for name, x, y in [("zoom-in", 1072, 985), ("zoom-label", 1027, 985), ("page-number", 868, 983), ("desk", 60, 500)]:
             before = page()
             session.click(x, y)
             time.sleep(0.4)
             check(name, before)
         before = page()
-        session.click(345, 63)
+        session.click(325, 63)
         session.key("Control_L", "a")
         session.type("14")
         session.key("Return")
@@ -1371,13 +1398,13 @@ def sizes(session: Session) -> None:
     try:
         session.double_click(258, 212)
         session.picture(program, "47-size.png")
-        session.click(334, 63)
+        session.click(325, 63)
         session.type("20")
         session.key("Return")
         time.sleep(0.5)
         text = saved()
         assert text == "#text(size: 20pt)[One] two", repr(text)
-        session.click(391, 63)
+        session.click(372, 63)
         time.sleep(0.6)
         session.picture(program, "48-size-list.png")
         session.key("Home")
@@ -1723,7 +1750,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

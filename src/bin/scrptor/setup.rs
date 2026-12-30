@@ -448,7 +448,7 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             "place-top",
             "place-top-right",
         ])
-        .map(|(value, label)| ((*value).to_owned(), tr(label)))
+        .map(|(value, label)| ((*value).to_owned(), tr(label).replace('_', "")))
         .collect();
     let place = choice(
         &tr("setup-number-place"),
@@ -501,7 +501,16 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         send(Setting::HeadingColor),
     );
 
-    let page = adw::PreferencesPage::new();
+    let sheet = |icon: &str, title: &str| {
+        adw::PreferencesPage::builder()
+            .icon_name(icon)
+            .title(tr(title))
+            .build()
+    };
+    let page = sheet("scrptor-page-symbolic", "setup-page");
+    let text = sheet("scrptor-text-symbolic", "setup-text");
+    let titles = sheet("scrptor-heading-symbolic", "setup-tab-headings");
+    let around = sheet("scrptor-edges-symbolic", "setup-tab-edges");
     page.add(&group(
         &tr("setup-page"),
         &[
@@ -519,7 +528,7 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             right.upcast_ref(),
         ],
     ));
-    page.add(&group(
+    text.add(&group(
         &tr("setup-text"),
         &[
             font.upcast_ref(),
@@ -531,7 +540,7 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             indent.upcast_ref(),
         ],
     ));
-    page.add(&group(
+    titles.add(&group(
         &tr("setup-headings"),
         &[
             heading_numbering.upcast_ref(),
@@ -539,7 +548,7 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             heading_color.upcast_ref(),
         ],
     ));
-    page.add(&group(
+    titles.add(&group(
         &tr("setup-lists"),
         &[list_numbering.upcast_ref(), bullets.upcast_ref()],
     ));
@@ -553,12 +562,15 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         ],
     );
     edges.set_description(Some(&tr("setup-edges-use")));
-    page.add(&edges);
+    around.add(&edges);
     let dialog = adw::PreferencesDialog::builder()
         .title(tr("setup-title"))
-        .content_width(520)
+        .content_width(600)
         .build();
-    dialog.add(&page);
+    for page in [&page, &text, &titles, &around] {
+        dialog.add(page);
+    }
+    dialog.set_focus(Some(&paper));
     // Numbers just typed count even without Enter.
     let numbers = [
         columns, top, bottom, left, right, size, leading, spacing, indent,

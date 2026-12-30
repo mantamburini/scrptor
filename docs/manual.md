@@ -93,14 +93,12 @@ The look of the headings depends on the document: the editor only writes the lev
 
 ## Document settings
 
-**File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document:
+**File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document, in four pages:
 
-- **Page**: paper, landscape, number of columns;
-- **Margins**: in centimetres, one for each side;
+- **Page**: paper, landscape, number of columns, and the margins in centimetres, one for each side;
 - **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
-- **Headings**: numbers, font, colour;
-- **Lists**: the kind of numbers (1., a), I.…) and the signs of the others, level by level;
-- **Header, Footer and Page Numbers**: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
+- **Headings**: numbers, font, colour; for the lists, the kind of numbers (1., a), I.…) and the signs of the others, level by level;
+- **Header**, with the footer and the page numbers: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
 
 Every change is seen on the page at once. After closing the window, a single Undo cancels all of them.
 
@@ -156,7 +154,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 
 ### Position on the page
 
-**Format > Alignment** also puts the paragraph, or the selected ones, at the **Top of the Page**, in the **Middle of the Page** or at the **Bottom of the Page**: of what is left of it, if there is something above. It goes together with the alignment. For a cover: write the title and the author, put the title in the middle and the author at the bottom, centre them, and add a page break after them. What comes later on the same page follows the last one that was moved. Tables, quotes and boxes have no position of their own.
+**Format > Alignment** also puts the paragraph, or the selected ones, at the **Top of the Page**, in the **Middle of the Page** or at the **Bottom of the Page**: of what is left of it, if there is something above. The button with lines between two edges, next to those of the alignment, does the same. It goes together with the alignment. For a cover: write the title and the author, put the title in the middle and the author at the bottom, centre them, and add a page break after them. What comes later on the same page follows the last one that was moved. Tables, quotes and boxes have no position of their own.
 
 ## Columns
 

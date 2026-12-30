@@ -14,7 +14,7 @@ The page on the screen is the one produced by the Typst compiler, which is built
 - Rust 1.92 or later
 - OpenSSL and `pkg-config`
 
-On Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita openssl pkgconf`.
+On Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf`.
 
 ## Usage
 
