@@ -57,7 +57,7 @@ The search goes through all the files, in the order of the book, and the numbers
 
 ## References and citations
 
-**Insert > Cross-Reference** lists the headings, figures and tables of all the files, each with its file; a place in another file gets a label there, if it has none. **Insert > Citation** has the entries of all the bibliographies of the book; if there is none, the new one goes in the main file. Spelling follows the language of the main file.
+**Insert > Cross-Reference** lists the headings, figures and tables of all the files, each with its file; a place in another file gets a label there, if it has none. **Insert > Citation** has the entries of all the bibliographies of the book; if there is none, the new one goes in the main file. Spelling follows the language of the main file, and wrong words are underlined in all the files on the pages: the right button corrects them where they are.
 
 At the bottom right there are the words of the file with the caret and those of the whole book.
 

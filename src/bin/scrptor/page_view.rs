@@ -34,6 +34,8 @@ mod imp {
         pub caret: Cell<Option<Spot>>,
         pub caret_on: Cell<bool>,
         pub misspelled: RefCell<Vec<Range<usize>>>,
+        /// Those of the other files: page, left, top, right and bottom.
+        pub elsewhere: RefCell<Vec<(usize, [f32; 4])>>,
         pub selection: RefCell<Vec<Range<usize>>>,
         /// The selected object can be made larger or smaller.
         pub resizable: Cell<bool>,
@@ -51,6 +53,7 @@ mod imp {
         fn default() -> Self {
             Self {
                 misspelled: RefCell::default(),
+                elsewhere: RefCell::default(),
                 layout: RefCell::default(),
                 textures: RefCell::default(),
                 zoom: Cell::new(FULL_SIZE),
@@ -204,10 +207,16 @@ mod imp {
                 if let Some(layout) = &*layout {
                     let red = gdk::RGBA::new(0.85, 0.1, 0.1, 1.0);
                     // Dots under the words, at the same steps in all the letters.
-                    for cell in layout.map.marked(page, &self.misspelled.borrow()) {
-                        let y = rect.y() + cell.bottom * zoom;
-                        let mut x = (cell.x0 * zoom / 4.0).ceil() * 4.0;
-                        while x < cell.x1 * zoom {
+                    let own = self.misspelled.borrow();
+                    let own = layout.map.marked(page, &own);
+                    let own = own.map(|c| (c.x0, c.x1, c.bottom));
+                    let others = self.elsewhere.borrow();
+                    let others = others.iter().filter(|(p, _)| *p == page);
+                    let others = others.map(|(_, [x0, _, x1, bottom])| (*x0, *x1, *bottom));
+                    for (x0, x1, bottom) in own.chain(others) {
+                        let y = rect.y() + bottom * zoom;
+                        let mut x = (x0 * zoom / 4.0).ceil() * 4.0;
+                        while x < x1 * zoom {
                             let size = if strong { (3.0, 2.5) } else { (2.0, 1.5) };
                             let dot = graphene::Rect::new(rect.x() + x, y, size.0, size.1);
                             snapshot.append_color(&red, &dot);
@@ -366,6 +375,14 @@ impl PageView {
     pub fn set_misspelled(&self, words: Vec<Range<usize>>) {
         if *self.imp().misspelled.borrow() != words {
             self.imp().misspelled.replace(words);
+            self.queue_draw();
+        }
+    }
+
+    /// The places to underline in the other files of the book, on the pages shown.
+    pub fn set_misspelled_elsewhere(&self, places: Vec<(usize, [f32; 4])>) {
+        if *self.imp().elsewhere.borrow() != places {
+            self.imp().elsewhere.replace(places);
             self.queue_draw();
         }
     }

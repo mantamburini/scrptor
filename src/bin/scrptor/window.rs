@@ -6,6 +6,7 @@ mod mouse;
 mod project;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -150,6 +151,8 @@ struct Editor {
     speller: RefCell<(String, Option<Rc<Speller>>)>,
     /// The wrong words and the text they were found in.
     misspelled: RefCell<(Vec<Range<usize>>, String)>,
+    /// The same for the other files of the book that were on the pages.
+    misspelled_elsewhere: RefCell<HashMap<PathBuf, (String, Vec<Range<usize>>)>>,
     /// The wrong word the context menu is about.
     clicked_word: RefCell<Option<Range<usize>>>,
     find_bar: FindBar,
@@ -689,6 +692,7 @@ impl Editor {
             spelling: Cell::new(true),
             speller: RefCell::default(),
             misspelled: RefCell::default(),
+            misspelled_elsewhere: RefCell::default(),
             clicked_word: RefCell::default(),
             find_bar,
             recent,
@@ -822,6 +826,7 @@ impl Editor {
             } => {
                 // Even if older than the text, it is the best view available.
                 self.view.set_layout(Some(self.seen_from_here(layout)));
+                self.show_misspelled_elsewhere();
                 self.shown.set(version);
                 self.failed.set(false);
                 if version == self.version.get() {
@@ -1056,6 +1061,7 @@ impl Editor {
             let (pages, scale) = view.clone();
             self.jobs.send(Job::View { pages, scale });
             self.last_view.replace(Some(view));
+            self.show_misspelled_elsewhere();
         }
     }
 
@@ -1182,11 +1188,13 @@ impl Editor {
         self.misspelled.replace((wrong, doc.text().to_owned()));
         drop(doc);
         self.show_misspelled();
+        self.show_misspelled_elsewhere();
     }
 
     /// Reads the dictionary in the background: it can take a while.
     fn load_dictionary(&self, language: String) {
         self.speller.replace((language.clone(), None));
+        self.misspelled_elsewhere.take();
         let editor = self.this.clone();
         glib::spawn_future_local(async move {
             let data = glib::user_data_dir().join("scrptor");
@@ -1216,6 +1224,30 @@ impl Editor {
         }
     }
 
+    /// Underlines the wrong words of the other files on the pages in sight. They are looked
+    /// for once, until their text changes.
+    fn show_misspelled_elsewhere(&self) {
+        let speller = self.speller.borrow().1.clone();
+        let speller = speller.filter(|_| self.spelling.get());
+        let (Some(speller), Some(layout)) = (speller, self.view.layout()) else {
+            return self.view.set_misspelled_elsewhere(Vec::new());
+        };
+        let seen = self.last_view.borrow().as_ref().map(|(p, _)| p.clone());
+        let pages = seen.unwrap_or(0..2);
+        let mut known = self.misspelled_elsewhere.borrow_mut();
+        let mut places = Vec::new();
+        for file in layout.others_on(pages.clone()) {
+            let before = known.remove(&file);
+            if let Some(found) = layout.misspelled(&file, &speller, before) {
+                if !found.1.is_empty() {
+                    places.extend(layout.marks(&file, &found.1, pages.clone()));
+                }
+                known.insert(file, found);
+            }
+        }
+        self.view.set_misspelled_elsewhere(places);
+    }
+
     fn toggle_spelling(&self) {
         let on = !self.spelling.get();
         self.spelling.set(on);
@@ -1240,6 +1272,7 @@ impl Editor {
         } else {
             self.misspelled.take();
             self.view.set_misspelled(Vec::new());
+            self.view.set_misspelled_elsewhere(Vec::new());
         }
         self.status
             .set_text(&tr(if on { "spelling-on" } else { "spelling-off" }));
@@ -1274,6 +1307,7 @@ impl Editor {
             if let Err(error) = speller.add(&word) {
                 self.alert(&tr("spelling-not-kept"), &error.to_string());
             }
+            self.misspelled_elsewhere.take();
             self.check_spelling();
         }
     }

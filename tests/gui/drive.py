@@ -2709,6 +2709,63 @@ def panel_follows(session: Session) -> None:
         program.wait(5)
 
 
+def spelling_in_book(session: Session) -> None:
+    """Wrong words are underlined in all the files on the pages, whichever has the caret."""
+    book = small_book("spelling-book-test")
+    (book / "chapters/01-river.typ").write_text("= The tree\n\nThe housse\n")
+    (book / "chapters/02-mill.typ").write_text("= The housse\n\nThe tree\n")
+    main = book / "book.typ"
+    main.write_text(main.read_text().replace("The Valley", "#outline(title: none)\n\nThe tree"))
+    folder = Path(os.environ["XDG_DATA_HOME"]) / "scrptor" / "dictionaries"
+    program = None
+
+    def dots(name: str) -> list[int]:
+        """The heights of the red dots in the page, one for each line."""
+        session.picture(program, name)
+        image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+        data, row, size = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+        found = []
+        for y in range(130, image.get_height() - 60):
+            line = [data[y * row + x * size:y * row + x * size + 3] for x in range(200, 900)]
+            if sum(p[0] > 190 and p[1] < 70 and p[2] < 70 for p in line) > 6:
+                if not found or y > found[-1] + 4:
+                    found.append(y)
+        return found
+
+    shutil.rmtree(folder.parent, ignore_errors=True)
+    folder.mkdir(parents=True)
+    (folder / "en.aff").write_text("SET UTF-8\nTRY aeiou\n")
+    (folder / "en.dic").write_text("3\nhouse\ntree\nthe\n")
+    program = session.start(main, recover=True)
+    try:
+        time.sleep(1)
+        first = dots("67-from-main.png")
+        # Not in the table of contents, where the heading is only a copy.
+        assert len(first) == 2, first
+        # A line more in the main file: they go down with their words, at once.
+        session.key("Control_L", "Home")
+        session.type("tree")
+        session.key("Return")
+        moved = dots("67-moved.png")
+        assert len(moved) == 2 and moved[0] > first[0] + 8, (first, moved)
+        # The right button on a word of another file corrects it there.
+        session.click(330, moved[1] - 8, 0x111)
+        time.sleep(1)
+        session.picture(program, "67-menu.png")
+        session.key("Return")
+        time.sleep(1)
+        assert len(dots("67-corrected.png")) == 1
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (book / "chapters/02-mill.typ").read_text() == "= The house\n\nThe tree\n"
+        assert (book / "chapters/01-river.typ").read_text() == "= The tree\n\nThe housse\n"
+        session.key("F7")
+        assert not dots("67-off.png")
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def export_of_a_chapter(session: Session) -> None:
     """The PDF of the book, and that of the pages of one file."""
     book = small_book("export-book-test")
@@ -2978,7 +3035,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

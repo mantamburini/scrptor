@@ -259,6 +259,7 @@ impl Editor {
         if plain && same && self.is_current() {
             self.requested.replace(wanted);
             self.update_state();
+            self.check_spelling();
         } else {
             self.refresh();
         }

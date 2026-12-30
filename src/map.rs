@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::model::Destination;
-use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
+use typst::syntax::{FileId, LinkedNode, Side, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
 use typst::visualize::Geometry;
 use typst_layout::PagedDocument;
 
@@ -91,7 +91,7 @@ enum Thing {
 }
 
 /// Left, top, right and bottom, in points.
-type Area = [f32; 4];
+pub(crate) type Area = [f32; 4];
 
 struct Builder {
     index: HashMap<Span, Target>,
@@ -122,18 +122,7 @@ impl PageMap {
     /// Builds the map of the file `source`. Offsets refer to its text without the
     /// placeholders, which are at the given ones.
     pub fn new(document: &PagedDocument, source: &Source, placeholders: Vec<usize>) -> Self {
-        let mut index = HashMap::new();
-        index_nodes(source.root(), 0, None, Place::Text, &mut index);
-        let mut builder = Builder {
-            index,
-            placeholders,
-            cells: Vec::new(),
-            file: source.id(),
-            foreign: Vec::new(),
-            last: None,
-            links: Vec::new(),
-            lines: Vec::new(),
-        };
+        let mut builder = Builder::new(source, placeholders);
         let mut links = Vec::new();
         let mut lines = Vec::new();
         let (mut pages, foreign): (Vec<Vec<Cell>>, _) = document
@@ -172,6 +161,38 @@ impl PageMap {
             foreign,
             lines,
         }
+    }
+
+    /// Where some places of a file, sorted and not overlapping, are on a few pages. Much
+    /// quicker than a map of the whole document, for what is done at every layout.
+    pub(crate) fn marks(
+        document: &PagedDocument,
+        source: &Source,
+        places: &[Range<usize>],
+        pages: Range<usize>,
+    ) -> Vec<(usize, Area)> {
+        let mut builder = Builder::new(source, Vec::new());
+        let root = LinkedNode::new(source.root());
+        // What is listed elsewhere, such as in the table of contents.
+        let listed = |cell: &Cell| {
+            let mut node = root.leaf_at(cell.range.start, Side::After);
+            while let Some(inner) =
+                node.take_if(|n| !matches!(n.kind(), SyntaxKind::Heading | SyntaxKind::Named))
+            {
+                node = inner.parent().cloned();
+            }
+            node.is_some()
+        };
+        let mut found = Vec::new();
+        let shown = document.pages().iter().enumerate();
+        for (number, page) in shown.take(pages.end).skip(pages.start) {
+            builder.walk(&page.frame, Transform::identity());
+            let links = std::mem::take(&mut builder.links);
+            let cells = std::mem::take(&mut builder.cells);
+            let wrong = marked(&cells, places).filter(|c| !(is_under(c, &links) && listed(c)));
+            found.extend(wrong.map(|c| (number, [c.x0, c.top, c.x1, c.bottom])));
+        }
+        found
     }
 
     /// The file of what is at a point of a page, or closer to it than any text of this
@@ -774,12 +795,7 @@ impl PageMap {
         page: usize,
         places: &'a [Range<usize>],
     ) -> impl Iterator<Item = &'a Cell> {
-        self.cells(page).iter().filter(|c| !c.copy).filter(|cell| {
-            let after = places.partition_point(|place| place.end <= cell.range.start);
-            places
-                .get(after)
-                .is_some_and(|place| place.start < cell.range.end)
-        })
+        marked(self.cells(page), places)
     }
 
     /// Where an image, a formula or another object made by exactly this code is.
@@ -819,25 +835,37 @@ impl PageMap {
     }
 }
 
+/// The cells that are in one of many places, sorted and not overlapping.
+fn marked<'a>(cells: &'a [Cell], places: &'a [Range<usize>]) -> impl Iterator<Item = &'a Cell> {
+    cells.iter().filter(|c| !c.copy).filter(|cell| {
+        let after = places.partition_point(|place| place.end <= cell.range.start);
+        places
+            .get(after)
+            .is_some_and(|place| place.start < cell.range.end)
+    })
+}
+
+/// Whether a cell is in one of the links of its page.
+fn is_under(cell: &Cell, links: &[Area]) -> bool {
+    let (x, y) = ((cell.x0 + cell.x1) / 2.0, (cell.top + cell.bottom) / 2.0);
+    links
+        .iter()
+        .any(|[x0, top, x1, bottom]| *x0 <= x && x <= *x1 && *top <= y && y <= *bottom)
+}
+
 /// The words of a heading are in the table of contents too, where they lead to it: they
 /// are written in their own place.
 fn leave_out_copies(pages: &mut [Vec<Cell>], links: &[Vec<Area>]) {
     if links.iter().all(Vec::is_empty) {
         return;
     }
-    let under = |cell: &Cell, links: &[Area]| {
-        let (x, y) = ((cell.x0 + cell.x1) / 2.0, (cell.top + cell.bottom) / 2.0);
-        links
-            .iter()
-            .any(|[x0, top, x1, bottom]| *x0 <= x && x <= *x1 && *top <= y && y <= *bottom)
-    };
     let end = pages.iter().flatten().map(|c| c.range.start + 1).max();
     // For every place of the text, whether it is written outside of the links.
     let mut places = vec![false; end.unwrap_or(0)];
     let mut copies = Vec::new();
     for (page, cells) in pages.iter().enumerate() {
         for (i, cell) in cells.iter().enumerate().filter(|(_, c)| c.editable) {
-            if under(cell, &links[page]) {
+            if is_under(cell, &links[page]) {
                 copies.push((page, i));
             } else {
                 places[cell.range.start] = true;
@@ -1073,6 +1101,21 @@ fn area(ts: Transform, b: [f64; 4]) -> Area {
 }
 
 impl Builder {
+    fn new(source: &Source, placeholders: Vec<usize>) -> Self {
+        let mut index = HashMap::new();
+        index_nodes(source.root(), 0, None, Place::Text, &mut index);
+        Self {
+            index,
+            placeholders,
+            cells: Vec::new(),
+            file: source.id(),
+            foreign: Vec::new(),
+            last: None,
+            links: Vec::new(),
+            lines: Vec::new(),
+        }
+    }
+
     fn walk(&mut self, frame: &Frame, ts: Transform) {
         for (pos, item) in frame.items() {
             let ts = ts.pre_concat(Transform::translate(pos.x, pos.y));

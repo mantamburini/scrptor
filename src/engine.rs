@@ -20,6 +20,7 @@ use typst_render::RenderOptions;
 use crate::map::{Hit, PageMap, Spot};
 use crate::model::{Document, PLACEHOLDER};
 use crate::project::{Link, linked, links};
+use crate::spelling::{Speller, wrong_words};
 use crate::syntax::{call_name, code_around};
 use crate::world::{EditorWorld, Root, load_fonts};
 
@@ -290,6 +291,48 @@ impl Layout {
         let map = Arc::new(PageMap::new(&self.document, source, Vec::new()));
         maps().insert(file, map.clone());
         Some(map)
+    }
+
+    /// The other files with something on these pages.
+    pub fn others_on(&self, pages: Range<usize>) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        for page in pages {
+            for file in self.map.foreign_between(page, None, None, true) {
+                if !files.contains(&file) {
+                    files.push(file);
+                }
+            }
+        }
+        files.into_iter().map(|id| self.root.path(id)).collect()
+    }
+
+    /// The wrong words of a file, in the text these pages were made from. `known` are those
+    /// found before with their text: if it is the same, nothing is read again.
+    pub fn misspelled(
+        &self,
+        file: &Path,
+        speller: &Speller,
+        known: Option<(String, Vec<Range<usize>>)>,
+    ) -> Option<(String, Vec<Range<usize>>)> {
+        let source = self.sources.get(&self.root.id(file)?)?;
+        known.filter(|(text, _)| text == source.text()).or_else(|| {
+            let words = wrong_words(&LinkedNode::new(source.root()), speller);
+            Some((source.text().to_owned(), words))
+        })
+    }
+
+    /// Where places of the text of a file are on some pages: page, left, top, right and
+    /// bottom.
+    pub fn marks(
+        &self,
+        file: &Path,
+        places: &[Range<usize>],
+        pages: Range<usize>,
+    ) -> Vec<(usize, [f32; 4])> {
+        let source = self.root.id(file).and_then(|id| self.sources.get(&id));
+        source.map_or(Vec::new(), |source| {
+            PageMap::marks(&self.document, source, places, pages)
+        })
     }
 
     /// The text these pages were made from, as the document of the file has it.
