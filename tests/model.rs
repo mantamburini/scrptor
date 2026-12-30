@@ -5120,3 +5120,16 @@ fn an_item_comes_back_in_its_list() {
     check("- a\n\n- b\n\nc|", list(Bulleted), "- a\n\n- b\n\n- c|");
     check("[[a\n\nb]]\n\n- c", list(Bulleted), "- a\n- b|\n- c");
 }
+
+#[test]
+fn a_table_leaves_one_empty_line_below() {
+    let table = |d: &mut Document| d.insert_table(1, 1, false, Some("")).unwrap();
+    for from in ["a\n\n|b", "a|\n\nb", "a\n\n|\n\nb", "|a\n\nb"] {
+        let mut doc = open(from);
+        let before = doc.text().to_owned();
+        table(&mut doc);
+        assert!(!doc.text().contains("\n\n\n"), "{:?}", doc.text());
+        doc.undo();
+        assert_eq!(doc.text(), before);
+    }
+}

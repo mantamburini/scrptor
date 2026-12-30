@@ -321,3 +321,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.2 | Font, size and colour given one after the other are in one command, and Clear Formatting leaves the plain text: before, the second went inside the first, and on more paragraphs the last kept its size. With part of some coloured words, the others keep the colour. |
 | 2026-12-30 | 3.2 | Align Left works in a quote, in columns or in a table inside a centred block, and in the tables of figures, that Typst centres: before, it did nothing, and the bar said that they were on the left. |
 | 2026-12-30 | 1.4 | A paragraph made an item goes right under the other items: pressed twice, the button of the lists gives back the same text. |
+| 2026-12-30 | 2.5 | A table inserted before other text no longer leaves two empty lines in the code. |

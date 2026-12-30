@@ -4074,6 +4074,12 @@ impl Document {
             let start = head.rfind(&code).ok_or(Refusal::Code)?;
             d.caret = start + code.find('[').map_or(0, |i| i + 1);
             d.anchor = d.caret;
+            // The place to write under it is there already, if something follows.
+            let end = start + code.len();
+            if d.text()[end..].starts_with("\n\n\n\n") {
+                let caret = Some(d.caret);
+                d.commit(vec![Edit::new(end..end + 2, "")], caret, false)?;
+            }
             if caption.is_some() {
                 d.break_tables()?;
             }
