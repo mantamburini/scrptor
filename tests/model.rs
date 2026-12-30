@@ -2952,6 +2952,15 @@ fn a_list_of_aligned_paragraphs() {
 }
 
 #[test]
+fn the_colon_of_a_term_is_not_a_step() {
+    let left = |d: &mut Document| d.move_by(false, false);
+    let right = |d: &mut Document| d.move_by(true, false);
+    check("/ Te: |ab", left, "/ Te|: ab");
+    check("/ Te|: ab", right, "/ Te: |ab");
+    check("/ #text(red)[Te]: |ab", left, "/ #text(red)[Te|]: ab");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

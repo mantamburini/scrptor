@@ -374,7 +374,7 @@ impl Document {
             return skip_markers(&root, pos);
         }
         // Nor between the sign and its space.
-        if before(&root, pos).is_some_and(|l| is_marker(l.kind()))
+        if before(&root, pos).is_some_and(|l| is_marker(l.kind()) || is_term_colon(&l))
             && self.text()[pos..].starts_with(' ')
         {
             return pos + 1;
@@ -844,6 +844,16 @@ impl Document {
                 return from;
             };
             let start = leaf.offset();
+            // The colon of a term is not on the page: from the description to the term.
+            let colon = match leaf.kind() {
+                SyntaxKind::Space => before(&root, start),
+                _ => Some(leaf.clone()),
+            };
+            if let Some(colon) = colon.filter(is_term_colon)
+                && !self.text()[colon.offset()..from].contains('\n')
+            {
+                return colon.offset();
+            }
             if is_textual(&leaf) {
                 let crossed_break = self.text()[pos..from].contains('\n');
                 if crossed_break {
@@ -6788,6 +6798,11 @@ fn description<'a>(item: &LinkedNode<'a>) -> Option<(usize, LinkedNode<'a>)> {
     let words = item.children().next_back()?;
     (words.kind() == SyntaxKind::Markup && words.offset() > colon.offset())
         .then(|| (colon.offset(), words))
+}
+
+/// Whether it is the colon between a term and its description.
+fn is_term_colon(leaf: &LinkedNode) -> bool {
+    leaf.kind() == SyntaxKind::Colon && leaf.parent_kind() == Some(SyntaxKind::TermItem)
 }
 
 /// The leaf after `pos`, from any node of the document.
