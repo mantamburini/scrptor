@@ -5571,6 +5571,12 @@ impl Document {
                         return Err(Refusal::Code);
                     }
                 }
+                let markup = markup_around(&root, unit.start);
+                if i == 0
+                    && let Some(gap) = gap_in_list(text, &markup, unit.start, kind, false)
+                {
+                    edits.push(Edit::new(gap, "\n"));
+                }
                 // Items one after the other, without the space of paragraphs.
                 if let Some(previous) = i.checked_sub(1).map(|i| &found[i])
                     && text[previous.end..unit.start].trim().is_empty()
@@ -5585,6 +5591,11 @@ impl Document {
                 if unit.kind.is_none() {
                     let markup = markup_around(&root, unit.body);
                     one_line(text, &markup, &(unit.body..unit.end), &mut edits);
+                }
+                if i + 1 == found.len()
+                    && let Some(gap) = gap_in_list(text, &markup, unit.end, kind, true)
+                {
+                    edits.push(Edit::new(gap, "\n"));
                 }
             }
         }
@@ -7160,6 +7171,45 @@ struct Unit {
     body: usize,
     end: usize,
     kind: Option<ListKind>,
+}
+
+/// The empty lines between a paragraph that ends or starts at `pos` and the list next to
+/// it: as one of its items, the paragraph is right under the others. Not if they have
+/// empty lines too.
+fn gap_in_list(
+    text: &str,
+    markup: &LinkedNode,
+    pos: usize,
+    kind: ListKind,
+    below: bool,
+) -> Option<Range<usize>> {
+    let lines = |r: &Range<usize>| {
+        let gap = text.get(r.clone()).filter(|t| t.trim().is_empty());
+        gap.map_or(0, |t| t.matches('\n').count())
+    };
+    let is_item = |c: &LinkedNode| ListKind::of(c.kind()) == Some(kind);
+    let next = |from: usize| {
+        let mut words = markup.children().filter(|c| !c.kind().is_trivia());
+        let found = match below {
+            true => words.find(|c| c.offset() >= from),
+            false => words.take_while(|c| c.offset() < from).last(),
+        };
+        found.filter(is_item).map(|c| c.range())
+    };
+    let gap = |from: usize, item: &Range<usize>| match below {
+        true => from..item.start,
+        false => item.end..from,
+    };
+    let item = next(pos)?;
+    let first = gap(pos, &item);
+    let far = if below { item.end } else { item.start };
+    let loose = next(far).is_some_and(|other| lines(&gap(far, &other)) > 1);
+    if lines(&first) < 2 || loose {
+        return None;
+    }
+    // The spaces in front of the item stay.
+    let end = first.start + text[first.clone()].rfind('\n')? + 1;
+    Some(first.start..end)
 }
 
 /// The items and paragraphs that touch `range`, nested ones included.

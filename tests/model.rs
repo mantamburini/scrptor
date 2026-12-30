@@ -5103,3 +5103,20 @@ fn left_inside_of_something_centered() {
     let from = "#set align(center)\n\na|";
     check(from, align(Left), "#set align(center)\n\n#align(left)[a|]");
 }
+
+#[test]
+fn an_item_comes_back_in_its_list() {
+    use ListKind::{Bulleted, Numbered};
+    let twice = |d: &mut Document| {
+        list(Bulleted)(d);
+        list(Bulleted)(d)
+    };
+    check("- a\n- b|\n- c", twice, "- a\n- b|\n- c");
+    check("- a\n- b\n\nc|", list(Bulleted), "- a\n- b\n- c|");
+    check("a|\n\n- b\n- c", list(Bulleted), "- a|\n- b\n- c");
+    check("+ a\n\nb|", list(Bulleted), "+ a\n\n- b|");
+    check("- a\n\nb|", list(Numbered), "- a\n\n+ b|");
+    // A list with empty lines keeps them.
+    check("- a\n\n- b\n\nc|", list(Bulleted), "- a\n\n- b\n\n- c|");
+    check("[[a\n\nb]]\n\n- c", list(Bulleted), "- a\n- b|\n- c");
+}
