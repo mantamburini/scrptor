@@ -106,8 +106,17 @@ fn preamble<'a>(root: &LinkedNode<'a>) -> Preamble<'a> {
         rules: Vec::new(),
         end: None,
     };
+    // Whether we are still on the line of the last statement.
+    let mut same_line = false;
     for child in root.children() {
         let kind = child.kind();
+        let comment = matches!(kind, SyntaxKind::LineComment | SyntaxKind::BlockComment);
+        if same_line && comment {
+            found.end = Some(child.range().end);
+        }
+        same_line = is_statement(kind)
+            || kind == SyntaxKind::Semicolon
+            || same_line && kind.is_trivia() && !child.leaf_text().contains('\n');
         if is_statement(kind) {
             found.end = Some(child.range().end);
             if matches!(kind, SyntaxKind::SetRule | SyntaxKind::ShowRule) {
@@ -213,6 +222,11 @@ pub(crate) fn length(node: &LinkedNode, relative: bool) -> Option<f64> {
 fn margins(node: &LinkedNode, automatic: f64) -> Option<Margins> {
     let cm = |n: &LinkedNode| match n.kind() {
         SyntaxKind::Auto => Some(automatic),
+        // `(3cm)` is the same as `3cm`.
+        SyntaxKind::Parenthesized => n
+            .children()
+            .find_map(|c| length(&c, false))
+            .map(|points| round(points / POINTS_PER_CM)),
         _ => length(n, false).map(|points| round(points / POINTS_PER_CM)),
     };
     if let Some(all) = cm(node) {
@@ -430,7 +444,7 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
     if let Some(node) = existing {
         edits.push((node.range(), new));
     } else if let Some(args) = rules.first() {
-        edits.push(added(args, &format!("{name}: {new}")));
+        edits.extend(added(args, &format!("{name}: {new}")));
     } else {
         let rule = if function == HEADING_TEXT {
             format!("#show heading: set text({name}: {new})")
@@ -477,27 +491,47 @@ pub(crate) fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize
     range
 }
 
-/// Adds an argument at the end of the list.
-pub(crate) fn added(args: &LinkedNode, argument: &str) -> Replacement {
-    let close = args
-        .children()
-        .next_back()
-        .map_or(args.range().end, |c| c.offset());
-    let last = args
-        .children()
-        .rfind(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::RightParen);
-    match last {
-        Some(node) if node.kind() == SyntaxKind::LeftParen => (close..close, argument.to_owned()),
-        Some(node) => {
-            let at = node.range().end;
-            let comma = if node.kind() == SyntaxKind::Comma {
-                " "
-            } else {
-                ", "
-            };
-            (at..at, format!("{comma}{argument}"))
-        }
-        None => (close..close, argument.to_owned()),
+/// Adds an argument at the end of the list, on a line of its own if the others are.
+pub(crate) fn added(args: &LinkedNode, argument: &str) -> Vec<Replacement> {
+    let parts: Vec<_> = args.children().collect();
+    let close = parts.last().map_or(args.range().end, |c| c.offset());
+    let last = parts
+        .iter()
+        .rposition(|c| !c.kind().is_trivia() && c.kind() != SyntaxKind::RightParen)
+        .filter(|i| parts[*i].kind() != SyntaxKind::LeftParen);
+    let Some(last) = last else {
+        return vec![(close..close, argument.to_owned())];
+    };
+    let comma = parts[last].kind() == SyntaxKind::Comma;
+    let item = parts[..last + usize::from(!comma)]
+        .iter()
+        .rposition(|c| !c.kind().is_trivia());
+    // The new line and the spaces before the last one.
+    let line = item
+        .and_then(|i| parts.get(i.checked_sub(1)?))
+        .filter(|c| c.kind() == SyntaxKind::Space && c.leaf_text().contains('\n'));
+    let at = parts[last].range().end;
+    let Some(line) = line else {
+        let comma = if comma { " " } else { ", " };
+        return vec![(at..at, format!("{comma}{argument}"))];
+    };
+    // The comment at the end of the line stays there.
+    let end = parts[last + 1..]
+        .iter()
+        .take_while(|c| c.kind().is_trivia() && !c.leaf_text().contains('\n'))
+        .filter(|c| c.kind() != SyntaxKind::Space)
+        .last()
+        .map_or(at, |c| c.range().end);
+    let line = line.leaf_text();
+    if comma {
+        vec![(end..end, format!("{line}{argument},"))]
+    } else if end == at {
+        vec![(at..at, format!(",{line}{argument}"))]
+    } else {
+        vec![
+            (at..at, ",".to_owned()),
+            (end..end, format!("{line}{argument}")),
+        ]
     }
 }
 

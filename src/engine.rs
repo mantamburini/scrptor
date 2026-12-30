@@ -1,12 +1,14 @@
 //! Compilation and rendering, without any graphical interface.
 
 use std::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use typst::WorldExt;
 use typst::diag::SourceDiagnostic;
-use typst::syntax::{DiagSpan, LinkedNode, Side, Source, SyntaxKind};
+use typst::ecow::{EcoVec, eco_vec};
+use typst::syntax::{DiagSpan, LinkedNode, Side, Source, Span, SyntaxKind};
 use typst_kit::fonts::FontStore;
 use typst_layout::{Page, PagedDocument};
 use typst_pdf::PdfOptions;
@@ -92,7 +94,7 @@ impl Engine {
         if let Some(code) = endless(self.world.main_source()) {
             return Err(ENDLESS.replace("{}", &text[code]));
         }
-        let result = typst::compile::<PagedDocument>(&self.world).output;
+        let result = compile(&self.world);
         comemo::evict(CACHE_AGE);
         match result {
             Ok(document) => {
@@ -119,7 +121,7 @@ impl Engine {
                 text.replace_range(code.clone(), &sign(code.len()));
                 continue;
             }
-            let result = typst::compile::<PagedDocument>(&self.world).output;
+            let result = compile(&self.world);
             comemo::evict(CACHE_AGE);
             let errors = match result {
                 Ok(document) => {
@@ -163,17 +165,39 @@ impl Engine {
         if let Some(code) = endless(self.world.main_source()) {
             return Err(ENDLESS.replace("{}", &text[code]));
         }
-        let document = typst::compile::<PagedDocument>(&self.world)
-            .output
-            .map_err(|errors| messages(&errors))?;
+        let document = compile(&self.world).map_err(|errors| messages(&errors))?;
         pdf(&document)
     }
 }
 
 /// Turns every page into a PDF.
 fn pdf(document: &PagedDocument) -> Result<Vec<u8>, String> {
-    typst_pdf::pdf(document, &PdfOptions::default()).map_err(|errors| messages(&errors))
+    careful(|| typst_pdf::pdf(document, &PdfOptions::default()))?
+        .map_err(|errors| messages(&errors))
 }
+
+/// Runs a part of Typst that could stop for a mistake of its own: the program goes on.
+fn careful<T>(run: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(run)).map_err(|cause| {
+        let cause = cause
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| cause.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        format!("{CRASHED}: {cause}")
+    })
+}
+
+/// Lays out the document; what stops Typst is an error like the others.
+pub(crate) fn compile(world: &EditorWorld) -> Result<PagedDocument, EcoVec<SourceDiagnostic>> {
+    careful(|| typst::compile::<PagedDocument>(world).output).unwrap_or_else(|message| {
+        let error = SourceDiagnostic::error(Span::detached(), message);
+        Err(eco_vec![error])
+    })
+}
+
+/// What Typst says when it stops for a mistake of its own.
+const CRASHED: &str = "Typst stopped on this document";
 
 const ENDLESS: &str = "a list of contents cannot be in a note of a title or of a caption: {}";
 
@@ -224,10 +248,32 @@ pub fn render(page: &Page, pixels_per_point: f64) -> Image {
         pixel_per_pt: pixels_per_point.into(),
         ..RenderOptions::default()
     };
-    let pixmap = typst_render::render(page, &options);
+    let Ok(pixmap) = careful(|| typst_render::render(page, &options)) else {
+        // A picture that cannot be drawn: the page is empty, the text can be corrected.
+        let pixels = |length: typst::layout::Abs| (length.to_pt() * pixels_per_point).ceil();
+        let (width, height) = (pixels(page.frame.width()), pixels(page.frame.height()));
+        let (width, height) = (width.max(1.0) as u32, height.max(1.0) as u32);
+        return Image {
+            width,
+            height,
+            data: vec![255; width as usize * height as usize * 4].into(),
+        };
+    };
     Image {
         width: pixmap.width(),
         height: pixmap.height(),
         data: pixmap.take().into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typst_stops_and_the_program_goes_on() {
+        assert_eq!(careful(|| 1), Ok(1));
+        let stopped = careful(|| panic!("cannot {}", "draw"));
+        assert_eq!(stopped, Err::<(), _>(format!("{CRASHED}: cannot draw")));
     }
 }

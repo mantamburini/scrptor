@@ -10,10 +10,9 @@ use std::sync::Arc;
 
 use typst::layout::{Abs, Frame, Point};
 use typst::syntax::{LinkedNode, Source, SyntaxKind};
-
 use typst_layout::PagedDocument;
 
-use crate::engine::{Image, Layout, render, shared_fonts};
+use crate::engine::{Image, Layout, compile, render, shared_fonts};
 use crate::map::{Cell, PageMap, Spot};
 use crate::syntax::{is_marked_block, is_statement};
 use crate::world::EditorWorld;
@@ -159,7 +158,7 @@ impl Quick {
         let head = format!("{rules}{PAGE}{before}");
         self.world
             .set_text(&format!("{head}{}", &text[range.clone()]));
-        let document = typst::compile::<PagedDocument>(&self.world).output.ok()?;
+        let document = compile(&self.world).ok()?;
         if document.pages().len() != 1 {
             return None;
         }

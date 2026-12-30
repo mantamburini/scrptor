@@ -2829,9 +2829,11 @@ impl Document {
             }
             Some(_) => Err(Refusal::Code),
             None => {
-                let (range, new) = settings::added(&args, "caption: []");
-                let caret = range.start + new.len() - 1;
-                self.commit(vec![Edit::new(range, new)], Some(caret), false)
+                let edits: Vec<_> = added(&args, "caption: []");
+                let last = edits.last().ok_or(Refusal::Code)?;
+                let words = last.text.rfind(']').unwrap_or(0);
+                let caret = shift(last.range.start, &edits[..edits.len() - 1]) + words;
+                self.commit(edits, Some(caret), false)
             }
         }
     }
@@ -2867,15 +2869,14 @@ impl Document {
             ]
         } else {
             let old = settings::named(&args, "placement");
-            vec![match (old, place) {
+            match (old, place) {
                 (None, "none") => return Err(Refusal::Nothing),
-                (Some((pair, _)), "none") => Edit::new(settings::without_comma(&args, &pair), ""),
-                (Some((_, value)), _) => Edit::new(value.range(), place),
-                (None, _) => {
-                    let (range, new) = settings::added(&args, &format!("placement: {place}"));
-                    Edit::new(range, new)
+                (Some((pair, _)), "none") => {
+                    vec![Edit::new(settings::without_comma(&args, &pair), "")]
                 }
-            }]
+                (Some((_, value)), _) => vec![Edit::new(value.range(), place)],
+                (None, _) => added(&args, &format!("placement: {place}")),
+            }
         };
         self.commit_blocks(edits)
     }
@@ -3069,14 +3070,10 @@ impl Document {
             .image_call(&root, code)
             .and_then(|call| call.children().next_back())
             .ok_or(Refusal::Nothing)?;
-        let edit = match named_argument(&args, "width") {
-            Some(value) => Edit::new(value.range(), format!("{width}%")),
-            None => {
-                let (range, new) = settings::added(&args, &format!("width: {width}%"));
-                Edit::new(range, new)
-            }
-        };
-        self.commit_blocks(vec![edit])
+        self.commit_blocks(match named_argument(&args, "width") {
+            Some(value) => vec![Edit::new(value.range(), format!("{width}%"))],
+            None => added(&args, &format!("width: {width}%")),
+        })
     }
 
     /// How many words there are in the document, or in the selection. Code and
@@ -5888,6 +5885,12 @@ fn close_call(text: &str, at: usize) -> &'static str {
         Some('.') if rest.next().is_some_and(|c| c.is_alphabetic() || c == '_') => "]\\",
         _ => "]",
     }
+}
+
+/// The edits that add an argument to a call.
+fn added(args: &LinkedNode, argument: &str) -> Vec<Edit> {
+    let edits = settings::added(args, argument).into_iter();
+    edits.map(|(range, new)| Edit::new(range, new)).collect()
 }
 
 /// Where the comments start.

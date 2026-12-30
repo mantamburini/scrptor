@@ -88,7 +88,7 @@ fn changing_in_place() {
     check(
         "#set page(\n  paper: \"a4\",\n)\na",
         Setting::Landscape(true),
-        "#set page(\n  paper: \"a4\", flipped: true\n)\na",
+        "#set page(\n  paper: \"a4\",\n  flipped: true,\n)\na",
     );
     check(
         "#set page(width: 10cm, height: 5cm, fill: red)\na",
@@ -193,5 +193,47 @@ fn styles_of_headings() {
         "#show emph: set text(red)\n\nx",
         Setting::HeadingFont("B".into()),
         "#show emph: set text(red)\n#show heading: set text(font: \"B\")\n\nx",
+    );
+}
+
+#[test]
+fn a_new_argument_has_its_line() {
+    let size = || Setting::Size(12.0);
+    check(
+        "#set text(\n  lang: \"it\", // the language\n)\n\na",
+        size(),
+        "#set text(\n  lang: \"it\", // the language\n  size: 12pt,\n)\n\na",
+    );
+    check(
+        "#set text(\n  lang: \"it\" /* x */\n)\n\na",
+        size(),
+        "#set text(\n  lang: \"it\", /* x */\n  size: 12pt\n)\n\na",
+    );
+    check(
+        "#set text(lang: \"it\",\n  weight: 500)\n\na",
+        size(),
+        "#set text(lang: \"it\",\n  weight: 500,\n  size: 12pt)\n\na",
+    );
+    check(
+        "#set text(lang: \"it\",)\n\na",
+        size(),
+        "#set text(lang: \"it\", size: 12pt)\n\na",
+    );
+}
+
+#[test]
+fn a_margin_in_brackets() {
+    let margins = Document::new("#set page(margin: (\n  3.5cm\n))\n\na")
+        .settings()
+        .margins;
+    assert_eq!(margins.map(|m| (m.top, m.right)), Some((3.5, 3.5)));
+}
+
+#[test]
+fn the_comment_of_the_last_rule_stays_with_it() {
+    check(
+        "#let a = 1 // one\n\na",
+        Setting::Size(12.0),
+        "#let a = 1 // one\n#set text(size: 12pt)\n\na",
     );
 }

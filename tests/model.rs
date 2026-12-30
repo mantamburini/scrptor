@@ -2386,6 +2386,19 @@ fn a_page_break_goes_after_what_cannot_be_divided() {
 }
 
 #[test]
+fn a_caption_on_its_own_line() {
+    for (sign, comma) in [("", ","), (",", "")] {
+        let from = format!("#figure(\n  image(\"a.png\"){sign} // pic\n)");
+        let mut doc = Document::new(&from);
+        doc.caption(Some(0..from.len())).unwrap();
+        let end = if comma.is_empty() { "," } else { "" };
+        let to = format!("#figure(\n  image(\"a.png\"), // pic\n  caption: []{end}\n)");
+        assert_eq!(doc.text(), to);
+        assert_eq!(doc.caret(), to.find("[]").unwrap() + 1);
+    }
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
