@@ -328,3 +328,16 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Coming back to the window, a bar says if another program changed the file, and offers to load it again if there is nothing to save. A file deleted or renamed while it is open counts as not saved: closing asks. A file only touched, with the same content, gives no warning. |
 | 2026-12-30 | 1.1 | A file already open in the same run brings its window forward instead of a second one, also through a link; what is recovered after a crash goes in the window just opened on that file. |
 | 2026-12-30 | 1.8 | The safety copy is made also when the window is left, for example to end the session. |
+| 2026-12-30 | 3.2 | Font, size and colour given one after the other are in one command, and Clear Formatting leaves the plain text: before, the second went inside the first, and on more paragraphs the last kept its size. With part of some coloured words, the others keep the colour. |
+| 2026-12-30 | 3.2 | Align Left works in a quote, in columns or in a table inside a centred block, and in the tables of figures, that Typst centres: before, it did nothing, and the bar said that they were on the left. |
+| 2026-12-30 | 1.4 | A paragraph made an item goes right under the other items: pressed twice, the button of the lists gives back the same text. |
+| 2026-12-30 | 2.5 | A table inserted before other text no longer leaves two empty lines in the code. |
+| 2026-12-30 | 1.11 | Enter and then Backspace in bold words give back the same code: when two paragraphs join, two texts with the same format become one. |
+| 2026-12-30 | 2.9 | Justify, with a formula on a line of its own in the selection, made it disappear from the page: Typst does not take one in a justified paragraph. |
+| 2026-12-30 | 1.2 | What is cut and pasted in the same place comes back exactly as it was. |
+| 2026-12-30 | 1.2 | After a table is pasted the caret is in the paragraph that follows, and a link or a note does not go on the line of the table. Paragraphs pasted in the middle of coloured or bold words keep their formats: before, they became plain text. A double click on a reference selects all of it. |
+| 2026-12-30 | 1.11 | Enter at the end of a heading, after choosing more formats for what comes next, no longer divides the heading from its label. Words cannot be dragged between the cells of a table, where they were lost. |
+| 2026-12-30 | 1.11 | In the model, not in the menus yet: paragraphs, items of a list and rows of a table in alphabetical order or from the last (`sort`), and more paragraphs made one, as for a text copied from a PDF (`join_paragraphs`). |
+| 2026-12-30 | 2.5 | Taking the colour off the cells no longer closes the program when the selection ends in a table inside a cell. |
+| 2026-12-30 | 1.11 | The arrows stop between a note, a reference or a formula at the end of a paragraph and the end of it, where a full stop or other words can be written: before, only the End key got there. |
+| 2026-12-30 | 1.11 | Backspace at the start of a description and Delete at the end of its term go from one to the other: before, they took away a space of the code that is not seen on the page. |

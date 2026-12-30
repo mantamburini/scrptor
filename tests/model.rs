@@ -37,6 +37,14 @@ fn check(from: &str, action: impl FnOnce(&mut Document), to: &str) {
     assert_eq!(doc.text(), original, "undo from {from:?}");
 }
 
+/// Pastes as from another place: what is cut and pasted where it was only comes back.
+#[track_caller]
+fn paste(d: &mut Document, copied: &Copied) {
+    let plain = format!("{} ", copied.plain);
+    let typst = copied.typst.clone();
+    d.paste(&Copied { plain, typst }).unwrap();
+}
+
 fn typed(text: &'static str) -> impl FnOnce(&mut Document) {
     move |d| {
         let _ = d.insert(text);
@@ -997,12 +1005,12 @@ fn moving_paragraphs() {
     let mut doc = open("[[a\n\n]]b\n\nc");
     let copied = doc.cut().unwrap();
     doc.move_to_edge(true, false);
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(doc.text(), "b\n\nca");
     let mut doc = open("a\n\n[[b\n\n]]c");
     let copied = doc.cut().unwrap();
     doc.set_caret(0, false);
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(show(&doc), "b\n\n|a\n\nc");
 }
 
@@ -1013,7 +1021,7 @@ fn everything_is_selected_and_moved_whole() {
     doc.select_all();
     let copied = doc.cut().unwrap();
     assert_eq!(doc.text(), "#set text(lang: \"en\")\n\n");
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(doc.text(), format!("#set text(lang: \"en\")\n\n{text}"));
 }
 
@@ -1287,7 +1295,7 @@ fn font_size_and_colour() {
     check(
         "#text(size: 14pt)[[[ab]]]",
         look(red()),
-        "#text(fill: rgb(\"#c00000\"), size: 14pt)[ab|]",
+        "#text(size: 14pt, fill: rgb(\"#c00000\"))[ab|]",
     );
     check(
         "#text(size: 9pt)[[[ab]]]",
@@ -1297,7 +1305,7 @@ fn font_size_and_colour() {
     check(
         "[[a #text(size: 9pt, fill: red)[b] c]]",
         look(big()),
-        "#text(size: 14pt)[a] #text(fill: red)[#text(size: 14pt)[b]] #text(size: 14pt)[c|]",
+        "#text(size: 14pt)[a #text(fill: red)[b] c|]",
     );
     check(
         "#text(size: 9pt)[a [[b]] c]",
@@ -1992,7 +2000,7 @@ fn what_other_programs_get() {
 fn whole_paragraphs_go_back_next_to_an_aligned_one() {
     let around = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     let text = "a *b*\n\n#align(center)[|c]\n\nd";
     check("[[a *b*\n\n#align(center)[]]c]\n\nd", around, text);
@@ -2015,7 +2023,7 @@ fn the_semicolon_after_a_command_belongs_to_it() {
 fn whole_paragraphs_go_back_next_to_a_link() {
     let around = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     check(
         "= #link(\"x.org\")[a][[b\n\n]]c",
@@ -2028,7 +2036,7 @@ fn whole_paragraphs_go_back_next_to_a_link() {
 fn a_line_of_the_file_is_not_a_paragraph() {
     let around = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     check("a [[b\n]]c", around, "a b |c");
     check("a[[\nb]] c", around, "a b| c");
@@ -2119,7 +2127,7 @@ fn signs_written_in_an_address() {
 fn paragraphs_go_back_inside_an_aligned_one() {
     let around = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     let text = "#align(center)[a *b*\n\nc|d]";
     check("#align(center)[a [[*b*\n\nc]]d]", around, text);
@@ -2180,7 +2188,7 @@ fn rules_stay_on_a_line_of_their_own() {
 fn half_a_pair_of_brackets_is_copied() {
     let again = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     check("[a[[b]\\\n[c]]d]", again, "\\[ab\\]\\\n\\[c|d\\]");
 }
@@ -2476,7 +2484,7 @@ fn a_copy_has_no_label_of_its_own() {
     let copied = doc.copy().unwrap();
     doc.move_to_edge(true, false);
     doc.enter().unwrap();
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(doc.text().matches("<one>").count(), 1);
     assert_eq!(doc.text().matches("<two>").count(), 1);
     assert_eq!(doc.text().matches("@two").count(), 2);
@@ -2487,14 +2495,14 @@ fn a_copy_has_no_label_of_its_own() {
     assert_eq!(doc.copy().unwrap().typst, " #ref(<one>)x.");
     let copied = doc.copy().unwrap();
     doc.set_caret(doc.text().len(), false);
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(doc.text().matches("#ref(<one>)").count(), 2);
 
     // What is moved keeps it.
     let mut doc = Document::new("= One <one>\n\n#figure([a]) <two>\n\nSee @two.");
     doc.select_all();
     let cut = doc.cut().unwrap();
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert_eq!(doc.text().matches("<two>").count(), 1);
 }
 
@@ -2628,7 +2636,7 @@ fn a_table_pasted_back_in_its_block() {
     doc.backspace().unwrap();
     let cut = doc.cut().unwrap();
     assert!(!doc.text().contains("#grid"));
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert!(
         doc.text()
             .contains("  #grid(\n    columns: 2,\n    [a], [b],\n  )"),
@@ -2662,7 +2670,7 @@ fn everything_in_a_box_is_cut_and_pasted_back() {
         let mut doc = Document::new(from);
         doc.select_all();
         let cut = doc.cut().unwrap();
-        doc.paste(&cut).unwrap();
+        paste(&mut doc, &cut);
         doc.text().to_owned()
     };
     let columns = "#columns(2)[\n  = One\n\n$ x $\n\n  Two\n\n  #colbreak()\n\n  Three.|]";
@@ -2675,7 +2683,7 @@ fn everything_in_a_box_is_cut_and_pasted_back() {
         plain: String::new(),
         typst: "a $x$\n\n#pagebreak()\n\nb".into(),
     };
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert_eq!(doc.text(), "#columns(2)[c a $x$\n\nb]");
 }
 
@@ -2688,9 +2696,9 @@ fn a_sign_copied_from_the_middle_of_a_line() {
     ] {
         let mut doc = open(from);
         let copied = doc.copy().unwrap();
-        check("|", |d| d.paste(&copied).unwrap(), to);
+        check("|", |d| paste(d, &copied), to);
         doc.cut().unwrap();
-        doc.paste(&copied).unwrap();
+        paste(&mut doc, &copied);
         assert!(!doc.text().contains("\n"), "{}", doc.text());
     }
 }
@@ -2711,7 +2719,7 @@ fn the_end_of_a_document_that_ends_with_a_comment() {
     let mut doc = open("a\n\n// c\n[[End.]]");
     let cut = doc.cut().unwrap();
     doc.move_to_edge(true, false);
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert_eq!(show(&doc), "a\n\n// c\nEnd.|");
 }
 
@@ -2719,11 +2727,11 @@ fn the_end_of_a_document_that_ends_with_a_comment() {
 fn comments_are_pasted_as_comments() {
     let mut doc = open("[[a\n\n// c\nEnd.]]");
     let cut = doc.cut().unwrap();
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert_eq!(show(&doc), "a\n\n// c\nEnd.|");
     let mut doc = open("[[a\n\n// c\n]]End.");
     let cut = doc.cut().unwrap();
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert!(doc.text().contains("\n// c"), "{}", doc.text());
     assert!(doc.text().ends_with("\nEnd."), "{}", doc.text());
 }
@@ -2744,7 +2752,7 @@ fn terms_are_cut_with_what_they_mean() {
     assert_eq!((&*copied.typst, &*copied.plain), ("wh", "wh"));
     let copied = open("/ [[Term: what\n/ Oth]]er: more").copy().unwrap();
     assert_eq!(copied.plain, "/ Term: what\n/ Oth");
-    check("|", |d| d.paste(&copied).unwrap(), "/ Term: what\n/ Oth:|");
+    check("|", |d| paste(d, &copied), "/ Term: what\n/ Oth:|");
 }
 
 #[test]
@@ -2806,7 +2814,7 @@ fn delete_at_the_end_brings_the_words_below() {
     check(
         "- #text(red)[b|]\n- #text(red)[d]",
         delete,
-        "- #text(red)[b|]#text(red)[d]",
+        "- #text(red)[b|d]",
     );
     check("- #text(red)[b|]\n- d", delete, "- #text(red)[b|]d");
 }
@@ -2861,7 +2869,7 @@ fn bold_letters_pasted_before_a_bracket() {
     let mut doc = open("*a[[b]](c)*");
     let copied = doc.copy().unwrap();
     doc.set_caret(3, false);
-    doc.paste(&copied).unwrap();
+    paste(&mut doc, &copied);
     assert!(!doc.text().contains("](c"), "{}", doc.text());
 }
 
@@ -2927,7 +2935,7 @@ fn a_part_of_an_address_is_cut_and_pasted_back() {
     let mut doc = open("http://a.b/c[[_d, ok\n\n$ x $]]\n\ne");
     let cut = doc.cut().unwrap();
     assert_eq!(cut.typst, "\\_d, ok\n\n$ x $");
-    doc.paste(&cut).unwrap();
+    paste(&mut doc, &cut);
     assert!(doc.text().contains("_d, ok\n\n$ x $"), "{}", doc.text());
 }
 
@@ -3081,7 +3089,7 @@ fn a_term_cut_in_the_middle_of_its_description() {
     );
     let back = |d: &mut Document| {
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     check(from, back, "a two\n\n/ B: thr|ee");
     check("/ A[[a: two\n/ B: thr]]ee", back, "/ Aa: two\n/ B: thr|ee");
@@ -3365,7 +3373,7 @@ fn writing_in_a_justified_paragraph() {
             typst: typst.to_owned(),
             plain: typst.to_owned(),
         };
-        move |d: &mut Document| d.paste(&copied).unwrap()
+        move |d: &mut Document| paste(d, &copied)
     };
     on("J[a|b]", &paste("c\n\nd"), "J[ac]\n\nJ[d|b]");
     on("- a|b", &paste("#par(justify: true)[c]"), "- J[ac|b]");
@@ -3433,7 +3441,7 @@ fn an_item_is_cut_and_pasted_in_its_list() {
     d.set_caret(11, true);
     let copied = d.cut().unwrap();
     assert_eq!(d.text(), "- one\n- three");
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert_eq!(d.text(), text);
 }
 
@@ -3706,14 +3714,14 @@ fn formatted_words_are_cut_and_pasted_across_the_edge_of_a_format() {
         let mut d = open(marked);
         let text = d.text().to_owned();
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(&mut d, &copied);
         assert_eq!(d.text(), text);
     }
     // Words in italics stay so in others in italics, which they would turn straight.
     let mut d = open("[[_a_]] _bc_");
     let copied = d.copy().unwrap();
     d.set_caret("_a_ _b".len(), false);
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert_eq!(d.text(), "_a_ _bac_");
 }
 
@@ -3727,13 +3735,13 @@ fn aligned_and_justified_paragraphs_are_cut_and_pasted() {
         let mut d = open(marked);
         let text = d.text().to_owned();
         let copied = d.cut().unwrap();
-        d.paste(&copied).unwrap();
+        paste(&mut d, &copied);
         assert_eq!(d.text(), text);
     }
     // The two paragraphs are in the same command, as if they were written there.
     let mut d = open("#align(center)[a[[b]\n\n#align(center)[c]]d]");
     let copied = d.cut().unwrap();
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert_eq!(d.text(), "#align(center)[ab\n\ncd]");
 }
 
@@ -3805,7 +3813,7 @@ fn a_table_is_pasted_whole_in_a_cell() {
         plain: "a\n\nb".into(),
         typst: table.into(),
     };
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert!(
         d.text().contains(table) && d.text().contains('x'),
         "{}",
@@ -3818,7 +3826,7 @@ fn the_end_of_pasted_words_is_not_a_field() {
     let mut d = open("[[#link(\"https://x.org\")[there].]]\n\nTwo");
     let copied = d.copy().unwrap();
     d.set_caret(d.text().len() - 3, false);
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert!(d.text().ends_with("[there]\\.Two"), "{}", d.text());
 }
 
@@ -3874,7 +3882,7 @@ fn words_typed_after_a_comment_are_seen() {
     let mut d = open("[[w#strong[g]]]One");
     let copied = d.copy().unwrap();
     d.set_caret(copied.typst.len(), false);
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert!(
         d.text()[d.caret()..]
             .trim_start_matches(']')
@@ -4237,11 +4245,11 @@ fn cells_are_selected_as_a_rectangle() {
     assert_eq!(copied.plain, "b\tc\ne\tf");
     let empty = "[a], [], [],\n  [d], [], [],\n  [g], [h], [i]";
     assert_eq!(d.text(), table(empty));
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert_eq!(d.text(), table(&start.replace(['«', '»'], "")));
     // Out of a table it is a new one.
     let mut d = open("Text|");
-    d.paste(&copied).unwrap();
+    paste(&mut d, &copied);
     assert_eq!(
         d.text().trim_end(),
         "Text\n\n#table(\n  columns: 2,\n  [b], [c],\n  [e], [f],\n)"
@@ -4780,11 +4788,11 @@ fn words_do_not_stay_on_the_line_of_a_pasted_table() {
             plain: "x a".into(),
             typst: table.into(),
         };
-        d.paste(&copied).unwrap();
+        paste(d, &copied);
     };
     let table = "#figure(table(\n  columns: 1,\n  [a],\n))";
-    check("One | two", paste, &format!("One x\n\n{table}|\n\ntwo"));
-    check("One |\n\ntwo", paste, &format!("One x\n\n{table}|\n\ntwo"));
+    check("One | two", paste, &format!("One x\n\n{table}\n\n|two"));
+    check("One |\n\ntwo", paste, &format!("One x\n\n{table}\n\n|two"));
 }
 
 #[test]
@@ -4906,7 +4914,7 @@ fn some_words_do_not_take_the_alignment_along() {
         let copied = doc.copy().unwrap();
         doc.move_to_edge(true, false);
         doc.insert(" ").unwrap();
-        doc.paste(&copied).unwrap();
+        paste(&mut doc, &copied);
         assert!(
             doc.text().ends_with("\n\nSome text title"),
             "{}",
@@ -5004,4 +5012,338 @@ fn a_space_takes_the_place_of_the_selected_words() {
     assert_eq!(words, ["One", "three"]);
     doc.undo();
     assert_eq!(doc.text(), "One two three");
+}
+
+#[test]
+fn a_second_look_joins_the_first() {
+    let all = |from: &str, commands: &[&dyn Fn(&mut Document)], to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        commands.iter().for_each(|command| command(&mut doc));
+        assert_eq!(doc.text(), to);
+        while doc.undo() {}
+        assert_eq!(doc.text(), from);
+    };
+    let big = |d: &mut Document| d.set_look(&Look::Size(Some(20.0))).unwrap();
+    let red = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    let font = |d: &mut Document| d.set_look(&Look::Font(Some("X".into()))).unwrap();
+    let clean = |d: &mut Document| d.clear_styles().unwrap();
+    let both = |s: &str| format!("#text(size: 20pt, fill: rgb(\"#ff0000\"))[{s}]");
+    let from = "= Head\n\nPara\n\nEnd";
+    let to = format!("= {}\n\n{}\n\n{}", both("Head"), both("Para"), both("End"));
+    all(from, &[&big, &red], &to);
+    all(from, &[&red, &big], &to);
+    all(from, &[&big, &red, &clean], from);
+    all("Uno\n\nDue", &[&big, &red, &clean], "Uno\n\nDue");
+    all(
+        "a",
+        &[&big, &red, &font],
+        "#text(font: \"X\", size: 20pt, fill: rgb(\"#ff0000\"))[a]",
+    );
+    all("*a*", &[&big, &red], &format!("*{}*", both("a")));
+    // Those that were chosen before typing, too.
+    check(
+        "a |",
+        |d| {
+            big(d);
+            red(d);
+            typed("b")(d)
+        },
+        &format!("a {}", both("b|")),
+    );
+    check(
+        "a |",
+        |d| [big, red, big].iter().for_each(|f| f(d)),
+        &format!("a {}", both("|")),
+    );
+}
+
+#[test]
+fn clearing_a_part_of_the_words_with_a_look() {
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        clear,
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
+    );
+    check(
+        "#text(red)[one t|wo #text(size: 9pt)[six]]",
+        clear,
+        "#text(fill: red)[one] t|wo #text(size: 9pt, fill: red)[six]",
+    );
+    check(
+        "#text(lang: \"en\", red)[[[a]]]",
+        clear,
+        "#text(lang: \"en\")[a|]",
+    );
+    check("[[#text(weight: \"bold\")[a]]]", clear, "a|");
+}
+
+#[test]
+fn left_inside_of_something_centered() {
+    let align = |a: Alignment| move |d: &mut Document| d.set_alignment(a).unwrap();
+    use Alignment::{Center, Left, Right};
+    let quote = |s: &str| format!("#align(center)[#quote(block: true)[{s}]]");
+    check(
+        &quote("Al|pha"),
+        align(Left),
+        &quote("#align(left)[Al|pha]"),
+    );
+    check(
+        &quote("#align(left)[Al|pha]"),
+        align(Center),
+        &quote("Al|pha"),
+    );
+    check(
+        &quote("Al|pha"),
+        align(Right),
+        &quote("#align(right)[Al|pha]"),
+    );
+    assert_eq!(open(&quote("Al|pha")).alignment(), Center);
+    assert_eq!(open(&quote("#align(left)[Al|pha]")).alignment(), Left);
+    let table = |s: &str| format!("#figure(table(\n  columns: 2,\n  [{s}], [b],\n))");
+    check(&table("a|"), align(Left), &table("#align(left)[a|]"));
+    assert_eq!(open(&table("a|")).alignment(), Center);
+    let table = |s: &str| {
+        format!("#figure(table(\n  columns: 2,\n  align: (left, right),\n  [a], [{s}],\n))")
+    };
+    assert_eq!(open(&table("b|")).alignment(), Right);
+    check(&table("b|"), align(Left), &table("#align(left)[b|]"));
+    let from = "#set align(center)\n\na|";
+    check(from, align(Left), "#set align(center)\n\n#align(left)[a|]");
+}
+
+#[test]
+fn an_item_comes_back_in_its_list() {
+    use ListKind::{Bulleted, Numbered};
+    let twice = |d: &mut Document| {
+        list(Bulleted)(d);
+        list(Bulleted)(d)
+    };
+    check("- a\n- b|\n- c", twice, "- a\n- b|\n- c");
+    check("- a\n- b\n\nc|", list(Bulleted), "- a\n- b\n- c|");
+    check("a|\n\n- b\n- c", list(Bulleted), "- a|\n- b\n- c");
+    check("+ a\n\nb|", list(Bulleted), "+ a\n\n- b|");
+    check("- a\n\nb|", list(Numbered), "- a\n\n+ b|");
+    // A list with empty lines keeps them.
+    check("- a\n\n- b\n\nc|", list(Bulleted), "- a\n\n- b\n\n- c|");
+    check("[[a\n\nb]]\n\n- c", list(Bulleted), "- a\n- b|\n- c");
+}
+
+#[test]
+fn a_table_leaves_one_empty_line_below() {
+    let table = |d: &mut Document| d.insert_table(1, 1, false, Some("")).unwrap();
+    for from in ["a\n\n|b", "a|\n\nb", "a\n\n|\n\nb", "|a\n\nb"] {
+        let mut doc = open(from);
+        let before = doc.text().to_owned();
+        table(&mut doc);
+        assert!(!doc.text().contains("\n\n\n"), "{:?}", doc.text());
+        doc.undo();
+        assert_eq!(doc.text(), before);
+    }
+}
+
+#[test]
+fn the_halves_of_a_format_join_again() {
+    let back = |d: &mut Document| {
+        enter(d);
+        backspace(d)
+    };
+    check("*be|ta*", back, "*be|ta*");
+    check("#text(red)[be|ta]", back, "#text(red)[be|ta]");
+    check("*_be|ta_*", back, "*_be|ta_*");
+    check("*be|*\n\n*ta*", delete, "*be|ta*");
+    check("*be*\n\n|_ta_", backspace, "*be|*_ta_");
+}
+
+#[test]
+fn what_is_cut_comes_back_as_it_was() {
+    for from in [
+        "- a [[b\n  - c]] d\n\ne",
+        "a *b [[c* d\n\n= e]] f <x>\n\nSee @x",
+        "#align(center)[a [[b\n\nc]] d]",
+        "a\n\n[[#figure(table(columns: 1, [b]), caption: [c]) <t>]]\n\nd @t",
+        "#text(red)[a[[b]]]c",
+    ] {
+        let mut doc = open(from);
+        let before = doc.text().to_owned();
+        let end = doc.caret();
+        let cut = doc.cut().unwrap();
+        let after = doc.text().to_owned();
+        assert_ne!(after, before);
+        doc.paste(&cut).unwrap();
+        assert_eq!((doc.text(), doc.caret()), (&*before, end));
+        doc.undo();
+        assert_eq!(doc.text(), after);
+        doc.undo();
+        assert_eq!(doc.text(), before);
+    }
+}
+
+#[test]
+fn a_formula_alone_is_not_justified() {
+    let justify = |d: &mut Document| d.set_alignment(Alignment::Justified).unwrap();
+    check(
+        "[[$ x $\n\na b]]",
+        justify,
+        "$ x $\n\n#par(justify: true)[a b|]",
+    );
+}
+
+#[test]
+fn a_reference_is_selected_as_a_whole() {
+    let mut doc = open("= A <first>\n\nSee @fi|rst now");
+    doc.select_word();
+    assert_eq!(&doc.text()[doc.selection().unwrap()], "@first");
+}
+
+#[test]
+fn after_a_pasted_table_one_writes_in_what_follows() {
+    let table = "#figure(table(\n  columns: 1,\n  [e],\n))";
+    let copied = Copied {
+        plain: "e".into(),
+        typst: format!("\n\n{table}\n\n"),
+    };
+    check(
+        "a\n\n|b",
+        |d| d.paste(&copied).unwrap(),
+        &format!("a\n\n{table}\n\n|b"),
+    );
+    check(
+        &format!("{table}|\n\nb"),
+        |d| d.set_link("x.org", "site").unwrap(),
+        &format!("{table}\n\n#link(\"https://x.org\")[site]|\n\nb"),
+    );
+}
+
+#[test]
+fn paragraphs_pasted_in_the_middle_of_a_format() {
+    let copied = Copied {
+        plain: "x y\n\nz".into(),
+        typst: "x *y*\n\n_z_ ".into(),
+    };
+    check(
+        "#text(size: 14pt)[a |b]",
+        |d| d.paste(&copied).unwrap(),
+        "#text(size: 14pt)[a ]x *y*\n\n_z_ |#text(size: 14pt)[b]",
+    );
+}
+
+#[test]
+fn enter_after_formats_that_were_just_chosen_in_a_heading() {
+    let mut doc = open("= One| <one>\n\nSee @one");
+    italic(&mut doc);
+    doc.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    doc.enter().unwrap();
+    assert!(doc.text().starts_with("= One"), "{}", doc.text());
+    assert!(doc.text().contains(" <one>\n\n"), "{}", doc.text());
+}
+
+#[test]
+fn nothing_is_carried_between_the_cells() {
+    let mut doc = open("a [[b]] c\n\n#table(\n  columns: 1,\n  [d],\n)");
+    let target = doc.text().find("  [d]").unwrap() + 1;
+    let before = doc.text().to_owned();
+    assert_eq!(doc.carry(target, false), Err(Refusal::Code));
+    assert_eq!(doc.text(), before);
+}
+
+#[test]
+fn putting_in_order() {
+    let up = |d: &mut Document| d.sort(false).unwrap();
+    let down = |d: &mut Document| d.sort(true).unwrap();
+    check(
+        "- pear\n- Éclair\n- ap|ple",
+        up,
+        "- ap|ple\n- Éclair\n- pear",
+    );
+    check("- a\n- c|\n- b", down, "- c|\n- b\n- a");
+    // With what is inside of them; the numbers stay where they are.
+    check("1. b\n   - x\n2. a|", up, "1. a|\n2. b\n   - x");
+    check("- z\n  - b|\n  - a\n- y", up, "- z\n  - a\n  - b|\n- y");
+    check("/ b: x|\n/ a: y", up, "/ a: y\n/ b: x|");
+    check("- Part 10|\n- *Part 9*", up, "- *Part 9*\n- Part 10|");
+    check("x\n\n[[b\n\na]]\n\nc", up, "x\n\na\n\nb|\n\nc");
+    assert_eq!(open("b|\n\na").sort(false), Err(Refusal::Nothing));
+    assert_eq!(open("- a\n- b|").sort(false), Err(Refusal::Nothing));
+    assert_eq!(open("[[b\n\n= a]]").sort(false), Err(Refusal::Code));
+}
+
+#[test]
+fn rows_in_order() {
+    let table = |rows: &str| {
+        format!("#figure(table(\n  columns: 2,\n  table.header([N], [A]),\n  {rows},\n))")
+    };
+    let from = table("[b], [1.250,5|]").replace("],\n))", "],\n  [c], [9],\n  [a], [20],\n))");
+    let to = |rows: [&str; 3]| table(&rows.join(",\n  "));
+    check(
+        &from,
+        |d| d.sort(false).unwrap(),
+        &to(["[c], [9]", "[a], [20]", "[b], [1.250,5|]"]),
+    );
+    let from = to(["[b|], [1]", "[], [2]", "[a], [3]"]);
+    check(
+        &from,
+        |d| d.sort(false).unwrap(),
+        &to(["[a], [3]", "[b|], [1]", "[], [2]"]),
+    );
+    let mut doc = open("#table(columns: 2, [b|], [c], table.cell(colspan: 2)[a])");
+    assert_eq!(doc.sort(false), Err(Refusal::Merged));
+}
+
+#[test]
+fn paragraphs_become_one() {
+    let join = |d: &mut Document| d.join_paragraphs().unwrap();
+    check(
+        "x\n\n[[Some long-\n\nwinded *text*\n\nof a PDF]]\n\ny",
+        join,
+        "x\n\nSome longwinded *text* of a PDF|\n\ny",
+    );
+    check("[[a \\\nb]]", join, "a b|");
+    check(
+        "#par(justify: true)[[[a]\n\n#par(justify: true)[b]]]",
+        join,
+        "#par(justify: true)[a b|]",
+    );
+    assert_eq!(open("[[- a\n\nb]]").join_paragraphs(), Err(Refusal::Code));
+    assert_eq!(open("[[a b]]").join_paragraphs(), Err(Refusal::Nothing));
+}
+
+#[test]
+fn the_arrows_stop_after_a_note_or_a_formula() {
+    for code in ["$x$", "#footnote[n]", "@k"] {
+        let (at_end, before) = (format!("a{code}|\n\nb"), format!("a|{code}\n\nb"));
+        check(&format!("a{code}\n\n|b"), left, &at_end);
+        check(&at_end, left, &before);
+        check(&before, right, &at_end);
+        check(&at_end, right, &format!("a{code}\n\n|b"));
+        // Alone in its paragraph, also at the start of the document.
+        let (at_end, before) = (format!("a\n\n{code}|\n\nb"), format!("a\n\n|{code}\n\nb"));
+        check(&format!("a|\n\n{code}\n\nb"), right, &before);
+        check(&format!("a\n\n{code}\n\n|b"), left, &at_end);
+        check(&at_end, left, &before);
+        check(&format!("{code}|\n\nb"), left, &format!("|{code}\n\nb"));
+    }
+}
+
+#[test]
+fn the_colour_of_a_cell_with_a_table_inside() {
+    let from = "#table(\n  columns: 2,\n  [[[a]], [b #table(\n  columns: 1,\n  [c],\n)],\n)";
+    for backwards in [true, false] {
+        let mut doc = open(&from.replacen("[[[a]]", "[|a]", 1));
+        let (a, c) = (doc.caret(), doc.text().find("c]").unwrap());
+        doc.set_caret(if backwards { c } else { a }, false);
+        doc.set_caret(if backwards { a } else { c }, true);
+        let _ = doc.set_cell_color(None);
+        doc.set_cell_color(Some("#e8e8e8")).unwrap();
+    }
+}
+
+#[test]
+fn deleting_between_a_term_and_its_description() {
+    check("/ Te: |ab", backspace, "/ Te|: ab");
+    check("/ Te: #text(red)[|ab]", backspace, "/ Te|: #text(red)[ab]");
+    check("/ Te|: ab", delete, "/ Te: |ab");
+    check("/ *Te|*: ab", delete, "/ *Te*: |ab");
+    check("/ Te|: ab", backspace, "/ T|: ab");
+    check("/ Te: a|b", backspace, "/ Te: |b");
 }
