@@ -23,3 +23,9 @@ At the bottom right there are the page and the number of words, of the document 
 - **View > Typewriter Scrolling** keeps the line that is being written in the middle of the window.
 
 [Back to the manual](index.md)
+
+## Help
+
+- **Help > Manual** (F1) opens these pages in the browser: it needs the network.
+- **Help > Keyboard Shortcuts** (Ctrl+?) lists the keys of all the commands, and can be searched.
+- **Help > About Scrptor** has the version, the licence and the address where to report a problem.

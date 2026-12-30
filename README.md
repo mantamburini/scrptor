@@ -2,14 +2,14 @@
 
 **Write on the page, get a clean Typst file.** A native editor for Linux that looks familiar to those who come from Word: no code to learn, no format of its own.
 
-![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) ![Status](https://img.shields.io/badge/status-prototype-red) [![Code written by AI](https://img.shields.io/badge/code-written%20by%20AI-8a3ffc)](docs/how-it-was-made.md)
+![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) ![Status](https://img.shields.io/badge/status-first%20version-orange) [![Code written by AI](https://img.shields.io/badge/code-written%20by%20AI-8a3ffc)](docs/how-it-was-made.md)
 
 ![The window of Scrptor with a document and its outline](docs/images/window.png)
 
 [A tour](#a-tour) · [Why Scrptor](#why-scrptor) · [What works today](#what-works-today) · [Quick start](#quick-start) · [How it was made](#how-it-was-made) · [Documentation](#documentation)
 
 > [!WARNING]
-> Scrptor is a prototype. It keeps a safety copy of what is not saved, but keep your own copy of the documents that matter.
+> Scrptor is young: rare defects are still found every day. It keeps a safety copy of what is not saved, but keep your own copy of the documents that matter.
 
 ## A tour
 

@@ -1849,6 +1849,7 @@ impl Document {
                         || is_marker(p.kind())
                         || p.kind() == SyntaxKind::Linebreak
                         || p.kind() == SyntaxKind::Label && label_of_heading(&root, start).is_some()
+                        || ends_in_line(text, p)
                 });
                 if !joins_text {
                     return if previous.is_some() {
@@ -8277,6 +8278,34 @@ fn opens_block(root: &LinkedNode, pos: usize) -> bool {
         && after(root, pos + 1)
             .and_then(|l| ancestor_call(&l, pos + 1))
             .is_some_and(|c| is_block_call(&c))
+}
+
+/// Whether the leaf ends something that is in a line, like a letter: a note, a formula, a
+/// reference, words of code. The paragraph below can join it.
+fn ends_in_line(text: &str, leaf: &LinkedNode) -> bool {
+    let end = leaf.range().end;
+    let mut node = Some(leaf.clone());
+    while let Some(n) = node.filter(|n| n.range().end == end) {
+        let words = &text[n.range()];
+        let found = match n.kind() {
+            SyntaxKind::Raw => !words.contains('\n') && !words.starts_with("```"),
+            SyntaxKind::Equation => {
+                !words[1..].starts_with(char::is_whitespace)
+                    || !words[..words.len() - 1].ends_with(char::is_whitespace)
+            }
+            SyntaxKind::Ref => true,
+            SyntaxKind::FuncCall => ["footnote", "cite", "ref", "h"]
+                .iter()
+                .any(|name| call_name_is(&n, name)),
+            SyntaxKind::FieldAccess => words.starts_with("sym.") || words.starts_with("emoji."),
+            _ => false,
+        };
+        if found {
+            return true;
+        }
+        node = n.parent().cloned();
+    }
+    false
 }
 
 fn call_name_is(node: &LinkedNode, name: &str) -> bool {

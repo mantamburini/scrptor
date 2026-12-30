@@ -16,7 +16,7 @@ else
     built=$project/target/release/scrptor
     [[ -x $built ]] || { echo "First run: cargo build --release" >&2; exit 1; }
     install -Dm755 "$built" "$program"
-    install -Dm644 "$project/data/scrptor.svg" "$icon"
+    install -Dm644 "$project/data/icons/scalable/apps/$id.svg" "$icon"
     install -Dm644 "$project/data/$id.xml" "$type"
     install -Dm644 "$project/data/$id.desktop" "$menu"
     sed -i "s|^Exec=scrptor|Exec=\"$program\"|" "$menu"

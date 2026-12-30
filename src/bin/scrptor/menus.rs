@@ -367,6 +367,14 @@ pub fn bar() -> gio::Menu {
     bar.append_submenu(Some(&tr("menu-insert")), &insert);
     bar.append_submenu(Some(&tr("menu-format")), &format);
     bar.append_submenu(Some(&tr("menu-table-change")), &table(true));
+    let help = gio::Menu::new();
+    let pages = [
+        ("menu-manual", "win.manual"),
+        ("menu-shortcuts", "win.shortcuts"),
+    ];
+    help.append_section(None, &section(&pages));
+    help.append_section(None, &section(&[("menu-about", "win.about")]));
+    bar.append_submenu(Some(&tr("menu-help")), &help);
     bar
 }
 

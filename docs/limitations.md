@@ -1,6 +1,6 @@
 # Limitations and measurements
 
-## Limitations of the prototype
+## Limitations
 
 - In the editor an empty row of a table is as tall as a line of text; Typst, and so the PDF, makes it thinner until something is written in it.
 - What is pasted from other programs loses fonts, sizes, colours and images.

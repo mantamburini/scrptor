@@ -39,7 +39,7 @@ What the design does for safety: a change that breaks the syntax is refused, cod
 
 ## What it means for you
 
-- **As a user**: it is a prototype. The random tests still find rare defects. Keep copies of your documents, and do not assume that a person has read the code line by line.
+- **As a user**: it is a first version. The random tests still find rare defects. Keep copies of your documents, and do not assume that a person has read the code line by line.
 - **As a developer**: read the code as you would that of somebody you do not know. The [architecture](architecture.md) says how it works and the [log](roadmap.md#log) why it is that way.
 - **As a contributor**: code written by people is welcome, and so is code written with an AI. The rules are the same: a test, the documentation, and somebody who answers for it. Say in the commit if an AI wrote it.
 

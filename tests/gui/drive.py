@@ -891,6 +891,30 @@ After the table, a formula $t = d / 4$ and the end."""
         program.wait(5)
 
 
+def help_menu(session: Session) -> None:
+    """The shortcuts and the version: they open, close, and the keys go back to the page."""
+    document = OUT / "help.typ"
+    document.write_text("Text")
+    program = session.start(document)
+    try:
+        for entry, name in [("k", "shortcuts"), ("a", "about")]:
+            session.hold("Alt_L", "h")
+            time.sleep(0.5)
+            session.key(entry)
+            time.sleep(1)
+            session.picture(program, f"95-{name}.png")
+            session.key("Escape")
+            time.sleep(0.8)
+        session.key("Control_L", "End")
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text().strip() == "Text!", repr(document.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -1996,7 +2020,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

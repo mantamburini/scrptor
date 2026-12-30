@@ -87,6 +87,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 
 | Keys | Effect |
 | --- | --- |
+| F1, Ctrl+? | manual, list of the shortcuts |
 | F9 | document outline |
 | F11 | full screen |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size (also at the bottom right) |

@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/page/codeberg/mantamburini/Scrptor">
     <file>style.css</file>
+    <file>icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg</file>
     <file>icons/scalable/actions/scrptor-bold-symbolic.svg</file>
     <file>icons/scalable/actions/scrptor-code-symbolic.svg</file>
     <file>icons/scalable/actions/scrptor-edges-symbolic.svg</file>

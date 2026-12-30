@@ -38,7 +38,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 - **Current phase:** 1 again, for the editor; 4.3 and 5.3 are still open
 - **Next item:** the rest of 1.11
-- **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
+- **Version:** 0.1.0, not published yet: local commits only, the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
 
@@ -102,7 +102,7 @@ Leads to version 0.4: writing a book is as smooth as writing a letter.
 
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
-- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/scrptor.svg`.
+- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg`.
 - [ ] **5.2 Public repository on Codeberg.** Check that there are no personal data, contribution guide, automatic tests.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.
@@ -259,3 +259,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | The caret cannot go above the rules that start the document: Typst made an empty page of it. |
 | 2026-12-30 | 2.2 | The window of a new link shows the selected words, ready to be changed. The file type installed is the standard one, `text/vnd.typst`. |
 | 2026-12-30 | 1.11 | A graphical test writes the document of Getting started from start to end. The place left to write under a table of contents or a page break goes away if nothing is written: the code has one empty line between the blocks. |
+| 2026-12-30 | 1.11 | Backspace and Delete between two paragraphs join them also when the first ends with a note, a formula, a reference or words of code: before, that was selected, and a second key deleted it. |
+| 2026-12-30 | 5.2 | Help menu with manual, shortcuts and version. Version 0.1.0, with a [changelog](../CHANGELOG.md). |

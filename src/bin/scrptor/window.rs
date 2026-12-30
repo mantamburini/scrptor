@@ -1597,6 +1597,21 @@ impl Editor {
                 open(&app, None);
             }
         });
+        add("manual", |e| {
+            let e = e.clone();
+            glib::spawn_future_local(async move {
+                let launcher = gtk::UriLauncher::new(&crate::help::manual());
+                if let Err(error) = launcher.launch_future(Some(&e.window)).await {
+                    e.alert(&tr("link-failed"), error.message());
+                }
+            });
+        });
+        add("shortcuts", |e| {
+            if let Some(app) = e.window.application() {
+                e.show_help(crate::help::shortcuts(&app).upcast_ref());
+            }
+        });
+        add("about", |e| e.show_help(crate::help::about().upcast_ref()));
         add("template", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_template().await });
@@ -3325,6 +3340,17 @@ impl Editor {
         if let Err(error) = stream.close_future(glib::Priority::DEFAULT).await {
             failed(&error);
         }
+    }
+
+    /// Shows a window to read, then the keys go back to the page.
+    fn show_help(self: &Rc<Self>, dialog: &adw::Dialog) {
+        let editor = Rc::downgrade(self);
+        dialog.connect_closed(move |_| {
+            if let Some(editor) = editor.upgrade() {
+                editor.view.grab_focus();
+            }
+        });
+        dialog.present(Some(&self.window));
     }
 
     fn alert(&self, title: &str, body: &str) {

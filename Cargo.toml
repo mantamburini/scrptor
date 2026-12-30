@@ -1,9 +1,9 @@
 [package]
 name = "scrptor"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Prototype of a visual editor that writes Typst files directly"
+description = "A visual editor that writes plain Typst files"
 license = "GPL-3.0-only"
 repository = "https://codeberg.org/mantamburini/scrptor"
 publish = false

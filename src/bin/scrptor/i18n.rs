@@ -120,6 +120,7 @@ mod tests {
             include_str!("code_panel.rs"),
             include_str!("picker.rs"),
             include_str!("outline.rs"),
+            include_str!("help.rs"),
             include_str!("universe.rs"),
         ]
         .concat();

@@ -157,7 +157,7 @@ fn code_is_never_damaged() {
     for text in [
         "#set text(lang: \"en\")\n\n|a",
         "#outline()\n\n|a",
-        "$x$\n\n|a",
+        "$ x $\n\n|a",
     ] {
         let mut doc = open(text);
         // At most it is selected: only a second key would delete it.
@@ -4646,4 +4646,43 @@ fn the_empty_place_stays_while_there_is_something_to_redo() {
     doc.move_to_edge(true, false);
     doc.redo();
     assert_eq!(doc.text(), written);
+}
+
+/// Between two paragraphs the last thing of the first one does not count: a note or a
+/// formula is not selected, and so not lost with a second key.
+#[test]
+fn paragraphs_join_after_notes_and_formulas() {
+    for end in [
+        "`x`",
+        "$x$",
+        "#footnote[n]",
+        "@tab",
+        "#cite(<a>)",
+        "#sym.arrow",
+    ] {
+        for next in ["text", "(text)", "*text*"] {
+            let marked = format!("One {end}\n\n|{next}\n\nEnd");
+            let mut back = open(&marked);
+            back.backspace().unwrap();
+            assert_eq!(back.selection(), None, "{marked}");
+            // The label would go on in the text.
+            let end = match end {
+                "@tab" if next == "text" => "#ref(<tab>)",
+                _ => end,
+            };
+            assert!(back.text().starts_with(&format!("One {end}")), "{marked}");
+            assert_eq!(back.text().matches("\n\n").count(), 1, "{marked}");
+            let mut forward = open(&format!("One {end}|\n\n{next}\n\nEnd"));
+            forward.delete_forward().unwrap();
+            assert_eq!(forward.text(), back.text(), "{marked}");
+            back.undo();
+            assert_eq!(back.text(), marked.replace('|', ""));
+        }
+    }
+    // What stands alone is still selected first.
+    for alone in ["$ x $", "#figure(table([a]))", "#image(\"x.png\")"] {
+        let mut doc = open(&format!("{alone}\n\n|text"));
+        doc.backspace().unwrap();
+        assert_eq!(doc.selection(), Some(0..alone.len()));
+    }
 }

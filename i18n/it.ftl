@@ -143,6 +143,13 @@ menu-learn = _Aggiungi al dizionario
 menu-code = Modifica _codice
 menu-zoom-reset = _Dimensione reale
 menu-zoom-width = _Larghezza pagina
+menu-help = Ai_uto
+menu-manual = _Manuale
+menu-shortcuts = _Scorciatoie da tastiera
+menu-about = _Informazioni su Scrptor
+shortcuts-title = Scorciatoie da tastiera
+about-comments = Si scrive sulla pagina, si ottiene un file Typst pulito. Il codice del programma è stato scritto da un'AI, sotto la direzione di una persona.
+about-made = Il progetto Scrptor
 
 ## Paragraph styles
 

@@ -147,6 +147,13 @@ menu-learn = _Add to Dictionary
 menu-code = Edit _Code
 menu-zoom-reset = _Actual Size
 menu-zoom-width = Page _Width
+menu-help = _Help
+menu-manual = _Manual
+menu-shortcuts = _Keyboard Shortcuts
+menu-about = _About Scrptor
+shortcuts-title = Keyboard Shortcuts
+about-comments = Write on the page, get a clean Typst file. The code of the program was written by an AI, under the direction of a person.
+about-made = The Scrptor project
 
 ## Paragraph styles
 

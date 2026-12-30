@@ -4,6 +4,7 @@ mod code_colors;
 mod code_panel;
 mod find_bar;
 mod gallery;
+mod help;
 mod i18n;
 mod menus;
 mod outline;
@@ -53,6 +54,8 @@ fn main() -> glib::ExitCode {
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
             ("win.outline", "F9"),
+            ("win.manual", "F1"),
+            ("win.shortcuts", "<Ctrl>question"),
             ("win.section-up", "<Alt>Page_Up"),
             ("win.section-down", "<Alt>Page_Down"),
             ("win.section-deeper", "<Alt><Shift>Right"),
