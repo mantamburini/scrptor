@@ -130,6 +130,7 @@ status-code = Typst code, double-click to edit it: { $code }
 status-invalid = Change undone: it would have made the document invalid.
 status-nested-list = An item of a nested list cannot become a heading.
 status-columns = Typst has no page breaks inside columns.
+status-merged = A merged cell is in the way: change it in the code panel.
 status-exported = Exported to { $name }.
 status-saved = Saved.
 

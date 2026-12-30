@@ -13,7 +13,7 @@
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
 | `src/files.rs` | mark and ends of line of a file, to write it back as it was |
-| `src/tables.rs` | rows and columns of simple tables |
+| `src/tables.rs` | rows and columns of tables and grids, with the place of every cell |
 | `src/references.rs` | places to refer to, labels, bibliography |
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language |
 | `src/universe.rs` | list of Typst Universe, search, instructions of the packages |

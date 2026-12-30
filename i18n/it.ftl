@@ -126,6 +126,7 @@ status-code = Codice Typst, doppio clic per modificarlo: { $code }
 status-invalid = Modifica annullata: avrebbe reso non valido il documento.
 status-nested-list = Una voce di un elenco a più livelli non può diventare un titolo.
 status-columns = Typst non ha interruzioni di pagina dentro le colonne.
+status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
 

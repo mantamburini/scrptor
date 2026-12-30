@@ -764,6 +764,7 @@ impl Editor {
                     Refusal::Nothing => String::new(),
                     Refusal::List => tr("status-nested-list"),
                     Refusal::Columns => tr("status-columns"),
+                    Refusal::Merged => tr("status-merged"),
                 });
                 // A selection may have been removed before the refusal.
                 self.after_move();

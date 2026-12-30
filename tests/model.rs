@@ -1122,7 +1122,7 @@ fn rows_and_columns() {
         "#table(columns: 3, [a], [b], [|], [c], [d], [])",
     );
     check(t, table(DeleteRow), "#table(columns: 2, [c], [d|])");
-    check(t, table(DeleteColumn), "#table(columns: 1, [a|], [c], )");
+    check(t, table(DeleteColumn), "#table(columns: 1, [a|], [c])");
     check(
         "x\n\n#figure(table(columns: 1, [a|]), caption: [b])",
         table(DeleteRow),
@@ -1158,10 +1158,9 @@ fn table_headers() {
 fn other_tables_are_left_alone() {
     for text in [
         "#table(columns: 2, [a|], ..rows)",
-        "#table(columns: 2, table.cell(colspan: 2)[a|])",
+        "#table(columns: 2, table.cell(x: 1)[a|], [b])",
         "#table(columns: 2, [a|])",
         "#table(columns: n, [a|])",
-        "#grid(columns: 1, [a|])",
     ] {
         check(text, table(TableChange::RowBelow), text);
     }
@@ -2849,6 +2848,56 @@ fn a_table_of_contents_does_not_join_a_heading() {
     let mut doc = open("= a\n\n|#outline()\n\nb");
     _ = doc.backspace();
     assert!(doc.text().contains("\n\n#outline()"), "{}", doc.text());
+}
+
+#[test]
+fn tables_with_lines_and_alignments() {
+    use TableChange::*;
+    let t = "#table(\n  columns: (1fr, 2fr),\n  align: (left, right),\n  table.header([a], [b|]),\n  [c], [d],\n  table.hline(),\n  [e], [f],\n)";
+    check(
+        t,
+        table(ColumnAfter),
+        "#table(\n  columns: (1fr, 2fr, 2fr),\n  align: (left, right, right),\n  table.header([a], [b], [|]),\n  [c], [d], [],\n  table.hline(),\n  [e], [f], [],\n)",
+    );
+    check(
+        t,
+        table(DeleteColumn),
+        "#table(\n  columns: (1fr,),\n  align: (left,),\n  table.header([a|]),\n  [c],\n  table.hline(),\n  [e],\n)",
+    );
+    let t = "#table(\n  [a|],\n  [b],\n)";
+    let to = "#table(\n  columns: 2,\n  [a], [|],\n  [b], [],\n)";
+    check(t, table(ColumnAfter), to);
+    let t = "#grid(columns: 2, image(\"x\"), [b|])";
+    let to = "#grid(columns: 2, image(\"x\"), [b],\n  [|], [])";
+    check(t, |d| d.next_cell(false).unwrap(), to);
+    check(t, |d| _ = d.next_cell(true), t);
+}
+
+#[test]
+fn tables_with_merged_cells() {
+    use TableChange::*;
+    let wide =
+        |head: &str, n: usize| format!("#table(\n  columns: {n},\n  {head},\n  [c], [d], [e],\n)");
+    let t = wide("[a], table.cell(colspan: 2)[b|]", 3);
+    let to =
+        "#table(\n  columns: 4,\n  [a], table.cell(colspan: 2)[b], [|],\n  [c], [d], [e], [],\n)";
+    check(&t, table(ColumnAfter), to);
+    let to = "#table(\n  columns: 2,\n  [a], [b|],\n  [c], [e],\n)";
+    check(&t, table(DeleteColumn), to);
+    let t = wide("[a], table.cell(colspan: 2)[b]", 3).replace("[d]", "[d|]");
+    let to = "#table(\n  columns: 4,\n  [a], table.cell(colspan: 3)[b],\n  [c], [d], [|], [e],\n)";
+    check(&t, table(ColumnAfter), to);
+    let tall = |n: usize, rest: &str| {
+        format!("#table(\n  columns: 2,\n  table.cell(rowspan: {n})[a], [b],\n{rest}  [d], [e],\n)")
+    };
+    let t = tall(2, "  [c|],\n");
+    check(&t, table(RowAbove), &tall(3, "  [|],\n  [c],\n"));
+    check(&t, table(RowBelow), &tall(2, "  [c],\n  [], [|],\n"));
+    let to = "#table(\n  columns: 2,\n  [a], [b],\n  [d], [e|],\n)";
+    check(&t, table(DeleteRow), to);
+    // The cell that starts here would have to go down.
+    let mut doc = open(&t.replace('|', "").replace("[b]", "[b|]"));
+    assert_eq!(doc.change_table(DeleteRow), Err(Refusal::Merged));
 }
 
 #[test]

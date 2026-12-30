@@ -48,6 +48,8 @@ pub enum Refusal {
     List,
     /// Typst has no page breaks inside columns.
     Columns,
+    /// A merged cell starts in the row to delete.
+    Merged,
 }
 
 type Outcome = Result<(), Refusal>;
@@ -161,7 +163,7 @@ impl Document {
     /// follow, in order.
     pub fn layout_text(&self) -> (String, Vec<usize>) {
         let text = self.text();
-        let mut places = if text.contains("table(") {
+        let mut places = if text.contains("table(") || text.contains("grid(") {
             tables::empty_cells(&LinkedNode::new(self.source.root()))
         } else {
             Vec::new()
@@ -3204,19 +3206,29 @@ impl Document {
         } else {
             Some(cell + 1)
         };
-        let target = target.ok_or(Refusal::Nothing)?;
-        if target == table.cells.len() {
-            return self.change_table(TableChange::RowBelow);
+        let mut target = target.ok_or(Refusal::Nothing)?;
+        // An image or the like is not a place to write in.
+        while let Some(cell) = table.cells.get(target) {
+            if let Some(content) = &cell.content {
+                self.set_caret(content.end - 1, false);
+                return Ok(());
+            }
+            target = match back {
+                true => target.checked_sub(1).ok_or(Refusal::Nothing)?,
+                false => target + 1,
+            };
         }
-        self.set_caret(table.cells[target].end - 1, false);
-        Ok(())
+        self.change_table(TableChange::RowBelow)
     }
 
     /// Adds or deletes rows and columns around the caret.
     pub fn change_table(&mut self, change: TableChange) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
-        let Some(edits) = table.change(&root, self.text(), cell, change) else {
+        let edits = table
+            .change(&root, self.text(), cell, change)
+            .map_err(|()| Refusal::Merged)?;
+        let Some(edits) = edits else {
             // Nothing would be left: the table goes, with the figure around it if any.
             let call = after(&root, table.range.start).ok_or(Refusal::Nothing)?;
             let code = code_around(&call).ok_or(Refusal::Code)?;
@@ -3227,7 +3239,8 @@ impl Document {
             .into_iter()
             .map(|(range, new)| Edit::new(range, new))
             .collect();
-        let (row, column) = (cell / table.columns, cell % table.columns);
+        let (row, column) = (table.cells[cell].row, table.cells[cell].column);
+        let below = table.cells[cell].below();
         let caret = shift(self.caret, &edits);
         self.commit(edits, Some(caret), false)?;
 
@@ -3242,14 +3255,17 @@ impl Document {
             node = n.parent().cloned();
         };
         let (row, column) = match change {
-            TableChange::RowBelow if cell + 1 == table.cells.len() => (row + 1, 0),
-            TableChange::RowBelow => (row + 1, column),
-            TableChange::ColumnAfter => (row, column + 1),
+            TableChange::RowBelow if cell + 1 == table.cells.len() => (below, 0),
+            TableChange::RowBelow => (below, column),
+            TableChange::ColumnAfter => (row, table.cells[cell].after()),
             _ => (row, column),
         };
-        let rows = changed.cells.len() / changed.columns;
-        let cell = row.min(rows - 1) * changed.columns + column.min(changed.columns - 1);
-        self.caret = changed.cells[cell].end - 1;
+        let (row, column) = (row.min(changed.rows - 1), column.min(changed.columns - 1));
+        let cell = changed.cells.iter().find(|c| c.covers(row, column));
+        let Some(content) = cell.and_then(|c| c.content.as_ref()) else {
+            return Ok(());
+        };
+        self.caret = content.end - 1;
         self.anchor = self.caret;
         if let Some(last) = self.undo.last_mut() {
             last.after = (self.caret, self.anchor);

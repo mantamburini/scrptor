@@ -154,7 +154,7 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 
 Typst does not divide a figure between two pages. With the first table in a figure the editor adds a rule at the top of the document that lets tables go on: `#show figure.where(kind: table): set block(breakable: true)`.
 
-Other tables, with merged cells or filled by code, can be written in but not changed in shape: that is done in the code panel.
+The menu works in the same way on tables written by hand, also with lines, merged cells or as a `#grid`: a merged cell gets larger or smaller with the rows and columns it goes over, and the widths and alignments of the columns follow. The row where a cell merged over more rows starts cannot be deleted. Cells are merged and divided in the code panel, and so are changed the tables filled by code or with cells in a place of their own (`x:`, `y:`).
 
 ## Images
 
