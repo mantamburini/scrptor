@@ -515,8 +515,10 @@ fn judge(
             let range = selected.clone().unwrap_or_default();
             back.set_caret(range.start, false);
             back.set_caret(range.end, true);
+            // Without the formats that were not used.
+            let text = back.text().to_owned();
             if let Ok(copied) = back.cut()
-                && (back.paste(&copied).is_err() || back.text() != old_text)
+                && (back.paste(&copied).is_err() || back.text() != text)
             {
                 return fail("pasted in the same place, it does not come back");
             }
@@ -595,7 +597,8 @@ fn judge(
                     && old_text[old_caret..]
                         .trim_start_matches(' ')
                         .starts_with('\n');
-                if a == b && !phantom && doc.alignment() == Alignment::Left {
+                // The last line of a note is always at the bottom of the page.
+                if a == b && !phantom && doc.alignment() == Alignment::Left && !doc.in_footnote() {
                     return fail("the caret moves in the text but not on the page");
                 }
             }

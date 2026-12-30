@@ -4791,8 +4791,8 @@ fn words_do_not_stay_on_the_line_of_a_pasted_table() {
         paste(d, &copied);
     };
     let table = "#figure(table(\n  columns: 1,\n  [a],\n))";
-    check("One | two", paste, &format!("One x\n\n{table}|\n\ntwo"));
-    check("One |\n\ntwo", paste, &format!("One x\n\n{table}|\n\ntwo"));
+    check("One | two", paste, &format!("One x\n\n{table}\n\n|two"));
+    check("One |\n\ntwo", paste, &format!("One x\n\n{table}\n\n|two"));
 }
 
 #[test]
@@ -5186,5 +5186,44 @@ fn a_formula_alone_is_not_justified() {
         "[[$ x $\n\na b]]",
         justify,
         "$ x $\n\n#par(justify: true)[a b|]",
+    );
+}
+
+#[test]
+fn a_reference_is_selected_as_a_whole() {
+    let mut doc = open("= A <first>\n\nSee @fi|rst now");
+    doc.select_word();
+    assert_eq!(&doc.text()[doc.selection().unwrap()], "@first");
+}
+
+#[test]
+fn after_a_pasted_table_one_writes_in_what_follows() {
+    let table = "#figure(table(\n  columns: 1,\n  [e],\n))";
+    let copied = Copied {
+        plain: "e".into(),
+        typst: format!("\n\n{table}\n\n"),
+    };
+    check(
+        "a\n\n|b",
+        |d| d.paste(&copied).unwrap(),
+        &format!("a\n\n{table}\n\n|b"),
+    );
+    check(
+        &format!("{table}|\n\nb"),
+        |d| d.set_link("x.org", "site").unwrap(),
+        &format!("{table}\n\n#link(\"https://x.org\")[site]|\n\nb"),
+    );
+}
+
+#[test]
+fn paragraphs_pasted_in_the_middle_of_a_format() {
+    let copied = Copied {
+        plain: "x y\n\nz".into(),
+        typst: "x *y*\n\n_z_ ".into(),
+    };
+    check(
+        "#text(size: 14pt)[a |b]",
+        |d| d.paste(&copied).unwrap(),
+        "#text(size: 14pt)[a ]x *y*\n\n_z_ |#text(size: 14pt)[b]",
     );
 }

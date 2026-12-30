@@ -746,10 +746,17 @@ impl Document {
 
     /// Selects the word around the caret.
     pub fn select_word(&mut self) {
-        if let Some(word) = self.word_at(self.caret) {
-            self.anchor = word.start;
-            self.caret = word.end;
+        let Some(mut word) = self.word_at(self.caret) else {
+            return;
+        };
+        // The name in a reference is not a word: all of it is selected.
+        let root = LinkedNode::new(self.source.root());
+        if let Some(reference) =
+            after(&root, word.start).and_then(|l| ancestor(&l, |k| k == SyntaxKind::Ref))
+        {
+            word = reference.range();
         }
+        (self.anchor, self.caret) = (word.start, word.end);
     }
 
     /// Selects a figure, a formula or the like, unless it is made by a rule.
@@ -2869,8 +2876,29 @@ impl Document {
             let source = Source::detached(text.as_str());
             let fragment = LinkedNode::new(source.root());
             let within = |w: &Wrapper| w.inner.start < pos && pos < w.inner.end && d.is_format(w);
-            if text.contains('\n') && wrappers_at(&root, pos).iter().any(within) {
-                return Err(Refusal::Invalid);
+            // Paragraphs in the middle of a format divide it.
+            let mut around = (String::new(), String::new());
+            if text.contains('\n') {
+                let formats: Vec<_> = wrappers_at(&root, pos).into_iter().collect();
+                let inner = formats.iter().take_while(|w| within(w)).count();
+                if formats[inner..].iter().any(within) {
+                    return Err(Refusal::Invalid);
+                }
+                for w in &formats[..inner] {
+                    around.0.push_str(&d.text()[w.inner.end..w.outer.end]);
+                    around
+                        .1
+                        .insert_str(0, &d.text()[w.outer.start..w.inner.start]);
+                }
+                // A sign between two letters is not one.
+                let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                let glued = around.0.contains(['*', '_'])
+                    && (wordy(d.text()[..pos].chars().next_back()) && wordy(text.chars().next())
+                        || wordy(d.text()[pos..].chars().next())
+                            && wordy(text.chars().next_back()));
+                if glued {
+                    return Err(Refusal::Invalid);
+                }
             }
             let head = &d.text()[..pos];
             // The command of justified lines is inside of an item.
@@ -2909,7 +2937,11 @@ impl Document {
                 // What follows must not look like a part of the code.
                 text.push_str(&close_call(d.text(), pos)[1..]);
             }
+            if !around.0.is_empty() {
+                text = format!("{}{text}", around.0);
+            }
             let caret = pos + text.len();
+            text += &around.1;
             // A table and the words after it are not on the same line.
             let source = Source::detached(text.as_str());
             let closed = is_after_block(&LinkedNode::new(source.root()), text.len())
@@ -2922,7 +2954,18 @@ impl Document {
                 .or(closed.then_some(pos))
                 .map_or(pos, |end| skip_spaces(d.text(), end));
             let text = text + if apart { "\n\n" } else { "" };
-            d.commit(vec![Edit::new(pos..description, text)], Some(caret), false)
+            d.commit(vec![Edit::new(pos..description, text)], Some(caret), false)?;
+            // Under a table that was pasted one writes in the paragraph that follows.
+            let root = LinkedNode::new(d.source.root());
+            let rest = &d.text()[d.caret..];
+            let next = d.caret + rest.len() - rest.trim_start().len();
+            if is_after_block(&root, d.caret)
+                && rest.starts_with("\n\n")
+                && after(&root, next).is_some_and(|l| is_textual(&l))
+            {
+                (d.caret, d.anchor) = (next, next);
+            }
+            Ok(())
         });
         // The sign and some words of a term, without its colon.
         if rich == Err(Refusal::Invalid) && !copied.typst.ends_with(':') {
@@ -4662,6 +4705,12 @@ impl Document {
 
     /// Writes code at the caret, or after the selection, in the middle of the text.
     fn insert_inline(&mut self, code: &str) -> Outcome {
+        if self.selection().is_none() && self.is_after_block_or_rule() {
+            return self.as_one_step(|d| {
+                d.start_paragraph()?;
+                d.insert_inline(code)
+            });
+        }
         let pos = self.selection().map_or(self.caret, |s| s.end);
         if in_code(&LinkedNode::new(self.source.root()), pos) {
             return Err(Refusal::Code);
@@ -4873,6 +4922,13 @@ impl Document {
         let address = complete_address(address);
         if address.is_empty() {
             return Err(Refusal::Nothing);
+        }
+        // Not next to a table.
+        if self.selection().is_none() && self.is_after_block_or_rule() {
+            return self.as_one_step(|d| {
+                d.start_paragraph()?;
+                d.set_link(&address, text)
+            });
         }
         let target = format!("\"{}\"", address.replace('\\', "\\\\").replace('"', "\\\""));
         // Other words in place of the selected ones; the same ones keep their format.
