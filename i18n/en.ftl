@@ -134,6 +134,7 @@ menu-top = _Top of the Page
 menu-middle = _Middle of the Page
 menu-bottom = _Bottom of the Page
 menu-columns = Colum_ns
+menu-across = _Across the Page
 menu-one-column = _One
 menu-two-columns = _Two
 menu-three-columns = T_hree
@@ -214,6 +215,8 @@ status-nested-list = An item of a nested list cannot become a heading.
 status-title = Headings are not justified one by one.
 status-columns = Typst has no page breaks inside columns.
 status-column-break = To go on in the next column: Format > Columns > Column Break.
+status-across = Across the page, over the columns: Typst puts it at the top. Enter twice to go on below.
+status-no-notes = Typst loses the text of a note that is across the page: move the note to the text below.
 status-no-columns = There are no columns here: choose how many in Format > Columns.
 status-no-page = In a table, a quote or a box there is no position on the page.
 status-merged = A merged cell is in the way: change it in the code panel.
@@ -311,6 +314,10 @@ place-top-right = Top right
 setup-language = Language
 setup-language-use = For hyphenation, quotes and automatic titles
 setup-justify = Justified text
+setup-hyphens = Hyphenation
+hyphens-auto = In justified text
+hyphens-always = Always
+hyphens-never = Never
 setup-leading = Space between lines (em)
 
 ## Find and replace

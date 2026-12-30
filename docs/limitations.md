@@ -22,6 +22,7 @@
 - A screen reader gets the words of the page, not what is made by code: images, formulas and their descriptions. It is not told either which words are headings, or bold.
 - Only tried on Linux, with text that runs from left to right.
 - The columns of a paragraph are not balanced: Typst fills the first down to the end of the page, and plans to change it. A column break divides them by hand.
+- A paragraph goes across all the columns of the page or stays in one: Typst has nothing for two columns out of three. It goes to the top of its page, not in the middle of the text. Notes are refused there, because Typst shows their number and loses their text.
 
 ## Measurements
 

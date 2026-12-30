@@ -38,6 +38,8 @@ pub struct Settings {
     pub size: Option<f64>,
     pub language: Option<String>,
     pub justify: Option<bool>,
+    /// `auto`, only in justified text, `true` or `false`.
+    pub hyphenate: Option<String>,
     /// Space between lines, in `em`.
     pub leading: Option<f64>,
     /// Space between paragraphs, in `em`.
@@ -73,6 +75,7 @@ pub enum Setting {
     Size(f64),
     Language(String),
     Justify(bool),
+    Hyphenate(String),
     Leading(f64),
     Spacing(f64),
     Indent(f64),
@@ -339,6 +342,12 @@ pub fn read(root: &LinkedNode) -> Settings {
         size: value(&text, "size").map_or(Some(11.0), |n| length(&n, false)),
         language: value(&text, "lang").map_or(Some("en".into()), |n| string(&n)),
         justify: value(&par, "justify").map_or(Some(false), |n| boolean(&n)),
+        hyphenate: value(&text, "hyphenate").map_or(Some("auto".into()), |n| {
+            let code = n.leaf_text().to_string();
+            ["auto", "true", "false"]
+                .contains(&code.as_str())
+                .then_some(code)
+        }),
         leading: value(&par, "leading").map_or(Some(0.65), |n| length(&n, true)),
         spacing: value(&par, "spacing").map_or(Some(1.2), |n| length(&n, true)),
         indent: value(&par, "first-line-indent").map_or(Some(0.0), |n| length(&n, true)),
@@ -432,6 +441,7 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
         Setting::Size(points) => ("text", "size", format!("{}pt", number(*points))),
         Setting::Language(code) => ("text", "lang", quoted(code)),
         Setting::Justify(on) => ("par", "justify", on.to_string()),
+        Setting::Hyphenate(when) => ("text", "hyphenate", when.clone()),
         Setting::Spacing(em) => ("par", "spacing", format!("{}em", number(*em))),
         Setting::Indent(em) => ("par", "first-line-indent", format!("{}em", number(*em))),
         Setting::NumberPlace(place) => ("page", "number-align", place.clone()),

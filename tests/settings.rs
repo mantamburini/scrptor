@@ -54,6 +54,19 @@ fn reading() {
     assert_eq!(s.size, Some(10.0));
     assert_eq!(s.language.as_deref(), Some("it"));
     assert_eq!(s.justify, Some(true));
+    assert_eq!(s.hyphenate.as_deref(), Some("auto"));
+}
+
+#[test]
+fn hyphenation() {
+    let always = "#set text(lang: \"it\", hyphenate: true)\n\na";
+    check(
+        "#set text(lang: \"it\")\n\na",
+        Setting::Hyphenate("true".into()),
+        always,
+    );
+    let settings = Document::new(always).settings();
+    assert_eq!(settings.hyphenate.as_deref(), Some("true"));
 }
 
 #[test]
@@ -149,6 +162,7 @@ fn everything_compiles_and_reads_back() {
         Setting::Size(14.0),
         Setting::Language("la".into()),
         Setting::Justify(true),
+        Setting::Hyphenate("false".into()),
         Setting::Leading(1.0),
         Setting::Spacing(2.0),
         Setting::Indent(1.5),

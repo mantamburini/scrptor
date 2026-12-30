@@ -55,6 +55,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 
 - **For the document:** **File > Document Settings**, under Page. Page breaks and notes work as usual.
 - **For some paragraphs:** select them and choose **Two**, **Three** or **Four** in **Format > Columns**; **One** brings them back to the width of the page.
+- **A title over the columns:** in a document of two or more columns, **Across the Page** gives the selected paragraphs the whole width, as the title and the authors of an article. Typst puts them at the top of the page they are on. **One** takes them back in the columns; Enter on an empty line at their end goes on in the columns.
 - **Column Break** goes on in the next column. Typst fills the first column to the end of the page before it starts the second: in a short text put a break where the second has to start, and what comes after follows right under the columns.
 
 ## Document settings
@@ -64,7 +65,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 **File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document, in four pages:
 
 - **Page**: paper, landscape, number of columns, and the margins in centimetres, one for each side;
-- **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
+- **Text**: font, size, language, justified text, hyphenation (in justified text only, always or never), space between lines and between paragraphs, indentation of the first line;
 - **Headings**: numbers, font, colour; for the lists, the kind of numbers (1., a), I.…) and the signs of the others, level by level;
 - **Header**, with the footer and the page numbers: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
 

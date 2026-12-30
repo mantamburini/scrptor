@@ -437,6 +437,18 @@ pub fn dialog(
         let apply = apply.clone();
         move |on| apply(Setting::Justify(on))
     });
+    let when = [
+        ("auto", "hyphens-auto"),
+        ("true", "hyphens-always"),
+        ("false", "hyphens-never"),
+    ];
+    let hyphenate = choice(
+        &tr("setup-hyphens"),
+        when.map(|(value, label)| (value.to_owned(), tr(label)))
+            .to_vec(),
+        settings.hyphenate.as_deref(),
+        send(Setting::Hyphenate),
+    );
     let leading = amount(
         &tr("setup-leading"),
         (0.0, 3.0, 0.05),
@@ -565,6 +577,7 @@ pub fn dialog(
             size.upcast_ref(),
             language.upcast_ref(),
             justify.upcast_ref(),
+            hyphenate.upcast_ref(),
             leading.upcast_ref(),
             spacing.upcast_ref(),
             indent.upcast_ref(),

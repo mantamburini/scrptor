@@ -71,6 +71,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 
   - Clear Formatting leaves something behind when size and colour were given one after the other to more paragraphs.
   - Align Left is refused in a quote, in columns or in a table that are inside an aligned block.
+  - A note pasted in a text across the page is accepted, and Typst loses its words; one inserted from the menu is refused.
   - The list button pressed twice on an item leaves empty lines between the items.
   - A table inserted before other text leaves too many empty lines in the file; bold divided with Enter and joined again is written in two pieces.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
@@ -84,6 +85,8 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
 - [ ] **1.11 Editing like in other editors.** What a writer finds in Word, MarkText or TyX and misses here: whole paragraphs moved, duplicated and deleted; formatted text pasted from other programs; raw text written on the page; titles, quotes and code started by typing; highlighting, change of case, special characters. *Done when:* each of them has a command, a test and a place in the manual.
+  - An option for columns of the same height, for the last page of a document and for paragraphs in columns. Typst 0.15 fills the first to the end of the page before it starts the next and plans to change it; until then the editor can find the place of the column break and move it when the text changes.
+  - A window for the look of a table, for the selected cells or for all of it: which borders, one side at a time, with width, colour and dashes; colour of the cells and of alternate rows; space inside the cells and between them; vertical alignment; height of the rows; width and place of the table; header repeated on each page. With a preview. The Table menu keeps the quick commands.
 - [x] **1.12 Code that follows the page.** The panel with the code of the document has colours for the syntax, gives a grey background to the paragraph or block being edited, and scrolls to keep it in view while the caret moves on the page. *Done when:* wherever the caret goes, with keys or mouse, its code is seen and marked in the panel, in light and dark theme, and writing in a long document is not slower.
 
 ## Phase 2: content
@@ -353,6 +356,9 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |
 | 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
 | 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
+| 2026-12-30 | 1.11 | Across the Page in Format > Columns: paragraphs over the columns of the document, as the title of an article. |
+| 2026-12-30 | 3.1 | Hyphenation in the Document Settings: in justified text only, always or never. |
+| 2026-12-30 | 1.4 | The right button between two selected lines, or beside them, keeps the selection: before, the caret went there and the commands of the menu had no text. |
 | 2026-12-30 | 4.6 | The panel of a book scrolls to the file being written, when it opens and when that changes. |
 | 2026-12-30 | 4.6 | Wrong words are underlined in all the files of a book on the pages in sight. They are looked for once for each text, and placed only on those pages: under 1 ms at every layout, on 29 pages. |
 | 2026-12-30 | 3.5, 4.6 | Template for a book: main file, two chapters and a bibliography, written in a new folder that the user names. |

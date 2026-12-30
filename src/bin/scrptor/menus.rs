@@ -115,6 +115,7 @@ fn columns() -> gio::Menu {
     let menu = gio::Menu::new();
     for items in [
         &[
+            ("menu-across", "win.columns::0"),
             ("menu-one-column", "win.columns::1"),
             ("menu-two-columns", "win.columns::2"),
             ("menu-three-columns", "win.columns::3"),
