@@ -71,6 +71,12 @@ The graphical tests need `mutter`, PyGObject and a development build. They do no
 
 The random tests run longer, or from another start, with `EDITING_SECONDS=60 EDITING_SEED=7 cargo test --test editing`. What they find is written as the list of commands that leads there.
 
+The same for the whole program, with keys, clicks and buttons at random, looking for what makes it close. It only runs by name:
+
+```bash
+RANDOM_SECONDS=300 RANDOM_SEED=7 tests/gui/run.sh /tmp/editor-test at_random
+```
+
 ## Pictures
 
 Those of README and manual are made by the program: the graphical test `documentation_pictures` opens the documents in `docs/images` and leaves `docs-*.png` in the output folder. When the window changes:

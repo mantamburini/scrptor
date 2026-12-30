@@ -2829,6 +2829,9 @@ impl Editor {
 
     /// Puts in the document what was written in the panel.
     fn apply_code(&self) {
+        // A movement can change the text too, when it leaves empty bold for example: the
+        // panel must be on its code before writing there.
+        self.follow_code();
         let Some(new) = self.code.changed() else {
             return;
         };

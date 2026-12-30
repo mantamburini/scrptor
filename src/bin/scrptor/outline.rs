@@ -40,6 +40,8 @@ impl Outline {
         let empty = gtk::Label::builder()
             .label(tr("outline-empty"))
             .wrap(true)
+            .xalign(0.0)
+            .valign(gtk::Align::Start)
             .margin_top(12)
             .css_classes(["dim-label"])
             .build();
@@ -74,7 +76,10 @@ impl Outline {
             old.len() == places.len() && old.iter().map(looks).eq(places.iter().map(looks))
         };
         if !same {
-            self.list.remove_all();
+            // Not `remove_all`, which takes away also what an empty list says.
+            while let Some(row) = self.list.row_at_index(0) {
+                self.list.remove(&row);
+            }
             for place in &places {
                 let label = gtk::Label::builder()
                     .label(&place.text)

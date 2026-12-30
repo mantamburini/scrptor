@@ -4806,3 +4806,92 @@ fn one_link_over_part_of_a_format() {
     );
     assert_eq!(link("*a [[b]] c*"), "*a #link(\"x\")[b] c*");
 }
+
+#[test]
+fn code_that_is_not_there_is_not_replaced() {
+    let mut doc = Document::new("caffè");
+    // Past the end, and in the middle of a letter.
+    for range in [3..20, 5..6] {
+        assert!(doc.replace_code(&range, "x").is_err());
+    }
+    assert_eq!(doc.text(), "caffè");
+}
+
+#[test]
+fn undo_goes_past_the_start_of_a_group() {
+    // The settings are open, and the last changes to the page are undone.
+    for undone in 1..=3 {
+        for written in 0..=4 {
+            let mut doc = Document::new("start");
+            doc.set_caret(5, false);
+            for word in ["\n\none more", "\n\ntwo", "\n\nthree"] {
+                doc.insert(word).unwrap();
+                doc.enter().unwrap();
+            }
+            let group = doc.start_group();
+            for _ in 0..undone {
+                doc.undo();
+            }
+            for _ in 0..written {
+                doc.enter().unwrap();
+                doc.insert("x").unwrap();
+            }
+            doc.end_group(group);
+            let end = doc.text().to_owned();
+            let mut steps = 0;
+            while doc.undo() {
+                steps += 1;
+                assert!(doc.text().get(doc.caret()..).is_some());
+            }
+            assert_eq!(doc.text(), "start", "{undone} undone, {written} written");
+            for _ in 0..steps {
+                doc.redo();
+            }
+            assert_eq!(doc.text(), end, "{undone} undone, {written} written");
+        }
+    }
+}
+
+#[test]
+fn saved_in_a_group() {
+    let write = |doc: &mut Document, times: usize| {
+        for _ in 0..times {
+            doc.enter().unwrap();
+            doc.insert("x").unwrap();
+        }
+    };
+    let mut doc = Document::new("start");
+    doc.set_caret(5, false);
+    let group = doc.start_group();
+    write(&mut doc, 1);
+    doc.mark_saved();
+    write(&mut doc, 1);
+    doc.end_group(group);
+    // As many changes as there were when it was saved, but others.
+    for _ in 0..4 {
+        assert!(doc.is_modified());
+        write(&mut doc, 1);
+    }
+    let group = doc.start_group();
+    write(&mut doc, 2);
+    doc.mark_saved();
+    doc.end_group(group);
+    assert!(!doc.is_modified());
+    doc.undo();
+    assert!(doc.is_modified());
+}
+
+#[test]
+fn delete_from_code_selects_what_follows() {
+    // As from other words: the first time it is only selected.
+    for start in ["ab|", "`ab|`"] {
+        let mut doc = open(&format!("{start}\n\n#line()\n\nend"));
+        let before = doc.text().to_owned();
+        doc.delete_forward().unwrap();
+        let selected = doc.selection().map(|s| before[s].to_owned());
+        assert_eq!(selected.as_deref(), Some("#line()"), "{start}");
+        assert_eq!(doc.text(), before);
+        doc.delete_forward().unwrap();
+        assert!(!doc.text().contains("line"), "{start}");
+    }
+}

@@ -377,7 +377,7 @@ impl Document {
                         true => self.delete_forward(),
                         false => self.backspace(),
                     };
-                    if result.is_err() || self.selection().is_some() {
+                    if result.is_err() {
                         (self.caret, self.anchor) = (from, from);
                         return Some(Err(Refusal::Nothing));
                     }

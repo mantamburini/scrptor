@@ -106,6 +106,8 @@ pub struct Document {
     caret: usize,
     anchor: usize,
     undo: Vec<Change>,
+    /// How few changes there were to undo since the last group was started.
+    lowest: usize,
     redo: Vec<Change>,
     /// Undo depth at the last save; `None` if that state is unreachable.
     saved: Option<usize>,
@@ -119,6 +121,7 @@ impl Document {
             caret: 0,
             anchor: 0,
             undo: Vec::new(),
+            lowest: 0,
             redo: Vec::new(),
             saved: Some(0),
         };
@@ -2882,6 +2885,7 @@ impl Document {
             self.source = group.source;
             (self.caret, self.anchor) = group.selection;
             (self.undo, self.redo, self.saved) = (undo, redo, saved);
+            self.lowest = group.lowest;
             return Err(refusal);
         }
         self.end_group(group);
@@ -4903,6 +4907,10 @@ impl Document {
         range: &Range<usize>,
         new: &str,
     ) -> Result<Range<usize>, String> {
+        // Code that is not there any more.
+        if self.text().get(range.clone()).is_none() {
+            return Err(String::new());
+        }
         let mut candidate = self.source.clone();
         candidate.edit(range.clone(), new);
         let (errors, _) = candidate.root().errors_and_warnings();
@@ -5116,19 +5124,36 @@ impl Document {
         if let Some(last) = self.undo.last_mut() {
             last.typing = false;
         }
+        let depth = self.undo.len();
         Group {
             source: self.source.clone(),
             selection: (self.caret, self.anchor),
-            depth: self.undo.len(),
+            depth,
+            lowest: std::mem::replace(&mut self.lowest, depth),
         }
     }
 
     /// Ends the group: everything done since its start becomes one step.
     pub fn end_group(&mut self, group: Group) {
-        if self.undo.len() <= group.depth {
+        // Undoing went back before its start: what was there then is not what the changes
+        // of now were made on, and they stay as they are.
+        let went_back = self.lowest < group.depth;
+        self.lowest = self.lowest.min(group.lowest);
+        if went_back || self.undo.len() <= group.depth {
             return;
         }
+        let saved_now = !self.is_modified();
         self.undo.truncate(group.depth);
+        if self.saved.is_some_and(|saved| saved > group.depth) {
+            self.saved = None;
+        }
+        self.join_group(group);
+        if saved_now {
+            self.saved = Some(self.undo.len());
+        }
+    }
+
+    fn join_group(&mut self, group: Group) {
         let (start, before, after) = difference(group.source.text(), self.source.text());
         if before == after {
             return;
@@ -6310,6 +6335,7 @@ impl Document {
         let Some(change) = self.undo.pop() else {
             return false;
         };
+        self.lowest = self.lowest.min(self.undo.len());
         let end = change.start + change.new.len();
         self.source.edit(change.start..end, &change.old);
         (self.caret, self.anchor) = change.before;
@@ -6336,6 +6362,8 @@ pub struct Group {
     source: Source,
     selection: (usize, usize),
     depth: usize,
+    /// The one of the group around it.
+    lowest: usize,
 }
 
 /// Something copied from the editor.

@@ -270,3 +270,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 2.2 | A link on words that are bold only in part is one link: before, it was two side by side. |
 | 2026-12-30 | 1.2 | Pasting from web pages: blocks of code keep their language, lists of definitions become terms, numbered lists of Word that went through a browser keep their numbers. |
 | 2026-12-30 | 4.1 | Long documents are quick again: since the columns of a page are recognised, the map between page and text looked at each letter of the page for each letter. On 135 pages a key took 770 ms, now 190. A test watches it, and the measurements are new. |
+| 2026-12-30 | 4.2 | The empty outline says what it is for also after the last heading is deleted. |
+| 2026-12-30 | 2.1 | The program closed when the text changed while something that does not work was in the code panel: the panel now looks for its code before writing it. |
+| 2026-12-30 | 1.1, 3.1 | Undoing with the settings open, further back than when they were opened, could leave a wrong text or close the program. |
+| 2026-12-30 | 1.1 | Keys, clicks and buttons at random in the real program (`at_random`), where the last two defects were found. Then 15,000 actions without a crash. |

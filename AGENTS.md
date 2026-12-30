@@ -30,6 +30,7 @@ cargo clippy --all-targets        # no warnings
 cargo test
 EDITING_SECONDS=30 EDITING_SEED=7 cargo test --test editing   # after changes to src/model.rs
 cargo build && tests/gui/run.sh OUTPUT_FOLDER [TEST...]
+RANDOM_SECONDS=300 RANDOM_SEED=7 tests/gui/run.sh OUTPUT_FOLDER at_random   # now and then: keys and clicks at random
 markdownlint-cli2
 ```
 

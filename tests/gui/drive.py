@@ -5,6 +5,7 @@ Needs mutter and PyGObject. The debug build must exist.
 """
 
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -1929,6 +1930,15 @@ def outline(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.6)
         assert "XPart 10" in document.read_text()
+        # Without headings the panel says what it is for.
+        session.key("Control_L", "a")
+        session.key("Delete")
+        time.sleep(1)
+        session.picture(program, "36-outline-empty.png")
+        image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "36-outline-empty.png"))
+        data, row, size = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+        shades = {data[y * row + x * size] for y in range(125, 185) for x in range(10, 210)}
+        assert max(shades) - min(shades) > 60, "the empty outline says nothing"
     finally:
         program.terminate()
         program.wait(5)
@@ -2070,13 +2080,116 @@ def documentation_pictures(session: Session) -> None:
     picture("formula", "path", [("Control_L", "End"), ("Return",), ("Control_L", "Alt_L", "m"), "x^2 + y^2"])
 
 
+RANDOM_KEYS = [
+    "Left", "Right", "Up", "Down", "Home", "End", "Return", "Return", "BackSpace", "BackSpace",
+    "Delete", "Tab", "Shift_L Tab", "Prior", "Next", "Shift_L Return", "Shift_L Left",
+    "Shift_L Right", "Shift_L Down", "Shift_L Up", "Shift_L End", "Control_L Shift_L Left",
+    "Control_L Home", "Control_L End", "Control_L Left", "Control_L Right", "Control_L Up",
+    "Control_L Down", "Control_L b", "Control_L i", "Control_L u", "Control_L z", "Control_L z",
+    "Control_L y", "Control_L c", "Control_L x", "Control_L v", "Control_L Shift_L v",
+    "Control_L a", "Control_L d", "Control_L e", "Control_L l", "Control_L r", "Control_L j",
+    "Control_L Alt_L 1", "Control_L Alt_L 2", "Control_L Alt_L 0", "Control_L Alt_L m",
+    "Control_L k", "Control_L f", "Control_L h", "Control_L g", "Control_L Return",
+    "Control_L Shift_L k", "Control_L Shift_L p", "F9", "F9", "F11", "Escape", "Escape", "Escape",
+    "Menu", "Alt_L Up", "Alt_L Down", "Control_L plus", "Control_L minus", "Control_L 0",
+    "Control_L s", "F3", "Control_L Shift_L BackSpace", "Control_L BackSpace", "Control_L Delete",
+]
+RANDOM_WORDS = ["stone ", "a", "= ", "- ", "+ ", "$x$", "*b*", "_c_", "`d`", "\\", "#", "[", "]", '"', "1. ", "<x>", "@t"]
+RANDOM_START = """#set page(paper: "a4", numbering: "1")
+#set text(lang: "en")
+
+#outline()
+
+= One
+
+Some *bold* and _slanted_ words#footnote[A note.] with $a^2$ and `raw`.
+
+- one
+  - inner
+- two
+
+#figure(table(
+  columns: (1fr, 1fr),
+  table.header([A], [B]),
+  [c], [d],
+), caption: [Cap]) <t>
+
+See @t for it.
+
+#quote(block: true)[Said.]
+
+```rust
+fn a() {}
+```
+
+$ x + y $
+
+#columns(2)[left words
+
+more words]
+
+= Two
+
+Last words here.
+"""
+
+
+def at_random(session: Session) -> None:
+    """Keys, clicks and buttons at random: the program must not close. Only runs by name,
+    for RANDOM_SECONDS from RANDOM_SEED."""
+    seed = int(os.environ.get("RANDOM_SEED", "1"))
+    end = time.time() + float(os.environ.get("RANDOM_SECONDS", "60"))
+    chance = random.Random(seed)
+    # What is written by mistake in a file window stays here.
+    home = OUT / "home"
+    home.mkdir(exist_ok=True)
+    session.env["HOME"] = str(home)
+    document = OUT / "random.typ"
+    document.write_text(RANDOM_START)
+    program = session.start(document)
+    done: list[str] = []
+
+    def alive() -> None:
+        assert program.poll() is None, f"seed {seed}, the program closed after {done[-30:]}"
+
+    try:
+        while time.time() < end:
+            for _ in range(60):
+                what = chance.random()
+                if what < 0.25:
+                    done.append(chance.choice(RANDOM_WORDS))
+                    session.type(done[-1])
+                elif what < 0.9:
+                    done.append(chance.choice(RANDOM_KEYS))
+                    session.key(*done[-1].split())
+                elif what < 0.97:
+                    x, y = chance.randint(100, 1000), chance.randint(110, 950)
+                    button = chance.choice([0x110] * 4 + [0x111])
+                    done.append(f"click {x},{y} {button:x}")
+                    session.click(x, y, button)
+                else:  # the buttons from bold to link: the next opens a file window
+                    x = chance.randint(330, 840)
+                    done.append(f"button at {x}")
+                    session.click(x, 63)
+                alive()
+            for _ in range(4):
+                session.key("Escape")
+                time.sleep(0.1)
+            session.picture(program, "random.png")
+            alive()
+        print(f"{len(done)} actions")
+    finally:
+        program.kill()
+        program.wait(5)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
-            if chosen and test.__name__ not in chosen:
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+            if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
             print(f"{test.__name__}: ok")

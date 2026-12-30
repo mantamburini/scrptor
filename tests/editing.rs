@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, Layout};
+use scrptor::map::Hit;
 use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER, Position};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
@@ -53,6 +54,25 @@ fn go(
         .or_else(|| map.nearest(doc.text(), doc.caret()));
     if let Some(target) = spot.and_then(|spot| how(layout, doc.text(), spot)) {
         doc.set_caret(target, extend);
+    }
+}
+
+/// Clicks on a letter of the page: always the same one for the same text.
+fn click(doc: &mut Document, layout: &Layout, seed: usize, extend: bool) {
+    let page = doc.text().len() % layout.document.pages().len();
+    let cells: Vec<_> = layout
+        .map
+        .cells(page)
+        .iter()
+        .filter(|c| c.editable)
+        .collect();
+    if cells.is_empty() {
+        return;
+    }
+    let cell = cells[doc.text().len() * seed % cells.len()];
+    let (x, y) = (cell.x0 + 0.1, (cell.top + cell.bottom) / 2.0);
+    if let Some(Hit::Text(place)) = layout.map.hit(doc.text(), page, x, y) {
+        doc.set_caret(place, extend);
     }
 }
 
@@ -287,6 +307,9 @@ const COMMANDS: &[Command] = &[
         }
     }),
     ("select all", |d, _| d.select_all()),
+    ("click", |d, l| click(d, l, 7919, false)),
+    ("click elsewhere", |d, l| click(d, l, 104_729, false)),
+    ("select to a click", |d, l| click(d, l, 31, true)),
     ("select word", |d, _| d.select_word()),
     ("replace e", |d, _| {
         let query = scrptor::search::Query {
@@ -380,6 +403,9 @@ fn judge(
     let run = std::panic::AssertUnwindSafe(|| run(doc, before));
     if std::panic::catch_unwind(run).is_err() {
         return Err(format!("{name}: crashes"));
+    }
+    if doc.text().get(doc.caret()..).is_none() {
+        return Err(format!("{name}: the caret is out of the text"));
     }
     let after = look(engine, doc).map_err(|e| {
         let missing = |e: &str| e.starts_with("cannot reference") || e.starts_with("label `");
