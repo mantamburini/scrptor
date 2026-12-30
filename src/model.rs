@@ -3607,12 +3607,76 @@ impl Document {
     }
 
     /// Adds or deletes rows and columns around the caret.
+    /// The first and the last cell of the selection, or twice that of the caret.
+    fn selected_cells(&self, root: &LinkedNode) -> Option<(usize, usize)> {
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let (table, first) = tables::at(root, range.start)?;
+        let (other, last) = tables::at(root, range.end)?;
+        (table.range == other.range).then_some((first, last))
+    }
+
+    /// The columns of the selection, or that of the caret, with their table.
+    fn selected_columns(&self, root: &LinkedNode) -> Option<(tables::Table, Range<usize>)> {
+        let (first, last) = self.selected_cells(root)?;
+        let (table, _) = tables::at(root, self.selection().map_or(self.caret, |s| s.start))?;
+        let (a, b) = (&table.cells[first], &table.cells[last]);
+        let columns = a.column.min(b.column)..a.after().max(b.after());
+        Some((table, columns))
+    }
+
+    /// How wide the column of the caret is, as Typst writes it.
+    pub fn column_width(&self) -> Option<String> {
+        let root = LinkedNode::new(self.source.root());
+        let (table, columns) = self.selected_columns(&root)?;
+        Some(table.width(columns.start).to_owned())
+    }
+
+    /// Gives a width to the columns of the selection: `auto`, `1fr` or a length.
+    pub fn set_column_width(&mut self, width: &str) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, columns) = self.selected_columns(&root).ok_or(Refusal::Nothing)?;
+        self.replace_in_table(table.set_width(&columns, width))
+    }
+
+    /// Aligns the columns of the selection.
+    pub fn align_columns(&mut self, alignment: &str) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, columns) = self.selected_columns(&root).ok_or(Refusal::Nothing)?;
+        let edits = table.align(&root, &columns, alignment);
+        self.replace_in_table(edits.map_err(|()| Refusal::Code)?)
+    }
+
+    fn replace_in_table(&mut self, edits: Vec<settings::Replacement>) -> Outcome {
+        let changes = |(range, new): &(Range<usize>, String)| self.text()[range.clone()] != **new;
+        let edits: Vec<_> = edits.into_iter().filter(changes).collect();
+        if edits.is_empty() {
+            return Err(Refusal::Nothing);
+        }
+        let edits: Vec<_> = edits
+            .into_iter()
+            .map(|(range, new)| Edit::new(range, new))
+            .collect();
+        let places = (shift(self.caret, &edits), shift(self.anchor, &edits));
+        self.commit_at(edits, Some(places), false)
+    }
+
     pub fn change_table(&mut self, change: TableChange) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
-        let edits = table
-            .change(&root, self.text(), cell, change)
-            .map_err(|()| Refusal::Merged)?;
+        let edits = match change {
+            TableChange::Merge => {
+                let (first, last) = self.selected_cells(&root).ok_or(Refusal::Nothing)?;
+                let edits = table.merge(&root, self.text(), first, last);
+                Some(edits.map_err(|()| Refusal::Nothing)?)
+            }
+            TableChange::Split => {
+                let edits = table.split(&root, self.text(), cell);
+                Some(edits.map_err(|()| Refusal::Nothing)?)
+            }
+            _ => table
+                .change(&root, self.text(), cell, change)
+                .map_err(|()| Refusal::Merged)?,
+        };
         let Some(edits) = edits else {
             // Nothing would be left: the table goes, with the figure around it if any.
             let call = after(&root, table.range.start).ok_or(Refusal::Nothing)?;
@@ -3624,7 +3688,13 @@ impl Document {
             .into_iter()
             .map(|(range, new)| Edit::new(range, new))
             .collect();
-        let (row, column) = (table.cells[cell].row, table.cells[cell].column);
+        let (mut row, mut column) = (table.cells[cell].row, table.cells[cell].column);
+        if change == TableChange::Merge
+            && let Some((first, last)) = self.selected_cells(&root)
+        {
+            let (first, last) = (&table.cells[first], &table.cells[last]);
+            (row, column) = (first.row.min(last.row), first.column.min(last.column));
+        }
         let below = table.cells[cell].below();
         let caret = shift(self.caret, &edits);
         self.commit(edits, Some(caret), false)?;

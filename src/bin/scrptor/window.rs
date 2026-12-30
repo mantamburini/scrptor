@@ -1494,6 +1494,22 @@ impl Editor {
         add("delete-column", |e| {
             e.change_table(TableChange::DeleteColumn)
         });
+        add("merge", |e| e.change_table(TableChange::Merge));
+        add("split", |e| e.change_table(TableChange::Split));
+        add("column-width", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.edit_column_width().await });
+        });
+        let columns = gio::SimpleAction::new("align-column", Some(glib::VariantTy::STRING));
+        let editor = Rc::downgrade(self);
+        columns.connect_activate(move |_, alignment| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(alignment) = alignment.and_then(|a| a.str())
+            {
+                editor.in_table(|d| d.align_columns(alignment));
+            }
+        });
+        self.window.add_action(&columns);
         add("delete-table", |e| e.change_table(TableChange::DeleteTable));
         add("image", |e| {
             let editor = e.clone();
@@ -1973,11 +1989,72 @@ impl Editor {
     }
 
     fn change_table(&self, change: TableChange) {
+        self.in_table(|d| d.change_table(change));
+    }
+
+    fn in_table(&self, change: impl FnOnce(&mut Document) -> Result<(), Refusal>) {
         if self.document.borrow().in_table() {
-            self.edit(|d| d.change_table(change));
+            self.edit(change);
         } else {
             self.status.set_text(&tr("table-none"));
         }
+    }
+
+    async fn edit_column_width(&self) {
+        let Some(now) = self.document.borrow().column_width() else {
+            self.status.set_text(&tr("table-none"));
+            return;
+        };
+        let fixed = now
+            .strip_suffix("cm")
+            .map(|n| n.parse::<f64>())
+            .or_else(|| {
+                let millimetres = now.strip_suffix("mm")?.parse::<f64>();
+                Some(millimetres.map(|n| n / 10.0))
+            });
+        let fixed = fixed.and_then(Result::ok);
+        let labels = [tr("width-share"), tr("width-words"), tr("width-fixed")];
+        let labels: Vec<_> = labels.iter().map(String::as_str).collect();
+        let kind = adw::ComboRow::builder()
+            .title(tr("width-kind"))
+            .model(&gtk::StringList::new(&labels))
+            .build();
+        kind.set_selected(match &*now {
+            _ if fixed.is_some() => 2,
+            "auto" => 1,
+            _ => 0,
+        });
+        let size = adw::SpinRow::with_range(0.5, 100.0, 0.5);
+        setup::enter_applies(&size);
+        size.set_digits(1);
+        size.set_title(&tr("width-centimetres"));
+        size.set_value(fixed.unwrap_or(3.0));
+        kind.bind_property("selected", &size, "sensitive")
+            .transform_to(|_, selected: u32| Some(selected == 2))
+            .sync_create()
+            .build();
+        let group = adw::PreferencesGroup::new();
+        group.add(&kind);
+        group.add(&size);
+        let dialog = adw::AlertDialog::new(Some(&tr("width-title")), None);
+        dialog.set_extra_child(Some(&group));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("apply", &tr("link-apply")),
+        ]);
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        if dialog.choose_future(Some(&self.window)).await == "apply" {
+            size.update();
+            let width = match kind.selected() {
+                0 => "1fr".to_owned(),
+                1 => "auto".to_owned(),
+                _ => format!("{}cm", (size.value() * 10.0).round() / 10.0),
+            };
+            self.edit(|d| d.set_column_width(&width));
+        }
+        self.view.grab_focus();
     }
 
     // --------------------------------------------------------------- images

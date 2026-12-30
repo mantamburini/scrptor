@@ -36,8 +36,8 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 ## Status
 
-- **Current phase:** 5; 1.1 and 4.3 are still open
-- **Next item:** 5.3
+- **Current phase:** 1 again, for the editor; 4.3 and 5.3 are still open
+- **Next item:** 1.11
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -216,3 +216,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Highlight and small capitals; Change Case with Shift+F3; special characters in a window; non-breaking space; a line across the page, also with three hyphens and Enter. |
 | 2026-12-30 | 1.11 | Find and Replace work in the code shown on the page, and find accented letters however they are written in the file. |
 | 2026-12-30 | 1.11 | Aligned and justified paragraphs, also in lists, keep their alignment when they are cut and pasted in one another. |
+| 2026-12-30 | 1.11 | Cells of a table are merged and divided from the menu; columns get a width and an alignment. |

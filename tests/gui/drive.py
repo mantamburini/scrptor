@@ -800,6 +800,51 @@ def tables(session: Session) -> None:
         program.wait(5)
 
 
+def columns_of_a_table(session: Session) -> None:
+    """The width of a column from its window, and two cells made one."""
+    document = OUT / "columns.typ"
+    document.write_text("#table(columns: (1fr, 1fr), [a], [b], [c], [d])")
+    program = session.start(document)
+
+    def command(letter: str) -> None:
+        session.hold("Alt_L", "t")
+        time.sleep(0.5)
+        session.key(letter)
+        time.sleep(0.8)
+
+    try:
+        session.key("Control_L", "Home")
+        command("w")
+        session.picture(program, "51-column-width.png")
+        # From a share of the space to a fixed width. The button is ready: the kind is next.
+        session.key("Tab")
+        session.key("space")
+        time.sleep(0.4)
+        session.key("Down")
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.4)
+        session.key("Tab")
+        session.key("Control_L", "a")
+        session.type("4")
+        session.picture(program, "51b-column-width.png")
+        session.key("Return")
+        time.sleep(0.8)
+        session.key("Shift_L", "Right")
+        session.key("Shift_L", "Right")
+        command("m")
+        session.picture(program, "52-merged.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text == (
+            "#table(columns: (4cm, 1fr), table.cell(colspan: 2)[a\n\nb], [c], [d])"
+        ), repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def packages(session: Session) -> None:
     """A package and an example of its use from the list, without the internet."""
     cache = Path(session.env["XDG_CACHE_HOME"])
@@ -1343,7 +1388,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

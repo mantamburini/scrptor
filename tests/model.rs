@@ -3620,6 +3620,86 @@ fn aligned_and_justified_paragraphs_are_cut_and_pasted() {
     assert_eq!(d.text(), "#align(center)[ab\n\ncd]");
 }
 
+/// Like `open`, where the signs of the selection would be taken for those of the cells.
+fn chosen(marked: &str) -> Document {
+    let Some(start) = marked.find('«') else {
+        return open(marked);
+    };
+    let text = marked.replace('«', "");
+    let end = text.find('»').expect("the end");
+    let mut d = Document::new(&text.replace('»', ""));
+    d.set_caret(start, false);
+    d.set_caret(end, true);
+    d
+}
+
+#[test]
+fn cells_become_one_and_are_divided() {
+    let table = |rows: &str| format!("#table(\n  columns: 3,\n  {rows},\n)");
+    let change = |marked: &str, change: TableChange, expected: &str| {
+        let mut d = chosen(&table(marked));
+        d.change_table(change).unwrap();
+        assert_eq!(d.text(), table(expected), "from {marked:?}");
+    };
+    let merge = TableChange::Merge;
+    change(
+        "[«a], [b»], [c]",
+        merge,
+        "table.cell(colspan: 2)[a\n\nb], [c]",
+    );
+    change(
+        "[a], [«b], [c],\n  [d], [e], [»]",
+        merge,
+        "[a], table.cell(colspan: 2, rowspan: 2)[b\n\nc\n\ne],\n  [d]",
+    );
+    // What a cell already says stays; one that is only partly inside comes in.
+    change(
+        "table.cell(fill: red)[«a], [b»], [c]",
+        merge,
+        "table.cell(fill: red, colspan: 2)[a\n\nb], [c]",
+    );
+    change(
+        "[«a], [b], [c],\n  [d»], table.cell(colspan: 2)[e]",
+        merge,
+        "table.cell(rowspan: 2)[a\n\nd], [b], [c],\n  table.cell(colspan: 2)[e]",
+    );
+    let split = TableChange::Split;
+    change(
+        "[a], table.cell(colspan: 2, rowspan: 2)[b|],\n  [d]",
+        split,
+        "[a], [b], [],\n  [d], [], []",
+    );
+    change(
+        "table.cell(rowspan: 2)[a|], [b], [c],\n  [d], [e]",
+        split,
+        "[a], [b], [c],\n  [], [d], [e]",
+    );
+    // The header is apart.
+    let mut d = chosen("#table(columns: 1, table.header([«a]), [b»])");
+    assert!(d.change_table(merge).is_err());
+    assert!(chosen("#table([a|])").change_table(split).is_err());
+}
+
+#[test]
+fn width_and_alignment_of_the_columns() {
+    let mut d = chosen("#table(columns: 3, [a], [b|], [c])");
+    assert_eq!(d.column_width().as_deref(), Some("auto"));
+    d.set_column_width("2cm").unwrap();
+    d.align_columns("right").unwrap();
+    assert_eq!(
+        d.text(),
+        "#table(columns: (auto, 2cm, auto), align: (auto, right, auto), [a], [b], [c])"
+    );
+    d.set_column_width("1fr").unwrap();
+    assert_eq!(d.column_width().as_deref(), Some("1fr"));
+    let mut d = chosen("#table(columns: (1fr, 1fr), align: center, [«a], [b»])");
+    d.align_columns("left").unwrap();
+    assert!(d.text().contains("align: (left, left),"));
+    // A function decides it: it stays.
+    let mut d = chosen("#table(columns: 2, align: (x, y) => left, [a|], [b])");
+    assert!(d.align_columns("right").is_err());
+}
+
 #[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {

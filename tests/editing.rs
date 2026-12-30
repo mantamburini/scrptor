@@ -141,6 +141,10 @@ const COMMANDS: &[Command] = &[
     ("quote", |d, _| _ = d.toggle_quote()),
     ("table", |d, _| _ = d.insert_table(2, 2, false, Some(""))),
     ("caption", |d, _| _ = d.caption(None)),
+    ("merge", |d, _| _ = d.change_table(TableChange::Merge)),
+    ("split", |d, _| _ = d.change_table(TableChange::Split)),
+    ("column width", |d, _| _ = d.set_column_width("2cm")),
+    ("column right", |d, _| _ = d.align_columns("right")),
     ("row below", |d, _| {
         _ = d.change_table(TableChange::RowBelow)
     }),

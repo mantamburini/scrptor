@@ -2,6 +2,8 @@
 //! headers, lines and merged cells, but without cells made by code or with a place of
 //! their own. All the others are left alone.
 
+mod shape;
+
 use std::ops::Range;
 
 use typst::syntax::{LinkedNode, SyntaxKind};
@@ -95,6 +97,9 @@ pub enum TableChange {
     DeleteRow,
     DeleteColumn,
     DeleteTable,
+    /// The cells of the selection become one.
+    Merge,
+    Split,
 }
 
 /// The text of a new table. With a caption, even an empty one, it is in a figure; the

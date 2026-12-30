@@ -1,0 +1,259 @@
+//! Merged cells, and the width and the alignment of the columns.
+
+use std::ops::Range;
+
+use typst::syntax::{LinkedNode, SyntaxKind};
+
+use super::{Cell, Table, alone, items, text};
+use crate::settings::{Replacement, named};
+use crate::syntax::call_name;
+
+impl Table {
+    /// The call in the document.
+    fn call<'a>(&self, root: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
+        node_at(root, &self.range)
+    }
+
+    /// The cells from the row and the column of one to those of another, with all of those
+    /// merged that are partly there: rows, columns.
+    fn area(&self, first: usize, last: usize) -> (Range<usize>, Range<usize>) {
+        let (a, b) = (&self.cells[first], &self.cells[last]);
+        let mut rows = a.row.min(b.row)..a.below().max(b.below());
+        let mut columns = a.column.min(b.column)..a.after().max(b.after());
+        loop {
+            let before = (rows.clone(), columns.clone());
+            for cell in &self.cells {
+                let apart = cell.row >= rows.end
+                    || cell.below() <= rows.start
+                    || cell.column >= columns.end
+                    || cell.after() <= columns.start;
+                if apart {
+                    continue;
+                }
+                rows = rows.start.min(cell.row)..rows.end.max(cell.below());
+                columns = columns.start.min(cell.column)..columns.end.max(cell.after());
+            }
+            if before == (rows.clone(), columns.clone()) {
+                return before;
+            }
+        }
+    }
+
+    /// Makes one cell of those between two, with the words of all of them.
+    pub fn merge(
+        &self,
+        root: &LinkedNode,
+        code: &str,
+        first: usize,
+        last: usize,
+    ) -> Result<Vec<Replacement>, ()> {
+        let (rows, columns) = self.area(first, last);
+        let inside: Vec<_> = (0..self.cells.len())
+            .filter(|i| rows.contains(&self.cells[*i].row))
+            .filter(|i| columns.contains(&self.cells[*i].column))
+            .collect();
+        let [first, others @ ..] = &inside[..] else {
+            return Err(());
+        };
+        // The header is repeated on every page: its cells are only among themselves.
+        let same = |i: &&usize| self.group(**i) == self.group(*first);
+        if others.is_empty() || !others.iter().all(|i| same(&i)) {
+            return Err(());
+        }
+        let mut words = Vec::new();
+        for i in &inside {
+            let content = self.cells[*i].content.as_ref().ok_or(())?;
+            words.push(code[content.start + 1..content.end - 1].trim());
+        }
+        words.retain(|w| !w.is_empty() && *w != "~");
+        let target = &self.cells[*first];
+        let size = (columns.len(), rows.len());
+        let mut edits = vec![(
+            target.range.clone(),
+            self.written(root, target, size, &words.join("\n\n"))?,
+        )];
+        // Those side by side go away together.
+        let beside = |a: &usize, b: &usize| *b == a + 1 && self.cells[*a].row == self.cells[*b].row;
+        for run in others.chunk_by(beside) {
+            let (first, last) = (&self.cells[run[0]], &self.cells[run[run.len() - 1]]);
+            let range = first.range.start..last.range.end;
+            edits.push((alone(root, code, &range), String::new()));
+        }
+        edits.sort_by_key(|(range, _)| (range.start, range.end));
+        Ok(edits)
+    }
+
+    /// The code of a cell with another size and other words; what else it says stays.
+    fn written(
+        &self,
+        root: &LinkedNode,
+        cell: &Cell,
+        (wide, tall): (usize, usize),
+        words: &str,
+    ) -> Result<String, ()> {
+        let node = node_at(root, &cell.range).ok_or(())?;
+        let mut args: Vec<String> = match node.kind() {
+            SyntaxKind::FuncCall => node
+                .children()
+                .next_back()
+                .into_iter()
+                .flat_map(|args| args.children().collect::<Vec<_>>())
+                .filter(|a| a.kind() == SyntaxKind::Named)
+                .filter(|a| {
+                    let name = a.children().next();
+                    name.is_some_and(|n| !["colspan", "rowspan"].contains(&n.leaf_text().as_str()))
+                })
+                .map(|a| text(&a))
+                .collect(),
+            _ => Vec::new(),
+        };
+        for (name, size) in [("colspan", wide), ("rowspan", tall)] {
+            if size > 1 {
+                args.push(format!("{name}: {size}"));
+            }
+        }
+        if args.is_empty() {
+            return Ok(format!("[{words}]"));
+        }
+        let table = self
+            .call(root)
+            .and_then(|call| call_name(&call))
+            .ok_or(())?;
+        Ok(format!("{table}.cell({})[{words}]", args.join(", ")))
+    }
+
+    /// Makes cells of one row and one column of a merged one: the first has the words.
+    pub fn split(
+        &self,
+        root: &LinkedNode,
+        code: &str,
+        cell: usize,
+    ) -> Result<Vec<Replacement>, ()> {
+        let target = &self.cells[cell];
+        let (wide, tall) = (target.wide.size, target.tall.size);
+        let content = target.content.as_ref().ok_or(())?;
+        if wide * tall == 1 {
+            return Err(());
+        }
+        let words = &code[content.start + 1..content.end - 1];
+        let mut own = self.written(root, target, (1, 1), words)?;
+        own += &", []".repeat(wide - 1);
+        let mut edits = Vec::new();
+        for row in target.row + 1..target.below() {
+            let new = vec!["[]"; wide].join(", ");
+            let place = (row, target.column);
+            // The cells are written row by row.
+            let next = self
+                .cells
+                .iter()
+                .find(|c| (c.row, c.column) > place && c.row == row);
+            if let Some(next) = next {
+                edits.push((next.range.start..next.range.start, format!("{new}, ")));
+                continue;
+            }
+            let previous = self.cells.iter().rposition(|c| (c.row, c.column) < place);
+            let previous = &self.cells[previous.ok_or(())?];
+            let line = code[..target.range.start].rfind('\n').map_or(0, |i| i + 1);
+            let line = &code[line..target.range.start];
+            let blank = &line[..line.len() - line.trim_start().len()];
+            let new = match previous.row == row {
+                true => format!(", {new}"),
+                false => format!(",\n{blank}{new}"),
+            };
+            if previous.range == target.range {
+                own += &new;
+            } else if let Some(edit) = edits
+                .iter_mut()
+                .find(|(r, _)| *r == (previous.range.end..previous.range.end))
+            {
+                let (_, text): &mut Replacement = edit;
+                *text += &new;
+            } else {
+                edits.push((previous.range.end..previous.range.end, new));
+            }
+        }
+        edits.push((target.range.clone(), own));
+        edits.sort_by_key(|(range, _)| (range.start, range.end));
+        Ok(edits)
+    }
+
+    /// How wide a column is, as it is written.
+    pub fn width(&self, column: usize) -> &str {
+        self.width_items
+            .get(column)
+            .map_or("auto", |(_, code)| code)
+    }
+
+    /// Gives a width to some columns.
+    pub fn set_width(&self, columns: &Range<usize>, width: &str) -> Vec<Replacement> {
+        if !self.width_items.is_empty() {
+            let items = self.width_items[columns.clone()].iter();
+            return items
+                .map(|(range, _)| (range.clone(), width.to_owned()))
+                .collect();
+        }
+        let all: Vec<_> = (0..self.columns)
+            .map(|i| if columns.contains(&i) { width } else { "auto" })
+            .collect();
+        vec![match &self.widths {
+            Some(range) => (range.clone(), array(&all)),
+            None => (
+                self.start..self.start,
+                format!("columns: {}, ", array(&all)),
+            ),
+        }]
+    }
+
+    /// Gives an alignment to some columns; an error if a function decides it.
+    pub fn align(
+        &self,
+        root: &LinkedNode,
+        columns: &Range<usize>,
+        alignment: &str,
+    ) -> Result<Vec<Replacement>, ()> {
+        if !self.align_items.is_empty() {
+            let items = self.align_items[columns.clone()].iter();
+            return Ok(items
+                .map(|(range, _)| (range.clone(), alignment.to_owned()))
+                .collect());
+        }
+        let args = self.call(root).and_then(|c| c.children().next_back());
+        let old = named(&args.ok_or(())?, "align").map(|(_, value)| value);
+        // Typst repeats a list that is shorter than the columns.
+        let was: Vec<String> = match &old {
+            None => vec!["auto".to_owned()],
+            Some(value) => match value.kind() {
+                SyntaxKind::Array => items(value).into_iter().map(|(_, code)| code).collect(),
+                SyntaxKind::Ident | SyntaxKind::Binary | SyntaxKind::Auto => vec![text(value)],
+                _ => return Err(()),
+            },
+        };
+        let all: Vec<_> = (0..self.columns)
+            .map(|i| match columns.contains(&i) {
+                true => alignment,
+                false => was.get(i % was.len().max(1)).map_or("auto", String::as_str),
+            })
+            .collect();
+        let new = array(&all);
+        Ok(vec![match (old, &self.widths) {
+            (Some(value), _) => (value.range(), new),
+            (None, Some(widths)) => (widths.end..widths.end, format!(", align: {new}")),
+            (None, None) => (self.start..self.start, format!("align: {new}, ")),
+        }])
+    }
+}
+
+fn array(items: &[&str]) -> String {
+    let one = if items.len() == 1 { "," } else { "" };
+    format!("({}{one})", items.join(", "))
+}
+
+fn node_at<'a>(root: &LinkedNode<'a>, range: &Range<usize>) -> Option<LinkedNode<'a>> {
+    let mut node = root.clone();
+    while node.range() != *range {
+        node = node
+            .children()
+            .find(|c| c.offset() <= range.start && range.end <= c.range().end)?;
+    }
+    Some(node)
+}

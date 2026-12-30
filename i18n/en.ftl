@@ -44,6 +44,13 @@ menu-column-after = Insert Column to the _Right
 menu-delete-row = _Delete Row
 menu-delete-column = Delete _Column
 menu-delete-table = Delete _Table
+menu-merge = _Merge Cells
+menu-split = S_plit Cell
+menu-column-width = Column _Width…
+menu-column-align = _Align Column
+menu-column-left = _Left
+menu-column-center = _Centre
+menu-column-right = _Right
 menu-figure = Fi_gure
 menu-placement = _Position on the Page
 place-here = _Here in the Text
@@ -273,6 +280,12 @@ table-figure = In a figure
 table-figure-use = With a number and a caption, and in the list of tables
 figure-none = Here there is no table or image.
 table-none = The caret is not in a simple table.
+width-title = Column Width
+width-kind = Width
+width-share = A share of the space left
+width-words = As wide as its words
+width-fixed = Fixed
+width-centimetres = Centimetres
 
 ## References, citations
 

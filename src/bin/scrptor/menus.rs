@@ -70,7 +70,7 @@ fn lists() -> gio::Menu {
     ])
 }
 
-fn table() -> gio::Menu {
+fn table(with_figure: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     for items in [
         &[
@@ -81,6 +81,7 @@ fn table() -> gio::Menu {
             ("menu-column-before", "win.column-before"),
             ("menu-column-after", "win.column-after"),
         ],
+        &[("menu-merge", "win.merge"), ("menu-split", "win.split")],
         &[
             ("menu-delete-row", "win.delete-row"),
             ("menu-delete-column", "win.delete-column"),
@@ -88,6 +89,19 @@ fn table() -> gio::Menu {
         ],
     ] {
         menu.append_section(None, &section(items));
+    }
+    let columns = gio::Menu::new();
+    let alignment = section(&[
+        ("menu-column-left", "win.align-column::left"),
+        ("menu-column-center", "win.align-column::center"),
+        ("menu-column-right", "win.align-column::right"),
+    ]);
+    columns.append(Some(&tr("menu-column-width")), Some("win.column-width"));
+    columns.append_submenu(Some(&tr("menu-column-align")), &alignment);
+    menu.append_section(None, &columns);
+    // Two menus with the same name cannot be in one: the right button has it elsewhere.
+    if with_figure {
+        menu.append_section(None, &figure());
     }
     menu
 }
@@ -233,7 +247,7 @@ pub fn bar() -> gio::Menu {
     bar.append_submenu(Some(&tr("menu-view")), &view);
     bar.append_submenu(Some(&tr("menu-insert")), &insert);
     bar.append_submenu(Some(&tr("menu-format")), &format);
-    bar.append_submenu(Some(&tr("menu-table-change")), &table());
+    bar.append_submenu(Some(&tr("menu-table-change")), &table(true));
     bar
 }
 
@@ -262,9 +276,8 @@ pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
             ("menu-open-link", "win.open-link"),
         ]),
     );
-    // The figure is under it: two menus with a name cannot be in the same one.
     let tables = gio::Menu::new();
-    tables.append_submenu(Some(&tr("menu-table-change")), &table());
+    tables.append_submenu(Some(&tr("menu-table-change")), &table(false));
     menu.append_section(None, &tables);
     menu.append_section(None, &figure());
     let last = section(&[

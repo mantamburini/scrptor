@@ -40,6 +40,13 @@ menu-column-after = Inserisci colonna a _destra
 menu-delete-row = Elimina _riga
 menu-delete-column = Elimina _colonna
 menu-delete-table = Elimina _tabella
+menu-merge = _Unisci celle
+menu-split = Di_vidi cella
+menu-column-width = _Larghezza colonna…
+menu-column-align = _Allinea colonna
+menu-column-left = A _sinistra
+menu-column-center = Al _centro
+menu-column-right = A _destra
 menu-figure = Fi_gura
 menu-placement = _Posizione nella pagina
 place-here = _Qui nel testo
@@ -269,6 +276,12 @@ table-figure = Dentro una figura
 table-figure-use = Con numero e didascalia, e nell’indice delle tabelle
 figure-none = Qui non c’è una tabella o un’immagine.
 table-none = Il cursore non è in una tabella semplice.
+width-title = Larghezza della colonna
+width-kind = Larghezza
+width-share = Una parte dello spazio che resta
+width-words = Quanto le parole
+width-fixed = Fissa
+width-centimetres = Centimetri
 
 ## References, citations
 

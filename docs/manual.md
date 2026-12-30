@@ -159,6 +159,8 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
 - To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.
 - The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
+- **Merge Cells** makes one cell of the selected ones, with the words of all of them; **Split Cell** divides it again. The cells of the header are merged only among themselves.
+- **Column Width…** gives the column, or the selected ones, a share of the space left, the width of its words or a fixed one. **Align Column** puts its words to the **Left**, at the **Centre** or to the **Right**: useful for numbers.
 - A cell holds any text: formats, lists, more paragraphs, images.
 
 ### Figures
@@ -171,7 +173,7 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 
 Typst does not divide a figure between two pages. With the first table in a figure the editor adds a rule at the top of the document that lets tables go on: `#show figure.where(kind: table): set block(breakable: true)`.
 
-The menu works in the same way on tables written by hand, also with lines, merged cells or as a `#grid`: a merged cell gets larger or smaller with the rows and columns it goes over, and the widths and alignments of the columns follow. The row where a cell merged over more rows starts cannot be deleted. Cells are merged and divided in the code panel, and so are changed the tables filled by code or with cells in a place of their own (`x:`, `y:`).
+The menu works in the same way on tables written by hand, also with lines, merged cells or as a `#grid`: a merged cell gets larger or smaller with the rows and columns it goes over, and the widths and alignments of the columns follow. The row where a cell merged over more rows starts cannot be deleted. The code panel is needed for the tables filled by code or with cells in a place of their own (`x:`, `y:`).
 
 ## Images
 
