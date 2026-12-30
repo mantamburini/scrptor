@@ -99,6 +99,8 @@ mod imp {
             let view = self.obj();
             let zoom = self.zoom.get() as f32;
             let (top, bottom) = self.visible.get();
+            // The style gives it the colour chosen in the system.
+            let accent = view.color();
             // Neutral grey desk, readable with both light and dark themes.
             let desk = graphene::Rect::new(0.0, 0.0, view.width() as f32, view.height() as f32);
             snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.16), &desk);
@@ -126,7 +128,7 @@ mod imp {
                         2.0,
                         (bottom - top) * zoom,
                     );
-                    snapshot.append_color(&gdk::RGBA::new(0.21, 0.52, 0.89, 1.0), &line);
+                    snapshot.append_color(&accent, &line);
                 }
                 let mut object = false;
                 for (range, layout) in selection.iter().zip(layout.iter().cycle()) {
@@ -140,7 +142,7 @@ mod imp {
                             (x1 - x0) * zoom + 6.0,
                             (bottom - top) * zoom + 6.0,
                         );
-                        let blue = gdk::RGBA::new(0.21, 0.52, 0.89, 1.0);
+                        let blue = accent;
                         let frame = gsk::RoundedRect::from_rect(area, 2.0);
                         snapshot.append_border(&frame, &[2.0; 4], &[blue; 4]);
                         if self.resizable.get() {
@@ -160,7 +162,7 @@ mod imp {
                             }
                         }
                     }
-                    let color = gdk::RGBA::new(0.21, 0.52, 0.89, 0.30);
+                    let color = accent.with_alpha(0.30);
                     for cell in layout.map.highlight(page, range) {
                         let area = graphene::Rect::new(
                             rect.x() + cell.x0 * zoom,
@@ -206,6 +208,7 @@ glib::wrapper! {
 impl PageView {
     pub fn new() -> Self {
         let view: Self = glib::Object::builder().property("focusable", true).build();
+        view.add_css_class("pages");
         view.set_cursor_from_name(Some("text"));
         view
     }

@@ -59,6 +59,8 @@ impl Document {
                 };
             }
             d.set_caret(target, false);
+            // A format left empty goes away with the caret.
+            let target = d.caret;
             let mut copied = copied.clone();
             let (before, after) = d.text().split_at(target);
             let ends = wordy(after.chars().next());

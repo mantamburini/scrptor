@@ -84,7 +84,8 @@ row.goes-after {
   box-shadow: 0 0 0 1px alpha(black, 0.12), 0 3px 10px alpha(black, 0.18);
 }
 
-/* The squares under the button of the tables. */
+/* The selection on the page, and the squares under the button of the tables. */
+.pages,
 .squares {
-  color: @accent_color;
+  color: @accent_bg_color;
 }

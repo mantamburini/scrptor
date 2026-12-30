@@ -420,7 +420,8 @@ impl Editor {
             let give_back = give_back.clone();
             list.connect_closed(move |_| give_back());
         }
-        let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context(None)));
+        let context_menu =
+            gtk::PopoverMenu::from_model(Some(&menus::context(None, &menus::Place::default())));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
         context_menu.set_parent(&view);
@@ -1429,8 +1430,16 @@ impl Editor {
             });
         }
         let suggestions = self.suggestions();
-        self.context_menu
-            .set_menu_model(Some(&menus::context(suggestions.as_deref())));
+        let place = {
+            let doc = self.document.borrow();
+            menus::Place {
+                link: doc.link().is_some(),
+                table: doc.in_table(),
+                figure: doc.placement(self.clicked_code.borrow().clone()).is_some(),
+            }
+        };
+        let menu = menus::context(suggestions.as_deref(), &place);
+        self.context_menu.set_menu_model(Some(&menu));
         self.context_menu
             .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         self.context_menu.popup();

@@ -172,7 +172,7 @@ Inside bold, a link or a cell, where several paragraphs or a table have no place
 
 ## Right button
 
-It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, Link and Select All. On a link, in a table or on a figure it also has their commands. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 ## Tables
 

@@ -369,8 +369,16 @@ pub fn bar() -> gio::Menu {
     bar
 }
 
-/// The menu of the right button.
-pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
+/// What there is where the right button is pressed.
+#[derive(Default)]
+pub struct Place {
+    pub link: bool,
+    pub table: bool,
+    pub figure: bool,
+}
+
+/// The menu of the right button: what does not apply there is left out.
+pub fn context(suggestions: Option<&[String]>, place: &Place) -> gio::Menu {
     let menu = gio::Menu::new();
     if let Some(suggestions) = suggestions {
         let words = gio::Menu::new();
@@ -387,17 +395,20 @@ pub fn context(suggestions: Option<&[String]>) -> gio::Menu {
     }
     menu.append_section(None, &clipboard());
     menu.append_section(None, &formats());
-    menu.append_section(
-        None,
-        &section(&[
-            ("menu-link", "win.link"),
-            ("menu-open-link", "win.open-link"),
-        ]),
-    );
-    let tables = gio::Menu::new();
-    tables.append_submenu(Some(&tr("menu-table-change")), &table(false));
-    menu.append_section(None, &tables);
-    menu.append_section(None, &figure());
+    let links = section(&[("menu-link", "win.link")]);
+    if place.link {
+        links.append(Some(&tr("menu-open-link")), Some("win.open-link"));
+        links.append(Some(&tr("menu-remove-link")), Some("win.remove-link"));
+    }
+    menu.append_section(None, &links);
+    let blocks = gio::Menu::new();
+    if place.table {
+        blocks.append_submenu(Some(&tr("menu-table-change")), &table(false));
+    }
+    if place.figure {
+        blocks.append_section(None, &figure());
+    }
+    menu.append_section(None, &blocks);
     let last = section(&[
         ("menu-select-all", "win.select-all"),
         ("menu-code", "win.code"),

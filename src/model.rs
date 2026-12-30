@@ -6920,24 +6920,21 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
                 Some(m) if m.kind() == SyntaxKind::HeadingMarker => m.len(),
                 _ => 0,
             };
-            let mut body = skip_markers(&root, r.start);
-            // With no words, the space after the sign belongs to the end of the line.
-            if marker.is_some_and(|m| m.range().end == body) && text[body..].starts_with(' ') {
-                body += 1;
-            }
             all.push(Block {
                 start: r.start,
-                body,
-                end: r.end.max(body),
+                body: marker.map_or(r.start, |m| m.range().end),
+                end: r.end,
                 level,
                 marked: true,
             });
         } else if child.kind() == SyntaxKind::Label
-            && let Some(tail) = label_of_heading(&root, r.start)
+            && child.prev_sibling().is_some_and(|h| {
+                h.kind() == SyntaxKind::Heading && body(&h).is_some_and(|b| !b.is_empty())
+            })
             && let Some(heading) = all.last_mut()
         {
             // It goes where the heading goes.
-            heading.end = tail.end;
+            heading.end = r.end;
             run = None;
         } else if child.kind() == SyntaxKind::Parbreak {
             close(&mut run, &mut all);
@@ -6953,6 +6950,22 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
         }
     }
     close(&mut run, &mut all);
+    // Where the words start is looked for only near the range: it takes a walk from the
+    // root, too much for each block of a long document.
+    all.retain(|b| {
+        let rest = &text[b.end..];
+        let spaces = rest.len() - rest.trim_start_matches(' ').len();
+        b.start <= range.end && range.start <= b.end + spaces + 1
+    });
+    for block in all.iter_mut().filter(|b| b.marked) {
+        let marker_end = block.body;
+        block.body = skip_markers(&root, block.start);
+        // With no words, the space after the sign belongs to the end of the line.
+        if marker_end == block.body && text[block.body..].starts_with(' ') {
+            block.body += 1;
+        }
+        block.end = block.end.max(block.body);
+    }
     all.retain(|b| {
         if range.is_empty() {
             // The spaces at the end of a heading or of an item are not in it for Typst.

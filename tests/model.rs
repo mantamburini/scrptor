@@ -4480,3 +4480,39 @@ fn merge_from_a_table_in_a_cell() {
         }
     }
 }
+
+/// Each command looks at the whole text a few times, never once for each paragraph.
+#[test]
+fn a_long_document_is_not_slow() {
+    let mut text = String::new();
+    for i in 0..1500 {
+        text += &format!("== Part {i} <part-{i}>\n\nSome *bold* words.\n\n- one\n- two\n\n");
+    }
+    let mut doc = Document::new(&(text + "The end."));
+    doc.move_to_edge(true, false);
+    let start = std::time::Instant::now();
+    assert_eq!(doc.heading_level(), 0);
+    assert!(doc.block_at(doc.caret()).len() > 3);
+    doc.insert("!").unwrap();
+    doc.enter().unwrap();
+    doc.backspace().unwrap();
+    assert!(doc.text().ends_with("The end.!"));
+    let time = start.elapsed();
+    assert!(time.as_secs_f32() < 1.5, "{time:?}");
+}
+
+#[test]
+fn all_the_text_carried_out_of_its_format() {
+    let link = "#link(\"https://x.org\")[site]";
+    let text = format!("#text(font: \"Libertinus Serif\")[1\\. a{link}]");
+    let mut doc = Document::new(&text);
+    doc.select_all();
+    let end = doc.text().len();
+    // Nothing to assert on the place: there is no other text. It must not stop there.
+    _ = doc.carry(end, false);
+    assert!(
+        doc.text().is_empty() || doc.text().contains("site"),
+        "{}",
+        doc.text()
+    );
+}

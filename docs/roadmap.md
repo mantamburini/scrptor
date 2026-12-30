@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1 again, for the editor; 4.3 and 5.3 are still open
-- **Next item:** 1.12, then the rest of 1.11
+- **Next item:** the rest of 1.11
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -60,7 +60,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
 - [ ] **1.11 Editing like in other editors.** What a writer finds in Word, MarkText or TyX and misses here: whole paragraphs moved, duplicated and deleted; formatted text pasted from other programs; raw text written on the page; titles, quotes and code started by typing; highlighting, change of case, special characters. *Done when:* each of them has a command, a test and a place in the manual.
-- [ ] **1.12 Code that follows the page.** The panel with the code of the document has colours for the syntax, gives a grey background to the paragraph or block being edited, and scrolls to keep it in view while the caret moves on the page. *Done when:* wherever the caret goes, with keys or mouse, its code is seen and marked in the panel, in light and dark theme, and writing in a long document is not slower.
+- [x] **1.12 Code that follows the page.** The panel with the code of the document has colours for the syntax, gives a grey background to the paragraph or block being edited, and scrolls to keep it in view while the caret moves on the page. *Done when:* wherever the caret goes, with keys or mouse, its code is seen and marked in the panel, in light and dark theme, and writing in a long document is not slower.
 
 ## Phase 2: content
 
@@ -250,3 +250,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Merging cells no longer closes the program when the selection ends in a table inside a cell. An empty page made by Page Break has a line to write on. |
 | 2026-12-30 | 3.6 | Look of the window: icons of its own, closer buttons in the toolbar with notes, formulas and the position on the page, panels and settings always in sight at its end, bars divided from the page by a line, side panels with their own colour, settings in four pages. A graphical test takes the pictures of the dark theme. |
 | 2026-12-30 | 3.6 | Tables are inserted from squares under their button. Templates are chosen from pictures of their first page. The lists of fonts show their letters; the outline tells the levels apart. The pictures of the graphical tests have the open menus too. |
+| 2026-12-30 | 1.12 | Measured on a document of 1600 sections: the code panel takes 2 thousandths of a second for each key, but the editor took almost 5 seconds, because it looked for the start of each paragraph from the top of the file. Now it is 50 thousandths, and a test keeps watch. |
+| 2026-12-30 | 3.6 | The menu of the right button has only what applies where it is opened. Selection and frames on the page have the accent colour of the system. Carrying all the text out of its format no longer stops the program. |
