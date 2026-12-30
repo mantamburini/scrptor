@@ -220,3 +220,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Words pasted across the edge of a format keep their own and join those around: italics in italics are no longer straight, bold no longer goes on to the words pasted after it. |
 | 2026-12-30 | 1.11 | Cells of a table are selected as a rectangle: formatted, emptied, copied and pasted one by one, also from a spreadsheet. |
 | 2026-12-30 | 1.1 | After a command of the menu bar the keyboard goes back to the page: what was typed next was lost. |
+| 2026-12-30 | 1.1 | The lists of styles and sizes give the keyboard back to the page when they are closed without a choice. A graphical test types after every kind of command. |

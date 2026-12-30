@@ -860,6 +860,83 @@ def columns_of_a_table(session: Session) -> None:
         program.wait(5)
 
 
+def typing_after_commands(session: Session) -> None:
+    """What is typed after any command given with the mouse goes on the page."""
+    document = OUT / "after.typ"
+    start = "First paragraph here.\n\nSecond paragraph here.\n"
+    document.write_text(start)
+    program = session.start(document)
+    lost = []
+
+    def check(name: str, before: int) -> None:
+        session.type("k")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        now = document.read_text().count("k")
+        if now != before + 1:
+            lost.append((name, before, now))
+            session.picture(program, f"lost-{name}.png")
+            session.key("Escape")
+
+    def page() -> int:
+        """Puts the caret among the words, with nothing selected."""
+        session.click(300, 214)
+        return document.read_text().count("k")
+
+    try:
+        bar = {
+            "undo": 150, "redo": 190, "bold": 438, "center": 645, "bullets": 772,
+            "outline": 986, "outline-off": 986,
+        }
+        for name, x in bar.items():
+            before = page()
+            if name in ("undo", "redo"):
+                session.type("q")
+                before = document.read_text().count("k")
+            session.click(x, 63)
+            time.sleep(0.2)
+            check(name, before)
+        for name, x in {"link": 859, "image": 899, "table": 939, "setup": 1026, "styles": 265, "sizes": 391}.items():
+            before = page()
+            session.click(x, 63)
+            time.sleep(0.8)
+            session.key("Escape")
+            time.sleep(0.5)
+            check(name, before)
+        for name, x in {"file": 26, "edit": 68, "view": 115, "insert": 167, "format": 228, "tables": 288}.items():
+            before = page()
+            session.click(x, 23)
+            time.sleep(0.4)
+            session.key("Escape")
+            time.sleep(0.4)
+            check(f"menu-{name}", before)
+        for name, x, y in [("zoom-in", 1077, 983), ("zoom-label", 1031, 983), ("page-number", 868, 983), ("desk", 60, 500)]:
+            before = page()
+            session.click(x, y)
+            time.sleep(0.4)
+            check(name, before)
+        before = page()
+        session.click(345, 63)
+        session.key("Control_L", "a")
+        session.type("14")
+        session.key("Return")
+        time.sleep(0.4)
+        check("size", before)
+        before = page()
+        session.key("Control_L", "f")
+        time.sleep(0.4)
+        session.type("para")
+        session.key("Escape")
+        time.sleep(0.4)
+        session.key("Right")
+        check("find", before)
+        session.picture(program, "55-after.png")
+        assert not lost, f"typing lost after {lost}"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def packages(session: Session) -> None:
     """A package and an example of its use from the list, without the internet."""
     cache = Path(session.env["XDG_CACHE_HOME"])
@@ -1403,7 +1480,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -370,6 +370,27 @@ impl Editor {
             .build();
         size_box.append(&size);
         size_box.append(&sizes);
+        // Closed without a choice, they leave the keyboard to the page.
+        let page = view.downgrade();
+        // The focus goes back to the button when all is closed: it is moved after that.
+        let give_back = move || {
+            let page = page.clone();
+            glib::timeout_add_local_once(Duration::from_millis(50), move || {
+                if let Some(page) = page.upgrade() {
+                    page.grab_focus();
+                }
+            });
+        };
+        let mut children = std::iter::successors(styles.first_child(), |c| c.next_sibling());
+        if let Some(list) = children.find_map(|c| c.downcast::<gtk::Popover>().ok()) {
+            let give_back = give_back.clone();
+            list.connect_closed(move |_| give_back());
+        }
+        sizes.connect_active_notify(move |button| {
+            if !button.is_active() {
+                give_back();
+            }
+        });
         let context_menu = gtk::PopoverMenu::from_model(Some(&menus::context(None)));
         context_menu.set_has_arrow(false);
         context_menu.set_halign(gtk::Align::Start);
