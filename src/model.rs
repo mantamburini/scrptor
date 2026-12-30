@@ -118,6 +118,8 @@ pub struct Document {
     /// Undo depth at the last save; `None` if that state is unreachable.
     saved: Option<usize>,
     last_cut: Option<LastCut>,
+    /// What the last command had to fix around its edits, in order.
+    fixes: Vec<Vec<Edit>>,
 }
 
 /// The last thing cut: pasted where it was, it comes back exactly as it was.
@@ -143,6 +145,7 @@ impl Document {
             redo: Vec::new(),
             saved: Some(0),
             last_cut: None,
+            fixes: Vec::new(),
         };
         doc.caret = doc.first_position();
         doc.anchor = doc.caret;
@@ -1930,11 +1933,41 @@ impl Document {
     /// Backspace.
     pub fn backspace(&mut self) -> Outcome {
         if self.selection().is_none()
-            && let Some(outcome) = self.join_block_above()
+            && let Some(outcome) = self.take_back_break().or_else(|| self.join_block_above())
         {
             return outcome;
         }
         self.backspace_one()
+    }
+
+    /// Right after Enter or Shift+Enter, Backspace gives back the words as they were, with
+    /// the space that was between them.
+    fn take_back_break(&mut self) -> Option<Outcome> {
+        let last = self.undo.last()?;
+        let place = last.before.0;
+        let is_break = last.new.contains('\n') || last.new.starts_with([' ', '\\']);
+        if last.after != (self.caret, self.caret)
+            || last.before.1 != place
+            || !last.old.trim().is_empty()
+            || last.old.contains('\n')
+            || !is_break
+            || last.new.contains(char::is_alphanumeric)
+            || last.new.trim().is_empty() && !last.new.contains('\n')
+        {
+            return None;
+        }
+        let end = last.start + last.new.len();
+        let root = LinkedNode::new(self.source.root());
+        let marker = before(&root, end).and_then(|l| match is_marker(l.kind()) {
+            true => Some(l),
+            false => marker_before(&root, &l),
+        });
+        // An item becomes a paragraph first.
+        if marker.is_some_and(|m| m.kind() != SyntaxKind::HeadingMarker) {
+            return None;
+        }
+        let edit = Edit::new(last.start..end, last.old.clone());
+        Some(self.commit(vec![edit], Some(place), false))
     }
 
     fn backspace_one(&mut self) -> Outcome {
@@ -6562,6 +6595,10 @@ impl Document {
         }
         let mut range = moved(&range, &edits);
         self.commit(edits, None, false)?;
+        for (part, _) in &mut rest {
+            *part = self.after_fixes(part);
+        }
+        range = self.after_fixes(&range);
         for i in 0..rest.len() {
             let root = LinkedNode::new(self.source.root());
             let (part, given) = rest[i].clone();
@@ -6582,8 +6619,19 @@ impl Document {
                 *part = moved(part, &edits);
             }
             self.commit(edits, None, false)?;
+            range = self.after_fixes(&range);
+            for (part, _) in &mut rest[i + 1..] {
+                *part = self.after_fixes(part);
+            }
         }
         Ok(range)
+    }
+
+    /// Where a part of the text is after what the last command fixed around its edits.
+    fn after_fixes(&self, range: &Range<usize>) -> Range<usize> {
+        self.fixes.iter().fold(range.clone(), |r, fixes| {
+            shift(r.start, fixes)..shift_end(r.end, fixes)
+        })
     }
 
     /// Removes a style from `range` and returns where the range is afterwards.
@@ -6614,6 +6662,8 @@ impl Document {
         let rest: Vec<_> = rest.iter().map(|r| moved(r, &edits)).collect();
         let range = moved(&range, &edits);
         self.commit(edits, None, false)?;
+        let range = self.after_fixes(&range);
+        let rest: Vec<_> = rest.iter().map(|r| self.after_fixes(r)).collect();
 
         let root = LinkedNode::new(self.source.root());
         let mut edits = Vec::new();
@@ -6632,7 +6682,7 @@ impl Document {
         edits.sort_by_key(|e| (e.range.start, e.range.end));
         let range = moved(&range, &edits);
         self.commit(edits, None, false)?;
-        Ok(range)
+        Ok(self.after_fixes(&range))
     }
 
     // --------------------------------------------------------------- history
@@ -6769,7 +6819,9 @@ impl Document {
             return Err(Refusal::Invalid);
         }
 
+        let fixes = changes.later.clone();
         self.source = candidate;
+        self.fixes = fixes;
         self.caret = self.canonical(caret);
         self.anchor = if !selected || anchor == caret {
             self.caret

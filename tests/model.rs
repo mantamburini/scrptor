@@ -5661,3 +5661,34 @@ fn a_format_ended_at_the_start_of_its_words() {
         "see #text(fill: rgb(\"#ff0000\"))[https://a.b] now"
     );
 }
+
+#[test]
+fn backspace_right_after_enter_gives_the_words_back() {
+    for text in [
+        "one| two",
+        "= one| two",
+        "*one| two*",
+        "one |two",
+        "a\n\none| two\n\nb",
+    ] {
+        let twice = |d: &mut Document| {
+            d.enter().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+        let twice = |d: &mut Document| {
+            d.line_break().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+    }
+}
+
+#[test]
+fn clearing_a_part_of_a_word_keeps_it_selected() {
+    let mut doc = open("_w[[F]]irst_");
+    doc.set_size(20.0).unwrap();
+    doc.clear_styles().unwrap();
+    assert_eq!(doc.text(), "#emph[w]F#emph[irst]");
+    assert_eq!(&doc.text()[doc.selection().unwrap()], "F");
+}

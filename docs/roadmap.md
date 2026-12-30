@@ -382,3 +382,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.4 | Items made titles have an empty line between them in the code. |
 | 2026-12-30 | 1.11 | Bold turned on right before bold words joins them, and turned off at their start leaves what is typed before them: no `**` next to other signs in the code. An address is one word for size and colour, also at its slashes. |
 | 2026-12-30 | 1.9 | The panel of a new formula shows its code at once: before, it was blank until something was typed. |
+| 2026-12-30 | 3.2 | Clear Formatting on a part of a word with more formats keeps it selected: before, the caret went in the code and nothing more could be written. |
+| 2026-12-30 | 1.11 | Enter or Shift+Enter between two words and then Backspace give them back with their space: before, the two words were glued. |
