@@ -3659,7 +3659,7 @@ impl Document {
                 .last();
             let given = rule.or_else(|| match call_name(&below).as_deref() {
                 _ if below.kind() != SyntaxKind::FuncCall => None,
-                Some("align") => {
+                Some("align" | "place") => {
                     let args = below.children().next_back()?;
                     let mut codes = arguments(&args).map(|a| across(&self.text()[a.range()]));
                     codes.find_map(|a| a)

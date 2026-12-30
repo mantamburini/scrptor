@@ -5753,3 +5753,15 @@ fn delete_before_a_quote_and_at_the_end_of_the_columns() {
         &format!("{title}]\n\n|b"),
     );
 }
+
+#[test]
+fn the_alignment_of_a_placed_title() {
+    let title = "#place(top + center, scope: \"parent\", float: true)[= T|]";
+    let doc = open(title);
+    assert_eq!(doc.alignment(), Alignment::Center);
+    check(
+        title,
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "#place(top + center, scope: \"parent\", float: true)[#align(left)[= T|]]",
+    );
+}
