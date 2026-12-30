@@ -11,6 +11,7 @@ mod on_disk;
 mod outline;
 mod page_view;
 mod picker;
+mod project_panel;
 mod setup;
 mod symbols;
 mod table_grid;

@@ -243,6 +243,25 @@ pub fn sections() -> gio::Menu {
     menu
 }
 
+/// What is done with the files of a project.
+pub fn chapters() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        &[("menu-chapter-add", "win.chapter-add")][..],
+        &[
+            ("menu-chapter-up", "win.chapter-up"),
+            ("menu-chapter-down", "win.chapter-down"),
+        ],
+        &[
+            ("menu-chapter-rename", "win.chapter-rename"),
+            ("menu-chapter-away", "win.chapter-away"),
+        ],
+    ] {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
 /// Writes in a section of the File menu the last files, if there are any.
 pub fn fill_recent(recent: &gio::Menu, files: &[std::path::PathBuf]) {
     recent.remove_all();
@@ -309,6 +328,7 @@ pub fn bar(recent: &gio::Menu) -> gio::Menu {
     let whole = gio::Menu::new();
     whole.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
     whole.append_submenu(Some(&tr("menu-section")), &sections());
+    whole.append_submenu(Some(&tr("menu-chapter")), &chapters());
     edit.append_section(None, &whole);
     let search = section(&[
         ("menu-find", "win.find"),

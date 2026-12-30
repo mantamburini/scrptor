@@ -13,6 +13,7 @@ use crate::menus;
 pub struct Outline {
     pub root: gtk::Box,
     pub list: gtk::ListBox,
+    pub scroller: gtk::ScrolledWindow,
     /// The headings shown.
     headings: RefCell<Vec<Place>>,
 }
@@ -63,6 +64,7 @@ impl Outline {
         Self {
             root,
             list,
+            scroller,
             headings: RefCell::default(),
         }
     }

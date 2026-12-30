@@ -146,6 +146,11 @@ impl OnDisk {
         State::Changed
     }
 
+    /// The file has another name now.
+    pub fn moved(&mut self, file: &gio::File) {
+        self.file = Some(file.clone());
+    }
+
     /// Whether the text is only here because its file went away.
     pub fn is_gone(&self) -> bool {
         self.gone

@@ -210,6 +210,15 @@ pub fn find_books(file: &Path, read: Read) -> Vec<PathBuf> {
     if top.is_empty() { mains } else { top }
 }
 
+/// The parts of a name with a number: what is before it, the number and the rest.
+fn numbered(name: &str) -> Option<(&str, &str, &str)> {
+    let start = name.find(|c: char| c.is_ascii_digit())?;
+    let digits = &name[start..];
+    let end = digits.find(|c: char| !c.is_ascii_digit());
+    let (number, rest) = digits.split_at(end.unwrap_or(digits.len()));
+    Some((&name[..start], number, rest))
+}
+
 /// The Typst files of a folder, by name; not those that are elsewhere through a link.
 fn texts_in(folder: &Path) -> Vec<PathBuf> {
     let Ok(files) = std::fs::read_dir(folder) else {
@@ -547,6 +556,76 @@ impl Project {
         let code = format!("{hash}include \"{}\"", self.name_from(parent, file)?);
         let new = with_line(text, &part.include, &code, false);
         change(parent, text, &new)
+    }
+
+    /// Where a new chapter after a part goes: next to those that are in the same file, with
+    /// the number after theirs and the words of its title, if that is how they are called.
+    pub fn new_file(
+        &self,
+        after: usize,
+        title: &str,
+        taken: &dyn Fn(&Path) -> bool,
+    ) -> Option<PathBuf> {
+        let parent = self.parts.get(after)?.parent.unwrap_or(0);
+        let beside: Vec<_> = self.children(parent).map(|(_, part)| &part.path).collect();
+        let names = beside.iter().filter_map(|path| {
+            let (before, number, rest) = numbered(path.file_stem()?.to_str()?)?;
+            Some((*path, before, number, rest))
+        });
+        let names: Vec<_> = names.collect();
+        let most = names.iter().filter_map(|n| n.2.parse::<u32>().ok()).max();
+        let (folder, before, width, rest) = match (names.last(), beside.last()) {
+            (Some((path, before, number, rest)), _) => {
+                (path.parent()?.to_owned(), *before, number.len(), *rest)
+            }
+            (None, Some(path)) => (path.parent()?.to_owned(), "", 0, ""),
+            (None, None) => {
+                let parent = self.parts[parent].path.parent()?;
+                (parent.join("chapters"), "", 2, "-")
+            }
+        };
+        let gap: String = rest.chars().take_while(|c| !c.is_alphanumeric()).collect();
+        let between = if gap.contains('_') { "_" } else { "-" };
+        let words = title
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+            .join(between);
+        let number = most.map_or(1, |most| most + 1);
+        let name = match (width, before.is_empty(), rest.is_empty()) {
+            (0, ..) if words.is_empty() => "chapter".to_owned(),
+            (0, ..) => words,
+            // As in `chapter3`.
+            (_, false, true) => format!("{before}{number:0width$}"),
+            _ if words.is_empty() => format!("{before}{number:0width$}"),
+            _ => {
+                let gap = if gap.is_empty() { "-" } else { &gap };
+                format!("{before}{number:0width$}{gap}{words}")
+            }
+        };
+        let names = std::iter::once(format!("{name}.typ"))
+            .chain((2..1000).map(|n| format!("{name}{between}{n}.typ")));
+        names
+            .map(|name| folder.join(name))
+            .find(|path| !taken(path))
+    }
+
+    /// The text of a new chapter: its title, as large as that of the part it follows.
+    pub fn new_text(&self, after: usize, title: &str) -> String {
+        let near = |index: usize| {
+            let part = self.parts.get(index)?;
+            let first = self.texts.get(&part.path)?.headings().next()?;
+            Some(first.level.max(1))
+        };
+        let last = self.children(0).last().map(|(index, _)| index);
+        let level = if after == 0 {
+            last.and_then(near)
+        } else {
+            near(after)
+        };
+        let signs = "=".repeat(level.unwrap_or(1));
+        format!("{signs} {}\n\n", escape_all(title))
     }
 
     /// Moves a part before another one of the same file, or after all of them.

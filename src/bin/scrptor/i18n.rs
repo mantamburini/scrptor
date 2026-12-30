@@ -117,6 +117,8 @@ mod tests {
             include_str!("menus.rs"),
             include_str!("window.rs"),
             include_str!("window/project.rs"),
+            include_str!("window/chapters.rs"),
+            include_str!("project_panel.rs"),
             include_str!("setup.rs"),
             include_str!("symbols.rs"),
             include_str!("gallery.rs"),

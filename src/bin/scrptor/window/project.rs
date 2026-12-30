@@ -24,13 +24,15 @@ struct Run {
     start: u64,
     /// Made by one command, with those of other files.
     group: Option<u32>,
+    /// The file that got another name with them: the old name and the new one.
+    moved: Option<(PathBuf, PathBuf)>,
 }
 
 /// In which file things were done, as each one only knows its own.
 #[derive(Debug, Default)]
 struct History {
     done: Vec<Run>,
-    undone: Vec<(PathBuf, Option<u32>)>,
+    undone: Vec<Run>,
     group: Option<u32>,
     groups: u32,
 }
@@ -44,7 +46,12 @@ impl History {
     fn add(&mut self, file: PathBuf, start: u64, group: Option<u32>) {
         let last = self.done.last();
         if last.is_none_or(|run| run.file != file || run.group != group) {
-            self.done.push(Run { file, start, group });
+            self.done.push(Run {
+                file,
+                start,
+                group,
+                moved: None,
+            });
         }
     }
 }
@@ -64,6 +71,8 @@ pub(super) struct Book {
     text: Cell<u64>,
     /// The file that the banner is about.
     told: RefCell<Option<PathBuf>>,
+    /// What a command did, to be read once its pages are there.
+    pub(super) said: RefCell<String>,
     /// The file where the search began.
     pub(super) search_file: RefCell<Option<PathBuf>>,
 }
@@ -406,6 +415,66 @@ impl Editor {
         self.book.history.borrow_mut().group = None;
     }
 
+    /// Remembers that the last change came with another name of a file.
+    pub(super) fn note_move(&self, old: &Path, new: &Path) {
+        let mut history = self.book.history.borrow_mut();
+        let group = history.done.last().and_then(|run| run.group);
+        // The first of them: it is undone last.
+        let first = history.done.iter().position(|run| run.group == group);
+        if let Some(index) = first.filter(|_| group.is_some()) {
+            history.done[index].moved = Some((old.to_owned(), new.to_owned()));
+        }
+    }
+
+    /// Gives another name to a file on disk, open or not. Never over another one.
+    pub(super) fn move_file(&self, from: &Path, to: &Path) -> Result<(), String> {
+        if to.symlink_metadata().is_ok() {
+            return Err(tr_with("chapter-exists", "file", &self.short(to)));
+        }
+        std::fs::rename(from, to).map_err(|error| error.to_string())?;
+        let file = gio::File::for_path(to);
+        let text = self.with(Some(from), |document, disk| {
+            disk.moved(&file);
+            document.text().to_owned()
+        });
+        let mut history = self.book.history.borrow_mut();
+        let History { done, undone, .. } = &mut *history;
+        for run in done.iter_mut().chain(undone) {
+            if run.file == from {
+                run.file = to.to_owned();
+            }
+        }
+        drop(history);
+        self.jobs.send(Job::File {
+            path: from.to_owned(),
+            text: None,
+        });
+        if let Some(text) = text {
+            self.jobs.send(Job::File {
+                path: to.to_owned(),
+                text: Some(text),
+            });
+        }
+        Ok(())
+    }
+
+    /// The same for Undo and Redo, that then write the file `parent` where it is included.
+    fn move_back(&self, from: &Path, to: &Path, parent: &Path) -> bool {
+        if let Err(error) = self.move_file(from, to) {
+            self.warn(&error);
+            return false;
+        }
+        let (editor, parent) = (self.this.clone(), parent.to_owned());
+        glib::spawn_future_local(async move {
+            if let Some(editor) = editor.upgrade() {
+                editor.write(Some(&parent)).await;
+                editor.update_state();
+                editor.count_now();
+            }
+        });
+        true
+    }
+
     /// Undoes or redoes a step in a file, and goes there; false if there was none.
     fn step_in(&self, file: &Path, back: bool) -> bool {
         let own = self.active().unwrap_or_default() == file;
@@ -429,17 +498,27 @@ impl Editor {
                 // Only if the order was not known: the file itself may still know.
                 let file = self.active().unwrap_or_default();
                 if group.is_none() && self.step_in(&file, true) {
-                    self.book.history.borrow_mut().undone.push((file, None));
+                    self.book.history.borrow_mut().undone.push(Run {
+                        file,
+                        start: 0,
+                        group: None,
+                        moved: None,
+                    });
                 }
                 return;
             };
             if group.is_some() && run.group != group {
                 return;
             }
+            if let Some((old, new)) = &run.moved
+                && !self.move_back(new, old, &run.file)
+            {
+                return;
+            }
             let done = self.step_in(&run.file, true);
             let mut history = self.book.history.borrow_mut();
             if done {
-                history.undone.push((run.file, run.group));
+                history.undone.push(run.clone());
             }
             if !done || self.book.text.get() == run.start {
                 history.done.pop();
@@ -457,10 +536,21 @@ impl Editor {
         let mut group = None;
         loop {
             let last = self.book.history.borrow().undone.last().cloned();
-            let Some((file, its)) = last else {
+            let Some(Run {
+                file,
+                group: its,
+                moved,
+                ..
+            }) = last
+            else {
                 return;
             };
             if group.is_some() && its != group {
+                return;
+            }
+            if let Some((old, new)) = &moved
+                && !self.move_back(old, new, &file)
+            {
                 return;
             }
             let active = self.active().unwrap_or_default() == file || self.activate(&file);
@@ -470,6 +560,9 @@ impl Editor {
             history.undone.pop();
             if done {
                 history.add(file, before, its);
+                if let Some(run) = history.done.last_mut().filter(|_| moved.is_some()) {
+                    run.moved = moved;
+                }
                 group = its;
             }
             if !done || group.is_none() {
@@ -732,7 +825,7 @@ impl Editor {
     }
 
     /// Writes a file, asking first if another program has changed it.
-    async fn write(&self, path: Option<&Path>) -> bool {
+    pub(super) async fn write(&self, path: Option<&Path>) -> bool {
         let text = self.with(path, |document, _| document.text().to_owned());
         let Some(text) = text else { return false };
         let write = |over| self.with(path, |_, disk| disk.write(&text, None, over));
@@ -933,7 +1026,7 @@ impl Editor {
         let own = self.active().unwrap_or_default();
         let mut history = self.book.history.borrow_mut();
         history.done.retain(|run| run.file != own);
-        history.undone.retain(|(file, _)| *file != own);
+        history.undone.retain(|run| run.file != own);
         drop(history);
         self.refresh();
     }

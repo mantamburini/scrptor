@@ -34,6 +34,12 @@ menu-move-up = Move _Up
 menu-move-down = Move _Down
 menu-duplicate-block = Du_plicate
 menu-delete-block = D_elete
+menu-chapter = C_hapter
+menu-chapter-add = _Add Chapter…
+menu-chapter-up = Move _Up
+menu-chapter-down = Move _Down
+menu-chapter-rename = _Rename File…
+menu-chapter-away = _Take Away from the Book
 menu-section = _Section
 menu-section-up = Move _Up
 menu-section-down = Move _Down
@@ -457,6 +463,7 @@ outline-close = Close
 outline-empty = The headings of the document are listed here.
 count-page = Page { $page }
 count-words = Words: { $count }
+count-all = of { $count }
 count-selected = Words selected: { $count }
 
 ## Spelling
@@ -476,3 +483,26 @@ symbols-arrows = Arrows
 symbols-greek = Greek Letters
 symbols-accents = Accented Letters
 symbols-shapes = Shapes and Symbols
+
+## Files of a project
+
+chapter-list = Files of the project
+chapter-new = New Chapter
+chapter-new-body = It gets a file of its own, after the one with the caret.
+chapter-title = Title
+chapter-apply = _Done
+chapter-rename = Rename the File
+chapter-rename-body = The file and the one that includes it are written at once.
+chapter-name = Name of the file
+chapter-name-wrong = This cannot be the name of a file
+chapter-exists = { $file } is already there.
+chapter-save-body = A chapter goes in a file next to the document.
+chapter-main = This is the main file: it is what the others are in.
+chapter-missing = { $file } is not there, or it is out of the folder of the book.
+chapter-circular = { $file } includes itself.
+chapter-taken = { $file } is not in the book any more. The file is still in its folder.
+tip-chapter-add = Add a chapter (Insert)
+tip-chapter-up = Move up (Alt+Up)
+tip-chapter-down = Move down (Alt+Down)
+tip-chapter-rename = Rename the file (F2)
+tip-chapter-away = Take away from the book (Delete)

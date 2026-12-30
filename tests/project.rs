@@ -888,3 +888,52 @@ fn a_bibliography_with_an_error_says_which_file() {
     };
     assert!(problem.starts_with("books/roads.bib: "), "{problem}");
 }
+
+#[test]
+fn a_new_chapter_is_called_as_the_others() {
+    let book = Book::new("names");
+    let named = |main: &str, title: &str| {
+        book.write("main.typ", main);
+        let project = book.project();
+        let last = project.parts().len() - 1;
+        let file = project
+            .new_file(last, title, &|path| path.exists())
+            .unwrap();
+        book.name(&file)
+    };
+    assert_eq!(
+        named("Text", "The Old Bridge"),
+        "chapters/01-the-old-bridge.typ"
+    );
+    assert_eq!(named("Text", "?"), "chapters/01.typ");
+    let after = |names: &[&str]| -> String {
+        let lines = names.iter().map(|name| format!("#include \"{name}\"\n"));
+        lines.collect()
+    };
+    let main = after(&["cover.typ", "parts/09_hill.typ", "parts/10_road.typ"]);
+    assert_eq!(named(&main, "Città d'acqua"), "parts/11_città_d_acqua.typ");
+    assert_eq!(named(&after(&["chapter3.typ"]), "End"), "chapter4.typ");
+    assert_eq!(named(&after(&["cap 03 hill.typ"]), "End"), "cap 04 end.typ");
+    // Without numbers, only the title, and never the name of a file that is there.
+    assert_eq!(
+        named(&after(&["chapters/one.typ"]), "Two"),
+        "chapters/two-2.typ"
+    );
+    assert_eq!(
+        named(&after(&["chapters/one.typ"]), "?"),
+        "chapters/chapter.typ"
+    );
+}
+
+#[test]
+fn a_new_chapter_starts_with_its_title() {
+    let book = Book::new("title");
+    assert_eq!(
+        book.project().new_text(0, "A *new* one"),
+        "= A \\*new\\* one\n\n"
+    );
+    book.write("chapters/six.typ", "== The end\n");
+    let project = book.project();
+    let last = project.parts().len() - 1;
+    assert_eq!(project.new_text(last, "After"), "== After\n\n");
+}

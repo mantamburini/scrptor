@@ -4,6 +4,7 @@ A long document can be in more files: a main one, with the settings, the cover a
 
 - [Opening](#opening)
 - [Writing](#writing)
+- [Files and chapters](#files-and-chapters)
 - [Saving](#saving)
 - [Find and replace](#find-and-replace)
 - [Settings](#settings)
@@ -25,6 +26,23 @@ A click on the text of another file, or the arrows from the end of one to the ne
 - **Undo** and **Redo** follow the order in which things were done, in whatever file, and go where the change is.
 - The arrows pass over an empty chapter, because there is nothing of it on the page.
 - Two windows never have the same file: opening a chapter of a book already open goes there.
+
+## Files and chapters
+
+**View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. A file that is not there, or that includes itself, has a warning sign.
+
+The commands are in **Edit > Chapter**, at the bottom of the panel and in the menu of the right button. In the panel they are about the chosen file, elsewhere about the one with the caret.
+
+| Command | Key in the panel | What it does |
+| --- | --- | --- |
+| **Add Chapter** | Insert | asks for a title and makes a file after the chosen one; from the main file, after the last |
+| **Move Up**, **Move Down** | Alt+Up, Alt+Down | exchanges the file with the one beside it |
+| **Rename File** | F2 | changes the name of the file, on disk and in the book |
+| **Take Away from the Book** | Delete | the file is not in the book any more, but it stays in its folder |
+
+A new file goes next to the other chapters and is called as they are: after `01-river.typ` and `02-mill.typ`, a chapter with the title "The Bridge" is `03-the-bridge.typ`. Its number is the one after the highest, wherever it is in the book. In a document alone, **Add Chapter** starts a book: the file goes in the folder `chapters`.
+
+All of this changes only the `#include` lines of the file the others are in, and Undo takes it back. Renaming writes that file at once, with whatever else was changed there, because a book with only one of the two names would not work. A file made for a chapter is not deleted by Undo.
 
 ## Saving
 

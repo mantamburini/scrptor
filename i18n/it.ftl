@@ -30,6 +30,12 @@ menu-move-up = Sposta _su
 menu-move-down = Sposta _giù
 menu-duplicate-block = _Duplica
 menu-delete-block = _Elimina
+menu-chapter = Capito_lo
+menu-chapter-add = _Aggiungi capitolo…
+menu-chapter-up = Sposta s_u
+menu-chapter-down = Sposta _giù
+menu-chapter-rename = _Rinomina il file…
+menu-chapter-away = _Togli dal libro
 menu-section = Sezi_one
 menu-section-up = Sposta _su
 menu-section-down = Sposta _giù
@@ -453,6 +459,7 @@ outline-close = Chiudi
 outline-empty = Qui ci sono i titoli del documento.
 count-page = Pagina { $page }
 count-words = Parole: { $count }
+count-all = su { $count }
 count-selected = Parole selezionate: { $count }
 
 ## Spelling
@@ -472,3 +479,26 @@ symbols-arrows = Frecce
 symbols-greek = Lettere greche
 symbols-accents = Lettere accentate
 symbols-shapes = Forme e simboli
+
+## File di un progetto
+
+chapter-list = File del progetto
+chapter-new = Nuovo capitolo
+chapter-new-body = Ha un file suo, dopo quello con il cursore.
+chapter-title = Titolo
+chapter-apply = _Fatto
+chapter-rename = Rinominare il file
+chapter-rename-body = Il file e quello che lo include vengono scritti subito.
+chapter-name = Nome del file
+chapter-name-wrong = Questo non può essere il nome di un file
+chapter-exists = { $file } c’è già.
+chapter-save-body = Un capitolo va in un file accanto al documento.
+chapter-main = Questo è il file principale: è quello che contiene gli altri.
+chapter-missing = { $file } non c’è, o è fuori dalla cartella del libro.
+chapter-circular = { $file } include sé stesso.
+chapter-taken = { $file } non è più nel libro. Il file resta nella sua cartella.
+tip-chapter-add = Aggiungi un capitolo (Ins)
+tip-chapter-up = Sposta su (Alt+Su)
+tip-chapter-down = Sposta giù (Alt+Giù)
+tip-chapter-rename = Rinomina il file (F2)
+tip-chapter-away = Togli dal libro (Canc)

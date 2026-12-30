@@ -1,5 +1,6 @@
 //! The main window: commands, keyboard, mouse and files.
 
+mod chapters;
 mod mouse;
 mod project;
 
@@ -36,6 +37,7 @@ use crate::on_disk::{OnDisk, State, Unwritten};
 use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
+use crate::project_panel::ProjectPanel;
 use crate::setup;
 use crate::symbols;
 use crate::table_grid;
@@ -136,6 +138,8 @@ struct Editor {
     zoom_label: gtk::MenuButton,
     counting: Cell<bool>,
     outline: Rc<Outline>,
+    /// In its place, the files of a project.
+    chapters: Rc<ProjectPanel>,
     spelling: Cell<bool>,
     /// The dictionary in use with its language; without one, none was found.
     speller: RefCell<(String, Option<Rc<Speller>>)>,
@@ -671,6 +675,7 @@ impl Editor {
             zoom_label,
             counting: Cell::new(false),
             outline,
+            chapters: Rc::new(ProjectPanel::new()),
             spelling: Cell::new(true),
             speller: RefCell::default(),
             misspelled: RefCell::default(),
@@ -764,6 +769,7 @@ impl Editor {
                 editor.reload();
             }
         });
+        editor.connect_chapters();
         editor.connect_keyboard();
         editor.connect_mouse();
         editor.connect_drop();
@@ -804,7 +810,7 @@ impl Editor {
                         self.warn(&tr_with("status-problem", "message", message));
                         self.code.show_error(Some(message));
                     } else {
-                        self.status.set_text("");
+                        self.status.set_text(&self.book.said.take());
                         if self.code.changed().is_none() {
                             self.code.show_error(None);
                         }
@@ -1104,12 +1110,16 @@ impl Editor {
 
     fn count_now(&self) {
         let doc = self.document.borrow();
-        let words = if doc.selection().is_some() {
-            "count-selected"
+        let mut words = if doc.selection().is_some() {
+            tr_with("count-selected", "count", &doc.words().to_string())
         } else {
-            "count-words"
+            tr_with("count-words", "count", &doc.words().to_string())
         };
-        let words = tr_with(words, "count", &doc.words().to_string());
+        let all = self.read_project(|p| (p.files().len() > 1).then(|| p.words()));
+        if let Some(all) = all.flatten().filter(|_| doc.selection().is_none()) {
+            let all = tr_with("count-all", "count", &all.to_string());
+            words = format!("{words} {all}");
+        }
         let page = self
             .view
             .layout()
@@ -1120,10 +1130,8 @@ impl Editor {
             });
         let parts: Vec<_> = page.into_iter().chain([words]).collect();
         self.counts.set_text(&parts.join(" · "));
-        if self.outline.root.is_visible() {
-            self.outline.update(doc.places(), doc.caret());
-        }
         drop(doc);
+        self.show_outline();
         self.check_spelling();
     }
 
@@ -1889,6 +1897,17 @@ impl Editor {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_place().await });
         });
+        add("chapter-add", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.add_chapter().await });
+        });
+        add("chapter-rename", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.rename_chapter().await });
+        });
+        add("chapter-up", |e| e.move_chapter(true));
+        add("chapter-down", |e| e.move_chapter(false));
+        add("chapter-away", |e| e.take_chapter_away());
         add("package", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.add_package().await });
@@ -2015,7 +2034,11 @@ impl Editor {
                 e.find_bar.count.set_text("");
                 let text = tr_with("status-replaced", "count", &count.to_string());
                 let files = tr_with("status-replaced-files", "count", &files.to_string());
-                e.status.set_text(&format!("{text} {files}"));
+                let said = format!("{text} {files}");
+                e.status.set_text(&said);
+                if count > 0 {
+                    e.book.said.replace(said);
+                }
                 return;
             }
             let replaced = e.document.borrow_mut().replace_all(&query, &new);

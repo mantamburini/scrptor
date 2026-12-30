@@ -110,3 +110,8 @@ row.goes-after {
   border-radius: 6px;
   padding: 1px 8px;
 }
+
+/* The file being written, in the panel of a project. */
+.active-file label {
+  color: var(--accent-color);
+}

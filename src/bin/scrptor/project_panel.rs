@@ -1,0 +1,314 @@
+//! The panel of a project: its files in the order of the book, with their headings.
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use gtk::{gdk, glib, graphene};
+use scrptor::project::{Project, Trouble};
+use scrptor::references::Place;
+
+use crate::i18n::{tr, tr_with};
+use crate::menus;
+
+/// What a row is about: a file, or a heading in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    /// The position of the file among the parts of the project.
+    pub part: usize,
+    pub path: PathBuf,
+    /// Where the heading starts; none for the file itself.
+    pub heading: Option<usize>,
+    text: String,
+    level: usize,
+    trouble: Option<Trouble>,
+}
+
+/// What a key asks for the file of a row.
+const KEYS: [(gdk::Key, bool, &str); 5] = [
+    (gdk::Key::Insert, false, "win.chapter-add"),
+    (gdk::Key::F2, false, "win.chapter-rename"),
+    (gdk::Key::Up, true, "win.chapter-up"),
+    (gdk::Key::Down, true, "win.chapter-down"),
+    (gdk::Key::Delete, false, "win.chapter-away"),
+];
+
+pub struct ProjectPanel {
+    pub root: gtk::Box,
+    pub list: gtk::ListBox,
+    lines: RefCell<Vec<Line>>,
+    /// The file being written, as it is marked.
+    active: RefCell<PathBuf>,
+    /// The part that the next command is about, if it was asked from the panel.
+    chosen: Cell<Option<usize>>,
+}
+
+/// The files with their headings, as they follow each other in the book.
+fn lines(project: &Project) -> Vec<Line> {
+    let headings = project.outline();
+    let mut out = Vec::new();
+    if !project.parts().is_empty() {
+        add(project, 0, &headings, &mut out);
+    }
+    out
+}
+
+fn add(project: &Project, index: usize, headings: &[(usize, Place)], out: &mut Vec<Line>) {
+    let part = &project.parts()[index];
+    let name = part.path.file_name().unwrap_or_default();
+    out.push(Line {
+        part: index,
+        path: part.path.clone(),
+        heading: None,
+        text: name.to_string_lossy().into_owned(),
+        level: part.depth,
+        trouble: part.trouble,
+    });
+    let mut own = headings.iter().filter(|(p, _)| *p == index).peekable();
+    let line = |place: &Place| Line {
+        part: index,
+        path: part.path.clone(),
+        heading: Some(place.start),
+        text: place.text.clone(),
+        level: part.depth + place.level.clamp(1, 6),
+        trouble: None,
+    };
+    let inside = project.parts().iter().enumerate();
+    for (inner, child) in inside.filter(|(_, p)| p.parent == Some(index)) {
+        while let Some((_, place)) = own.next_if(|(_, p)| p.start < child.include.start) {
+            out.push(line(place));
+        }
+        add(project, inner, headings, out);
+    }
+    out.extend(own.map(|(_, place)| line(place)));
+}
+
+fn row(line: &Line) -> gtk::Box {
+    let content = gtk::Box::builder()
+        .spacing(6)
+        .margin_start(12 * line.level as i32 + if line.heading.is_some() { 14 } else { 0 })
+        .build();
+    let label = gtk::Label::builder()
+        .label(&line.text)
+        .tooltip_text(&line.text)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .build();
+    if line.heading.is_none() {
+        let icon = match line.trouble {
+            None => "text-x-generic-symbolic",
+            Some(_) => "dialog-warning-symbolic",
+        };
+        content.append(&gtk::Image::from_icon_name(icon));
+        label.add_css_class("caption-heading");
+        let about = match line.trouble {
+            None => line.path.display().to_string(),
+            Some(trouble) => trouble_text(trouble, &line.text),
+        };
+        label.set_tooltip_text(Some(&about));
+    }
+    content.append(&label);
+    content
+}
+
+/// What is wrong with a file that cannot be shown.
+pub fn trouble_text(trouble: Trouble, name: &str) -> String {
+    match trouble {
+        Trouble::Missing => tr_with("chapter-missing", "file", name),
+        Trouble::Circular => tr_with("chapter-circular", "file", name),
+    }
+}
+
+impl ProjectPanel {
+    pub fn new() -> Self {
+        let list = gtk::ListBox::builder()
+            .css_classes(["navigation-sidebar"])
+            .build();
+        list.update_property(&[gtk::accessible::Property::Label(&tr("chapter-list"))]);
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&list)
+            .vexpand(true)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .build();
+        let commands = gtk::Box::builder()
+            .halign(gtk::Align::Center)
+            .css_classes(["toolbar"])
+            .build();
+        for (icon, tip, action) in [
+            ("list-add-symbolic", "tip-chapter-add", "win.chapter-add"),
+            ("go-up-symbolic", "tip-chapter-up", "win.chapter-up"),
+            ("go-down-symbolic", "tip-chapter-down", "win.chapter-down"),
+            (
+                "document-edit-symbolic",
+                "tip-chapter-rename",
+                "win.chapter-rename",
+            ),
+            (
+                "list-remove-symbolic",
+                "tip-chapter-away",
+                "win.chapter-away",
+            ),
+        ] {
+            let button = gtk::Button::builder()
+                .icon_name(icon)
+                .tooltip_text(tr(tip))
+                .action_name(action)
+                .focus_on_click(false)
+                .css_classes(["flat"])
+                .build();
+            commands.append(&button);
+        }
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .visible(false)
+            .build();
+        root.append(&scroller);
+        root.append(&commands);
+        Self {
+            root,
+            list,
+            lines: RefCell::default(),
+            active: RefCell::default(),
+            chosen: Cell::new(None),
+        }
+    }
+
+    /// Shows the project, and marks the file being written and the heading above `caret`.
+    pub fn update(&self, project: &Project, active: &std::path::Path, caret: usize) {
+        let new = lines(project);
+        let same = {
+            let old = self.lines.borrow();
+            let looks = |l: &Line| Line {
+                heading: l.heading.map(|_| 0),
+                ..l.clone()
+            };
+            old.len() == new.len() && old.iter().map(looks).eq(new.iter().map(looks))
+        };
+        // Whoever is in the panel with the keys stays on the same file.
+        let focused = self.list.focus_child().is_some();
+        let kept = self.selected().filter(|_| focused);
+        if !same {
+            while let Some(row) = self.list.row_at_index(0) {
+                self.list.remove(&row);
+            }
+            for line in &new {
+                self.list.append(&row(line));
+            }
+        }
+        if !same || *self.active.borrow() != active {
+            for (index, line) in new.iter().enumerate() {
+                let Some(row) = self.list.row_at_index(index as i32) else {
+                    continue;
+                };
+                if line.heading.is_none() && line.path == active {
+                    row.add_css_class("active-file");
+                } else {
+                    row.remove_css_class("active-file");
+                }
+            }
+            self.active.replace(active.to_owned());
+        }
+        let current = match &kept {
+            Some(kept) => new
+                .iter()
+                .position(|l| l.path == kept.path && l.text == kept.text),
+            None => None,
+        };
+        let above = |l: &Line| l.path == active && l.heading.is_none_or(|start| start <= caret);
+        let current = current.or_else(|| {
+            let part = new.iter().find(|l| l.path == active)?.part;
+            new.iter().rposition(|l| l.part == part && above(l))
+        });
+        self.lines.replace(new);
+        let row = current.and_then(|index| self.list.row_at_index(index as i32));
+        self.list.select_row(row.as_ref());
+        if let Some(row) = row.filter(|_| focused && !same) {
+            row.grab_focus();
+        }
+    }
+
+    pub fn line(&self, row: &gtk::ListBoxRow) -> Option<Line> {
+        let index = usize::try_from(row.index()).ok()?;
+        self.lines.borrow().get(index).cloned()
+    }
+
+    fn selected(&self) -> Option<Line> {
+        self.list.selected_row().and_then(|row| self.line(&row))
+    }
+
+    /// The part that a command is about: the one it was asked on in the panel, or else the
+    /// first with the file being written.
+    pub fn part(&self) -> Option<usize> {
+        self.chosen.take()
+    }
+
+    /// The right button and the keys give commands for the file of a row.
+    pub fn connect_commands(self: &Rc<Self>) {
+        let menu = gtk::PopoverMenu::from_model(Some(&menus::chapters()));
+        menu.set_has_arrow(false);
+        menu.set_parent(&self.root);
+        let panel = Rc::downgrade(self);
+        menu.connect_closed(move |_| {
+            // The command comes after the menu is closed.
+            let panel = panel.clone();
+            glib::timeout_add_local_once(Duration::from_millis(300), move || {
+                if let Some(panel) = panel.upgrade() {
+                    panel.chosen.set(None);
+                }
+            });
+        });
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        let (panel, popup) = (Rc::downgrade(self), menu.clone());
+        click.connect_pressed(move |_, _, x, y| {
+            if let Some(panel) = panel.upgrade()
+                && let Some(row) = panel.list.row_at_y(y as i32)
+            {
+                panel.open_menu(&popup, &row, x as f32, y as f32);
+            }
+        });
+        self.list.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let panel = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, held| {
+            let Some(panel) = panel.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let Some(row) = panel.list.focus_child().and_downcast::<gtk::ListBoxRow>() else {
+                return glib::Propagation::Proceed;
+            };
+            let alt = held.contains(gdk::ModifierType::ALT_MASK);
+            let shift = held.contains(gdk::ModifierType::SHIFT_MASK);
+            if key == gdk::Key::Menu || (key == gdk::Key::F10 && shift) {
+                let bounds = row.compute_bounds(&panel.list);
+                let y = bounds.map_or(0.0, |b| b.y() + b.height() / 2.0);
+                panel.open_menu(&menu, &row, 40.0, y);
+                return glib::Propagation::Stop;
+            }
+            let asked = KEYS.iter().find(|(k, with, _)| *k == key && *with == alt);
+            let Some((_, _, action)) = asked else {
+                return glib::Propagation::Proceed;
+            };
+            panel.list.select_row(Some(&row));
+            panel.chosen.set(panel.line(&row).map(|line| line.part));
+            let _ = panel.list.activate_action(action, None);
+            glib::Propagation::Stop
+        });
+        self.list.add_controller(keys);
+    }
+
+    fn open_menu(&self, menu: &gtk::PopoverMenu, row: &gtk::ListBoxRow, x: f32, y: f32) {
+        self.list.select_row(Some(row));
+        self.chosen.set(self.line(row).map(|line| line.part));
+        let point = graphene::Point::new(x, y);
+        let point = self.list.compute_point(&self.root, &point);
+        let (x, y) = point.map_or((0, 0), |p| (p.x() as i32, p.y() as i32));
+        menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
+        menu.popup();
+    }
+}

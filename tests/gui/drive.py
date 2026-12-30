@@ -2453,6 +2453,147 @@ def which_book(session: Session) -> None:
         program.wait(5)
 
 
+def chapters(session: Session) -> None:
+    """The panel of a book: going to a file, adding, moving, renaming, taking away."""
+    book = small_book("chapters-test")
+    main = book / "book.typ"
+    program = session.start(main)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        text = main.read_text()
+        return " ".join(re.findall(r'include "chapters/(.*?)\.typ"', text))
+
+    try:
+        session.key("F9")
+        time.sleep(1)
+        session.picture(program, "62-panel.png")
+        # Down to the file of the second chapter: the main file, a file and its heading.
+        session.click(110, 156 + 3 * 38)
+        time.sleep(0.6)
+        session.type("New ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (book / "chapters/02-mill.typ").read_text().startswith("= New The Mill")
+        session.hold("Alt_L", "e")
+        session.key("h")
+        time.sleep(0.4)
+        session.picture(program, "62-menu.png")
+        session.key("u")
+        time.sleep(0.8)
+        assert saved() == "02-mill 01-river", saved()
+        session.key("Control_L", "z")
+        assert saved() == "01-river 02-mill", saved()
+        # A new one after the first.
+        session.click(110, 156 + 38)
+        session.hold("Alt_L", "e")
+        session.key("h")
+        time.sleep(0.4)
+        session.key("a")
+        time.sleep(0.8)
+        session.type("An Old Bridge")
+        session.picture(program, "62-new.png")
+        session.key("Return")
+        time.sleep(1.5)
+        session.type("Stones.")
+        time.sleep(0.8)
+        session.picture(program, "62-added.png")
+        assert saved() == "01-river 03-an-old-bridge 02-mill", saved()
+        bridge = book / "chapters/03-an-old-bridge.typ"
+        assert bridge.read_text() == "= An Old Bridge\n\nStones.", repr(bridge.read_text())
+        # Another name, on disk and in the book, and back.
+        session.hold("Alt_L", "e")
+        session.key("h")
+        time.sleep(0.4)
+        session.key("r")
+        time.sleep(0.8)
+        session.key("Control_L", "a")
+        session.type("bridge")
+        session.key("Return")
+        time.sleep(1.5)
+        assert (book / "chapters/bridge.typ").exists() and not bridge.exists()
+        assert '"chapters/bridge.typ"' in main.read_text(), main.read_text()
+        session.picture(program, "62-renamed.png")
+        session.key("Control_L", "z")
+        time.sleep(1.5)
+        assert bridge.exists() and '"chapters/03-an-old-bridge.typ"' in main.read_text(), main.read_text()
+        session.key("Control_L", "Shift_L", "z")
+        time.sleep(1.5)
+        assert (book / "chapters/bridge.typ").exists() and '"chapters/bridge.typ"' in main.read_text()
+        # Taken away: the file stays.
+        session.click(110, 156 + 3 * 38)
+        session.hold("Alt_L", "e")
+        session.key("h")
+        time.sleep(0.4)
+        session.key("t")
+        time.sleep(1)
+        session.picture(program, "62-taken.png")
+        assert saved() == "01-river 02-mill", saved()
+        assert (book / "chapters/bridge.typ").exists()
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def search_in_book(session: Session) -> None:
+    """Search and replace through the files, and the settings from a chapter."""
+    book = small_book("search-book-test")
+    names = ("book.typ", "chapters/01-river.typ", "chapters/02-mill.typ")
+    before = [(book / name).read_text() for name in names]
+    program = session.start(book / "book.typ")
+    try:
+        session.key("Control_L", "h")
+        session.type("the")
+        time.sleep(0.8)
+        for _ in range(3):
+            session.key("Return")
+            time.sleep(0.2)
+        session.picture(program, "63-found.png")
+        session.key("Tab")
+        session.type("a")
+        session.hold("Tab")
+        session.hold("Tab")
+        session.key("Return")
+        time.sleep(1)
+        session.picture(program, "63-replaced.png")
+        session.key("Escape")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        after = [(book / name).read_text() for name in names]
+        assert after == [re.sub("(?i)the", "a", text) for text in before], after
+        session.key("Control_L", "z")
+        time.sleep(0.5)
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert [(book / name).read_text() for name in names] == before
+        # Settings with the caret in a chapter.
+        session.key("Control_L", "End")
+        session.key("Control_L", "Shift_L", "p")
+        time.sleep(1)
+        session.picture(program, "63-settings.png")
+        session.key("space")
+        time.sleep(0.5)
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.8)
+        session.key("Escape")
+        time.sleep(0.5)
+        session.key("Control_L", "s")
+        time.sleep(1)
+        now = [(book / name).read_text() for name in names]
+        assert now[1:] == before[1:] and now[0] != before[0], now
+        session.key("Control_L", "z")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert [(book / name).read_text() for name in names] == before
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def caret_seen(session: Session, program, top: int = 225, bottom: int = 255) -> bool:
     """Looks for dark pixels at the left margin; more pictures, because it blinks."""
     for attempt in range(8):
@@ -2635,7 +2776,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
