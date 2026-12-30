@@ -377,3 +377,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | The menus in the order a writer expects: a new menu Document with settings, chapters and spelling; the lists in a submenu of Insert; figures and links in Format. Commands of tables, figures, links and chapters are grey where they can do nothing. |
 | 2026-12-30 | 1.2 | Notes copied from Word and LibreOffice are notes: before, their numbers became plain words, with a line and the notes under the text. The notes copied here go out in the same way: before, they were lost. The comments of Word stay out, the words marked in yellow stay marked. |
 | 2026-12-30 | 1.2 | `1.50` pasted at the start of a cell or of a paragraph is written as it is, without a sign before the point. |
+| 2026-12-31 | 1.4 | A right click with the menu already open opens it at the new place: before, it only closed it. |

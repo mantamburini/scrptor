@@ -93,6 +93,16 @@ impl Editor {
                 glib::spawn_future_local(async move { editor.paste_selected(x, y).await });
             }
         });
+        // A press out of the open menu only closes it: the right button wants another one.
+        let editor = Rc::downgrade(self);
+        self.context_menu.connect_closed(move |_| {
+            let Some(editor) = editor.upgrade() else {
+                return;
+            };
+            if let Some((x, y)) = editor.right_button_at() {
+                glib::idle_add_local_once(move || editor.open_context_menu(x, y, false));
+            }
+        });
         let motion = gtk::EventControllerMotion::new();
         let editor = Rc::downgrade(self);
         motion.connect_motion(move |_, x, y| {
@@ -143,6 +153,25 @@ impl Editor {
                 None
             });
         }
+    }
+
+    /// Where the right button is pressed, if it is on the page.
+    fn right_button_at(&self) -> Option<(f64, f64)> {
+        let surface = self.window.surface()?;
+        let pointer = WidgetExt::display(&self.window).default_seat()?.pointer()?;
+        let (x, y, state) = surface.device_position(&pointer)?;
+        if !state.contains(gdk::ModifierType::BUTTON3_MASK) {
+            return None;
+        }
+        let (left, top) = self.window.surface_transform();
+        let (x, y) = (x - left, y - top);
+        let under = self.window.pick(x, y, gtk::PickFlags::DEFAULT)?;
+        if under != *self.view.upcast_ref::<gtk::Widget>() {
+            return None;
+        }
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        let point = self.window.compute_point(&self.view, &point)?;
+        Some((point.x().into(), point.y().into()))
     }
 
     fn press(self: &Rc<Self>, clicks: i32, x: f64, y: f64, state: gdk::ModifierType) {

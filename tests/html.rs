@@ -225,7 +225,10 @@ fn notes_of_the_word_processors() {
     // What goes out comes back.
     let typst = "One#footnote[A _note_.] and two#footnote[Another.].";
     let html = from_typst(typst);
-    assert!(html.contains("<i>note</i>") && html.contains("id=\"ftn2\""), "{html}");
+    assert!(
+        html.contains("<i>note</i>") && html.contains("id=\"ftn2\""),
+        "{html}"
+    );
     read(&html, typst);
 }
 

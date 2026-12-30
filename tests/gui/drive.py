@@ -95,6 +95,7 @@ class Session:
             time.sleep(0.1)
         for down in (True, False):
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
+            time.sleep(0.05)  # as a finger does
         time.sleep(0.4)
 
     def wheel(self, x: float, y: float, steps: int) -> None:
@@ -944,6 +945,15 @@ def menu_on_a_selection(session: Session) -> None:
             assert not document.read_text().strip(), (x, y, document.read_text()[:60])
             session.key("Control_L", "z")
             time.sleep(0.3)
+        # With the menu open, another right click opens it at the new place.
+        session.key("Control_L", "Home")
+        session.click(300, 215, 0x111)
+        session.click(900, 315, 0x111)
+        session.key("Escape")
+        session.type("X")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        assert document.read_text().rstrip().endswith("other.X"), document.read_text()[-60:]
     finally:
         program.terminate()
         program.wait(5)
