@@ -685,6 +685,30 @@ def covers(session: Session) -> None:
         program.wait(5)
 
 
+def squares(session: Session) -> None:
+    """A table made from the squares under its button."""
+    document = OUT / "squares.typ"
+    document.write_text("")
+    program = session.start(document)
+    try:
+        session.click(895, 63)
+        time.sleep(0.8)
+        session.key("Down")
+        session.key("Left")
+        time.sleep(0.4)
+        session.picture(program, "76-squares.png")
+        session.key("Return")
+        time.sleep(0.8)
+        session.type("word")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text.count("[") == 8 and "[word]" in text and "columns: (1fr, 1fr)" in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -1254,7 +1278,7 @@ def packages(session: Session) -> None:
         shutil.rmtree(OUT / "sheet", ignore_errors=True)
         session.key("Control_L", "Shift_L", "t")
         time.sleep(1)
-        session.type("univ")
+        session.key("End")
         session.key("Return")
         time.sleep(1.5)
         session.type("sheet")
@@ -1599,7 +1623,8 @@ def templates(session: Session) -> None:
     try:
         session.key("Control_L", "Shift_L", "t")
         time.sleep(1)
-        session.type("rep")
+        session.picture(program, "34-templates.png")
+        session.key("Right")
         time.sleep(0.5)
         session.key("Return")
         time.sleep(3)
@@ -1750,7 +1775,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

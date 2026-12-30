@@ -21,11 +21,12 @@ use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
 use scrptor::tables::{Lines, TableChange};
-use scrptor::templates::{Template, from_universe};
+use scrptor::templates::from_universe;
 use scrptor::universe::obtain;
 
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
+use crate::gallery;
 use crate::i18n::{document_language, tr, tr_in, tr_with};
 use crate::menus;
 use crate::outline::Outline;
@@ -33,6 +34,7 @@ use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::setup;
 use crate::symbols;
+use crate::table_grid;
 use crate::universe;
 use crate::worker::{self, Answer, Job, Jobs};
 
@@ -469,14 +471,6 @@ impl Editor {
             .focus_on_click(false)
             .build();
         tools.append(&position);
-        for button in [&sizes, &position] {
-            let give_back = give_back.clone();
-            button.connect_active_notify(move |button| {
-                if !button.is_active() {
-                    give_back();
-                }
-            });
-        }
         tools.append(&separator());
         tools.append(&bulleted);
         tools.append(&numbered);
@@ -484,7 +478,29 @@ impl Editor {
         for (icon, tip, action) in [
             ("scrptor-link-symbolic", "tip-link", "win.link"),
             ("scrptor-image-symbolic", "tip-image", "win.image"),
-            ("scrptor-table-symbolic", "tip-table", "win.table"),
+        ] {
+            tools.append(&button(icon, &tr(tip), action));
+        }
+        let new_table = Rc::new(RefCell::new(Weak::<Self>::new()));
+        let table = {
+            let editor = new_table.clone();
+            table_grid::button(move |rows, columns, header| {
+                if let Some(editor) = editor.borrow().upgrade() {
+                    editor.edit(|d| d.insert_table(rows, columns, header, Some("")));
+                    editor.view.grab_focus();
+                }
+            })
+        };
+        tools.append(&table);
+        for button in [&sizes, &position, &table] {
+            let give_back = give_back.clone();
+            button.connect_active_notify(move |button| {
+                if !button.is_active() {
+                    give_back();
+                }
+            });
+        }
+        for (icon, tip, action) in [
             ("scrptor-note-symbolic", "tip-note", "win.footnote"),
             ("scrptor-formula-symbolic", "tip-formula", "win.formula"),
         ] {
@@ -611,6 +627,7 @@ impl Editor {
             column: Cell::new(None),
             last_view: RefCell::default(),
         });
+        new_table.replace(Rc::downgrade(&editor));
         editor.clone().listen(answers);
         editor.connect_commands();
         let weak = Rc::downgrade(&editor);
@@ -2908,6 +2925,25 @@ impl Editor {
             let snapshot = gtk::Snapshot::new();
             let (width, height) = (editor.window.width(), editor.window.height());
             paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+            // The open menus are windows of their own: each goes over its place.
+            let mut widgets = vec![editor.window.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = widgets.pop() {
+                widgets.extend(std::iter::successors(widget.first_child(), |c| {
+                    c.next_sibling()
+                }));
+                let popover = widget.downcast_ref::<gtk::Popover>();
+                let Some(popover) = popover.filter(|p| p.is_mapped()) else {
+                    continue;
+                };
+                let popup = popover.surface().and_downcast::<gdk::Popup>();
+                let Some(popup) = popup else { continue };
+                let place = (popup.position_x() as f32, popup.position_y() as f32);
+                snapshot.save();
+                snapshot.translate(&gtk::graphene::Point::new(place.0, place.1));
+                let (width, height) = (f64::from(popup.width()), f64::from(popup.height()));
+                gtk::WidgetPaintable::new(Some(popover)).snapshot(&snapshot, width, height);
+                snapshot.restore();
+            }
             if let (Some(node), Some(renderer)) = (snapshot.to_node(), editor.window.renderer()) {
                 let _ = renderer.render_texture(node, None).save_to_png(&path);
             }
@@ -3001,23 +3037,19 @@ impl Editor {
         let Some(app) = self.window.application().and_downcast::<adw::Application>() else {
             return;
         };
-        let items = [
-            ("template-letter", "template-letter-about"),
-            ("template-report", "template-report-about"),
-            ("template-article", "template-article-about"),
-            ("template-universe", "template-universe-about"),
-        ]
-        .map(|(name, about)| (tr(name), tr(about)));
-        let title = tr("template-title");
-        let Some(index) = pick(&self.window, &title, &items, &tr("template-create")).await else {
-            self.view.grab_focus();
-            return;
-        };
-        if let Some(template) = Template::ALL.get(index) {
-            let text = template.text(&document_language());
-            open_window(&app, None, text);
-        } else if let Some(path) = self.template_from_universe().await {
-            open(&app, Some(gio::File::for_path(path)));
+        let language = document_language();
+        match gallery::choose(&self.window, &language).await {
+            Some(gallery::Chosen::Own(template)) => {
+                open_window(&app, None, template.text(&language));
+            }
+            Some(gallery::Chosen::Universe) => {
+                if let Some(path) = self.template_from_universe().await {
+                    open(&app, Some(gio::File::for_path(path)));
+                }
+            }
+            None => {
+                self.view.grab_focus();
+            }
         }
     }
 

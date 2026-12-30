@@ -313,6 +313,7 @@ image-save-body = Le immagini stanno accanto al documento, che quindi deve avere
 
 table-new = Inserisci tabella
 table-insert = Inserisci
+table-more = Altre opzioni…
 table-rows = Righe
 table-columns = Colonne
 table-header = Riga di intestazione
@@ -349,7 +350,6 @@ citation-failed = Impossibile leggere la bibliografia
 ## Templates
 
 template-title = Nuovo da modello
-template-create = Crea
 template-letter = Lettera
 template-letter-about = Mittente, destinatario, oggetto
 template-report = Relazione

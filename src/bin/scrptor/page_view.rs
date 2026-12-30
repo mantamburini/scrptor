@@ -406,7 +406,7 @@ impl PageView {
     }
 }
 
-fn texture(image: Image) -> gdk::MemoryTexture {
+pub fn texture(image: Image) -> gdk::MemoryTexture {
     gdk::MemoryTexture::new(
         image.width as i32,
         image.height as i32,

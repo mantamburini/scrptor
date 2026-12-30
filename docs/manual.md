@@ -39,7 +39,7 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 ## Templates
 
-**File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report or an article, in the language of the system (Italian and English for now). The text in it is only an example to write over.
+**File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report or an article, in the language of the system (Italian and English for now). The window shows the first page of each: a click takes it. The text in it is only an example to write over.
 
 **Typst Universe** in the same list opens the [templates made by others](https://typst.app/universe): theses, articles, curricula, presentations. Search by name or by subject, or choose a category; the arrows and the mouse go from one to the other, and on the right there are the picture of the first page, the author, the licence and the instructions, in the language of who wrote them. **Create Document** makes a new folder with the template in the folder written next to it, the one of the open document or Documents; **Change Folder…** chooses another. The new document opens in its own window.
 
@@ -176,7 +176,7 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 
 ## Tables
 
-**Insert > Table** (Ctrl+Alt+T) asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. It is put **in a figure**, unless the switch is turned off: a figure has a number and a caption, can be referred to and is in the [list of tables](#notes-page-breaks-contents). A header row is repeated at the top of every page the table goes to.
+The **button of the tables** in the toolbar opens some squares: the pointer, or the arrow keys, choose columns and rows, a click or Enter inserts the table, with a **header row** if it is asked for. **Insert > Table** (Ctrl+Alt+T), or **More Options** under the squares, asks for the number of rows and columns. The table is as wide as the text and the columns are all the same. It is put **in a figure**, unless the switch is turned off: a figure has a number and a caption, can be referred to and is in the [list of tables](#notes-page-breaks-contents). A header row is repeated at the top of every page the table goes to.
 
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
 - To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.

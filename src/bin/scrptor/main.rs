@@ -3,6 +3,7 @@
 mod code_colors;
 mod code_panel;
 mod find_bar;
+mod gallery;
 mod i18n;
 mod menus;
 mod outline;
@@ -10,6 +11,7 @@ mod page_view;
 mod picker;
 mod setup;
 mod symbols;
+mod table_grid;
 mod universe;
 mod window;
 mod worker;

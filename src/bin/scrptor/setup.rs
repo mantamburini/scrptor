@@ -206,6 +206,31 @@ fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
     group
 }
 
+/// Shows each font of the list with its own letters.
+fn with_fonts(row: adw::ComboRow) -> adw::ComboRow {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let name = item.item().and_downcast::<gtk::StringObject>();
+        let name = name.map_or_else(String::new, |n| n.string().into());
+        let label = gtk::Label::builder()
+            .label(&name)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(28)
+            .build();
+        let letters = gtk::pango::AttrList::new();
+        letters.insert(gtk::pango::AttrString::new_family(&name));
+        letters.insert(gtk::pango::AttrFloat::new_scale(1.15));
+        label.set_attributes(Some(&letters));
+        item.set_child(Some(&label));
+    });
+    row.set_list_factory(Some(&factory));
+    row
+}
+
 /// The installed fonts, as options.
 fn fonts() -> Vec<(String, String)> {
     let mut fonts = font_families();
@@ -264,7 +289,7 @@ pub async fn ask_character(
     let wanted = Rc::new(RefCell::new(looks.clone()));
     let mut options = vec![(String::new(), tr("character-same"))];
     options.extend(fonts());
-    let font = choice(
+    let font = with_fonts(choice(
         &tr("setup-font"),
         options,
         Some(looks.font.as_deref().unwrap_or("")),
@@ -272,7 +297,7 @@ pub async fn ask_character(
             let wanted = wanted.clone();
             move |font| wanted.borrow_mut().font = Some(font).filter(|f| !f.is_empty())
         },
-    );
+    ));
     let document_size = settings.size.unwrap_or(11.0);
     let size = amount(
         &tr("setup-size"),
@@ -386,12 +411,12 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
     let left = side(tr("setup-left"), |m| &mut m.left);
     let right = side(tr("setup-right"), |m| &mut m.right);
 
-    let font = choice(
+    let font = with_fonts(choice(
         &tr("setup-font"),
         fonts(),
         settings.font.as_deref(),
         send(Setting::Font),
-    );
+    ));
     let size = amount(&tr("setup-size"), (4.0, 96.0, 0.5), settings.size, 11.0, {
         let apply = apply.clone();
         move |points| apply(Setting::Size(points))
@@ -489,12 +514,12 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
     );
     let mut heading_fonts = vec![(String::new(), tr("setup-heading-same"))];
     heading_fonts.extend(fonts());
-    let heading_font = choice(
+    let heading_font = with_fonts(choice(
         &tr("setup-font"),
         heading_fonts,
         settings.heading_font.as_deref(),
         send(Setting::HeadingFont),
-    );
+    ));
     let heading_color = colour(
         &tr("setup-colour"),
         settings.heading_color.as_deref().unwrap_or("#000000"),

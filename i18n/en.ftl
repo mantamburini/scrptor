@@ -317,6 +317,7 @@ image-save-body = Images are kept next to the document, so it needs a place.
 
 table-new = Insert Table
 table-insert = Insert
+table-more = More Options…
 table-rows = Rows
 table-columns = Columns
 table-header = Header row
@@ -353,7 +354,6 @@ citation-failed = Cannot read the bibliography
 ## Templates
 
 template-title = New from Template
-template-create = Create
 template-letter = Letter
 template-letter-about = Sender, recipient, subject
 template-report = Report

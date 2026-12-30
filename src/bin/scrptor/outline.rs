@@ -83,6 +83,11 @@ impl Outline {
                     .xalign(0.0)
                     .margin_start(14 * (place.level.clamp(1, 6) as i32 - 1))
                     .build();
+                match place.level {
+                    1 => label.add_css_class("main"),
+                    2 => {}
+                    _ => label.add_css_class("dim-label"),
+                }
                 self.list.append(&label);
             }
         }
