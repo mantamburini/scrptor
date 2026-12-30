@@ -1008,7 +1008,9 @@ impl Document {
                     Some(code) => match self.next_stop(&root, origin, true) {
                         Some(Some(cell)) => return cell,
                         // Out of the table.
-                        Some(None) if !self.text()[code.end..].trim().is_empty() => pos = code.end,
+                        Some(None) if !self.text()[code.end..].trim().is_empty() => {
+                            (pos, origin) = (code.end, code.end);
+                        }
                         Some(None) => return self.after_last_block().unwrap_or(from),
                         // Out of a note, or of the text given to another command.
                         None => {
@@ -1149,7 +1151,8 @@ impl Document {
                 _ => match code_around(&leaf) {
                     Some(code) if code.end > origin => match self.next_stop(&root, origin, false) {
                         Some(Some(cell)) => return cell,
-                        Some(None) => pos = code.start,
+                        // A quote can be in a cell: from there on it is the cell that counts.
+                        Some(None) => (pos, origin) = (code.start, code.start),
                         None => {
                             pos = code.start;
                             if !starts_block(&root, pos) && !self.is_statement_at(&code) {
@@ -2821,11 +2824,17 @@ impl Document {
                 text.push_str(&close_call(d.text(), pos)[1..]);
             }
             let caret = pos + text.len();
-            let apart = opens_block(&root, pos) && !text.ends_with('\n');
+            // A table and the words after it are not on the same line.
+            let source = Source::detached(text.as_str());
+            let closed = is_after_block(&LinkedNode::new(source.root()), text.len())
+                && !ends_line(&root, pos);
+            let apart = (opens_block(&root, pos) || closed) && !text.ends_with('\n');
             // Words with the colon of their term take the place of the one that is there.
             let description = after(&root, pos)
                 .filter(|l| l.offset() == pos && is_term_colon(l) && text.contains(": "))
-                .map_or(pos, |colon| skip_spaces(d.text(), colon.range().end));
+                .map(|colon| colon.range().end)
+                .or(closed.then_some(pos))
+                .map_or(pos, |end| skip_spaces(d.text(), end));
             let text = text + if apart { "\n\n" } else { "" };
             d.commit(vec![Edit::new(pos..description, text)], Some(caret), false)
         });

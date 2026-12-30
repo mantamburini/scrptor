@@ -263,3 +263,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.2 | Help menu with manual, shortcuts and version. Version 0.1.0, with a [changelog](../CHANGELOG.md). |
 | 2026-12-30 | 1.11 | Lines pasted in an item of a list become items. |
 | 2026-12-30 | 1.11 | Bold and the like, turned off in the middle of their text or inside another format, stop there. Backspace in an empty footnote takes it away. What is written after a pasted link, or after End, is not part of the link. |
+| 2026-12-30 | 1.11 | The arrows go in and out of a quote or of columns inside a cell: before, the caret could not leave to the left, and to the right it jumped out of the table. |

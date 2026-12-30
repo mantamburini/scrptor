@@ -4735,3 +4735,54 @@ fn after_a_pasted_link() {
     };
     check("see |", paste, "see #link(\"https://x.org\")[x]!|");
 }
+
+/// With the arrows, every place is reached from the one beside it, in both directions.
+#[test]
+fn arrows_go_through_what_is_in_a_cell() {
+    for inner in [
+        "#quote(block: true)[]",
+        "#quote(block: true)[q]",
+        "#columns(2)[]",
+        "#columns(2)[q]",
+        "#align(center)[q]",
+        "x\n\n#quote(block: true)[q]",
+    ] {
+        let text = format!("a\n\n#table(columns: 3, [b], [{inner}], [c])\n\nd");
+        let mut doc = Document::new(&text);
+        let mut places = vec![doc.caret()];
+        for _ in 0..30 {
+            doc.move_by(true, false);
+            places.push(doc.caret());
+        }
+        places.dedup();
+        assert_eq!(places.last(), Some(&text.len()), "{text}");
+        for letter in ["b", "c"] {
+            let at = text.find(&format!("[{letter}]")).unwrap() + 1;
+            assert!(places.contains(&at), "{letter} in {text}: {places:?}");
+        }
+        for letter in ["c", "b"] {
+            let at = text.find(&format!("[{letter}]")).unwrap() + 1;
+            while doc.caret() > at {
+                let from = doc.caret();
+                doc.move_by(false, false);
+                assert!(doc.caret() < from, "stuck at {from} in {text}");
+            }
+            assert_eq!(doc.caret(), at, "{letter} in {text}");
+        }
+    }
+}
+
+#[test]
+fn words_do_not_stay_on_the_line_of_a_pasted_table() {
+    let paste = |d: &mut Document| {
+        let table = "x\n\n#figure(table(\n  columns: 1,\n  [a],\n))";
+        let copied = Copied {
+            plain: "x a".into(),
+            typst: table.into(),
+        };
+        d.paste(&copied).unwrap();
+    };
+    let table = "#figure(table(\n  columns: 1,\n  [a],\n))";
+    check("One | two", paste, &format!("One x\n\n{table}|\n\ntwo"));
+    check("One |\n\ntwo", paste, &format!("One x\n\n{table}|\n\ntwo"));
+}
