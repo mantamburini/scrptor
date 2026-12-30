@@ -2672,6 +2672,78 @@ fn a_sign_copied_from_the_middle_of_a_line() {
 }
 
 #[test]
+fn the_end_of_a_document_that_ends_with_a_comment() {
+    for (from, to) in [
+        ("a\n\n// c\n", "a\n\n// c\nw|"),
+        ("a\n\n// c", "a\n\n// c\nw|"),
+        ("a // c\n", "aw| // c\n"),
+        ("#let x = 1 // c", "#let x = 1 // c\nw|"),
+    ] {
+        let mut doc = Document::new(from);
+        doc.move_to_edge(true, false);
+        doc.insert("w").unwrap();
+        assert_eq!(show(&doc), to);
+    }
+    let mut doc = open("a\n\n// c\n[[End.]]");
+    let cut = doc.cut().unwrap();
+    doc.move_to_edge(true, false);
+    doc.paste(&cut).unwrap();
+    assert_eq!(show(&doc), "a\n\n// c\nEnd.|");
+}
+
+#[test]
+fn comments_are_pasted_as_comments() {
+    let mut doc = open("[[a\n\n// c\nEnd.]]");
+    let cut = doc.cut().unwrap();
+    doc.paste(&cut).unwrap();
+    assert_eq!(show(&doc), "a\n\n// c\nEnd.|");
+}
+
+#[test]
+fn terms_are_cut_with_what_they_mean() {
+    let cut = |d: &mut Document| _ = d.cut().unwrap();
+    check("/ [[Term: what\n/ ]]Other: more", cut, "/ |Other: more");
+    check("/ Te[[rm: wh]]at", cut, "/ Te|: at");
+    check(
+        "/ A: b\n/ [[Term: what\n/ Oth]]er: more",
+        cut,
+        "/ A: b\n/ |er: more",
+    );
+    let copied = open("/ Te: [[wh]]at").copy().unwrap();
+    assert_eq!((&*copied.typst, &*copied.plain), ("wh", "wh"));
+    let copied = open("/ [[Term: what\n/ Oth]]er: more").copy().unwrap();
+    assert_eq!(copied.plain, "/ Term: what\n/ Oth");
+    check("|", |d| d.paste(&copied).unwrap(), "/ Term: what\n/ Oth:|");
+}
+
+#[test]
+fn a_number_before_a_full_stop() {
+    check("|. b", typed("1"), "1|\\. b");
+}
+
+#[test]
+fn a_quote_that_ends_keeps_who_said_it() {
+    let quote = |d: &mut Document| d.toggle_quote().unwrap();
+    let from = "#quote(block: true, attribution: [Some *one*])[a| b]\n\nc";
+    check(from, quote, "a| b\n\n--- Some *one*\n\nc");
+    let from = "#quote(block: true, attribution: \"A_b\")[a|]";
+    check(from, quote, "a|\n\n--- A\\_b");
+}
+
+#[test]
+fn enter_in_an_address() {
+    let to = "http://a.b/c\n\n|\\_d e";
+    check("http://a.b/c|_d e", enter, to);
+}
+
+#[test]
+fn a_full_stop_that_comes_next_to_a_command() {
+    let cut = |d: &mut Document| _ = d.cut().unwrap();
+    let to = "#link(\"x\")[a |];.org b";
+    check("#link(\"x\")[a [[b]:/c]].org b", cut, to);
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

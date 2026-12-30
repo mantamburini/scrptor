@@ -469,6 +469,21 @@ impl Document {
     pub fn after_last_block(&self) -> Option<usize> {
         let text = self.text();
         let end = text.trim_end().len();
+        // Never in a comment: before the one at the end of a line, or under it.
+        let root = LinkedNode::new(self.source.root());
+        if let Some(comment) =
+            before(&root, end).filter(|l| end > 0 && l.kind() == SyntaxKind::LineComment)
+        {
+            let line = text[..comment.offset()].rfind('\n').map_or(0, |i| i + 1);
+            let words = text[line..comment.offset()].trim_end();
+            let code = before(&root, comment.offset())
+                .is_some_and(|l| ancestor(&l, is_statement).is_some());
+            if !words.is_empty() && !code {
+                return Some(line + words.len());
+            }
+            let breaks = text[end..].len() - text[end..].trim_start_matches('\n').len();
+            return Some(end + breaks.min(2));
+        }
         let blank = if text[end..].starts_with("\n\n") {
             2
         } else {
@@ -1367,6 +1382,15 @@ impl Document {
         // What would start a heading or a list on the new line was only a sign.
         let root = LinkedNode::new(self.source.root());
         let text = after(&root, start).filter(|l| l.kind() == SyntaxKind::Text);
+        // What was in the middle of an address is not one any more.
+        if let Some(link) = after(&root, start)
+            .filter(|l| l.kind() == SyntaxKind::Link && l.offset() < start)
+            .map(|l| l.range())
+        {
+            let rest = escape_all(&self.text()[start..link.end]);
+            let edit = Edit::new(pos..link.end, format!("{lead}{rest}"));
+            return self.commit(vec![edit], Some(caret), false);
+        }
         let line = self.text()[start..].split('\n').next().unwrap_or_default();
         let sign = text
             .and_then(|_| sign_at_start(line))
@@ -2161,6 +2185,15 @@ impl Document {
             let text = text + if apart { "\n\n" } else { "" };
             d.commit(vec![Edit::new(pos..pos, text)], Some(caret), false)
         });
+        // The sign and some words of a term, without its colon.
+        if rich == Err(Refusal::Invalid) && !copied.typst.ends_with(':') {
+            let last = copied.typst.rsplit('\n').next().unwrap_or_default();
+            if last.trim_start().starts_with("/ ") && !last.contains(':') {
+                let typst = format!("{}:", copied.typst);
+                let plain = copied.plain.clone();
+                return self.paste(&Copied { plain, typst });
+            }
+        }
         match rich {
             Err(Refusal::Invalid) => self.paste_plain(&copied.plain),
             other => other,
@@ -2802,9 +2835,25 @@ impl Document {
             let slice = &self.text()[content.clone()];
             let start = content.start + slice.len() - slice.trim_start().len();
             let end = content.end - (slice.len() - slice.trim_end().len());
+            // Who said it stays, in a paragraph under the words.
+            let root = LinkedNode::new(self.source.root());
+            let author = after(&root, quote.start + 1)
+                .and_then(|l| ancestor(&l, |k| k == SyntaxKind::FuncCall))
+                .and_then(|call| call.children().next_back())
+                .and_then(|args| named_argument(&args, "attribution"))
+                .and_then(|value| match value.kind() {
+                    SyntaxKind::ContentBlock => Some(self.text()[body(&value)?.range()].to_owned()),
+                    SyntaxKind::Str => value
+                        .get()
+                        .cast::<typst::syntax::ast::Str>()
+                        .map(|s| escape_all(&s.get())),
+                    _ => None,
+                })
+                .filter(|author| !author.trim().is_empty())
+                .map_or(String::new(), |author| format!("\n\n--- {}", author.trim()));
             let edits = vec![
                 Edit::new(quote.start..start.min(end), ""),
-                Edit::new(end.max(start.min(end))..quote.end, ""),
+                Edit::new(end.max(start.min(end))..quote.end, author),
             ];
             return self.commit_blocks(edits);
         }
@@ -4318,7 +4367,8 @@ impl Document {
         for i in 0..edits.len() {
             let (range, new) = (edits[i].range.clone(), &edits[i].text);
             let root = LinkedNode::new(self.source.root());
-            if !self.text()[range.clone()].starts_with('\n')
+            let last = range.start == self.text().len() && !new.is_empty();
+            if !(last || self.text()[range.clone()].starts_with('\n'))
                 || new.starts_with('\n')
                 || new.is_empty() && self.text()[range.end..].starts_with('\n')
                 || !before(&root, range.start).is_some_and(|l| {
@@ -4358,6 +4408,7 @@ impl Document {
         if candidate.text() != old {
             for fixes in [
                 swallowed(&self.source, &candidate, &edits),
+                made_sign(&candidate, &edits),
                 part_code(&self.source, &candidate, &edits),
                 grown_references(&self.source, &candidate, &edits),
                 label_last(&candidate, &edits),
@@ -4547,10 +4598,22 @@ impl Document {
                 }
             }
             // Slashes that were part of an address start a comment on their own.
-            let known: Vec<_> = comments(&old_root)
+            let mut known: Vec<_> = comments(&old_root)
                 .into_iter()
                 .map(|at| shift_after(at, edits))
                 .collect();
+            // Those that are pasted, if they end before what follows.
+            for (i, edit) in edits
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.text.contains('\n'))
+            {
+                let start = shift(edit.range.start, &edits[..i]);
+                let source = Source::detached(edit.text.as_str());
+                let whole = |at: &usize| edit.text[*at..].contains('\n');
+                let pasted = comments(&LinkedNode::new(source.root())).into_iter();
+                known.extend(pasted.filter(whole).map(|at| start + at));
+            }
             let first = edits.first().map_or(0, |e| e.range.start);
             for at in comments(&root) {
                 // Only the first can be trusted: it hides what follows.
@@ -5349,6 +5412,23 @@ fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
     fixes
 }
 
+/// A number written before a full stop is not that of an item: the sign was there.
+fn made_sign(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let root = LinkedNode::new(new.root());
+    let mut fixes = Vec::new();
+    for (i, edit) in edits.iter().enumerate().filter(|(_, e)| !e.text.is_empty()) {
+        let end = shift(edit.range.start, &edits[..i]) + edit.text.len();
+        if let Some(sign) = after(&root, end)
+            && is_marker(sign.kind())
+            && sign.offset() < end
+            && end < sign.range().end
+        {
+            fixes.push(Edit::new(end..end, "\\"));
+        }
+    }
+    fixes
+}
+
 /// What is written right after a command must not become part of it, as letters after the
 /// name of a variable.
 fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
@@ -5387,10 +5467,16 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
             fixes.push(Edit::new(end..end, "\\"));
             continue;
         }
-        // A command that is being changed is another matter.
-        let changed = edits
-            .iter()
-            .any(|e| code.start <= e.range.end && e.range.start < at);
+        // A command that is being changed is another matter, not so its words.
+        let words = wrappers_at(&old_root, at - 1)
+            .into_iter()
+            .find(|w| w.outer == code)
+            .map_or(at..at, |w| w.inner);
+        let changed = edits.iter().any(|e| {
+            code.start <= e.range.end
+                && e.range.start < at
+                && !(words.start <= e.range.start && e.range.end <= words.end)
+        });
         // A sign that ends the expression is welcome.
         if grown && !changed && !new.text()[end..].starts_with(';') {
             fixes.push(Edit::new(end..end, ";"));
@@ -5844,7 +5930,15 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
             {
                 out.push_str(&text[r.start..b.offset().min(range.end)]);
             }
+            let Some((colon, description)) = description(target) else {
+                collect_fragment(text, target, range, out);
+                continue;
+            };
             collect_fragment(text, target, range, out);
+            if range.start <= r.start && colon < range.end {
+                out.push_str(&text[colon..description.offset().min(range.end)]);
+            }
+            collect_fragment(text, &description, range, out);
         } else {
             for content in contents(target) {
                 let mut inner = String::new();
@@ -5947,6 +6041,10 @@ fn plain_text(node: &LinkedNode, out: &mut String) {
                     out.push(' ');
                 }
                 plain_text(&child, out);
+                if let Some((_, description)) = description(&child) {
+                    out.push_str(": ");
+                    plain_text(&description, out);
+                }
             }
             _ if wrapper(&child).is_some() || child.kind() == SyntaxKind::Heading => {
                 plain_text(&child, out);
@@ -6444,6 +6542,26 @@ fn contains_style(node: &LinkedNode, style: Style) -> bool {
     !styled_nodes(node, style).is_empty()
 }
 
+/// Where the colon of a term is, and what is written after it.
+fn description<'a>(item: &LinkedNode<'a>) -> Option<(usize, LinkedNode<'a>)> {
+    if item.kind() != SyntaxKind::TermItem {
+        return None;
+    }
+    let colon = item.children().find(|c| c.kind() == SyntaxKind::Colon)?;
+    let words = item.children().next_back()?;
+    (words.kind() == SyntaxKind::Markup && words.offset() > colon.offset())
+        .then(|| (colon.offset(), words))
+}
+
+/// The leaf after `pos`, from any node of the document.
+fn node_after<'a>(node: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
+    let mut root = node.clone();
+    while let Some(parent) = root.parent().cloned() {
+        root = parent;
+    }
+    after(&root, pos)
+}
+
 /// What deleting `range` removes: text and whole objects, but not the delimiters of
 /// something only partly selected, nor `#set`/`#let` rules caught in between.
 fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Range<usize>>) {
@@ -6491,6 +6609,19 @@ fn collect_deletions(node: &LinkedNode, range: &Range<usize>, out: &mut Vec<Rang
                 push(out, r.start..b.offset().min(range.end));
             }
             collect_deletions(target, range, out);
+            if let Some((colon, description)) = description(target) {
+                // The words that take the place of these can have a colon of their own.
+                let next = node_after(markup.parent().unwrap_or(&markup), range.end)
+                    .and_then(|l| ancestor(&l, |k| k == SyntaxKind::TermItem))
+                    .and_then(|item| self::description(&item));
+                if range.start <= colon
+                    && r.end <= range.end
+                    && next.is_some_and(|(c, _)| range.end <= c)
+                {
+                    push(out, colon..description.offset());
+                }
+                collect_deletions(&description, range, out);
+            }
         } else {
             for content in contents(target) {
                 collect_deletions(&content, range, out);

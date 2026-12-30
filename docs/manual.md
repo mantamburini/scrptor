@@ -173,7 +173,7 @@ All in the **Insert** menu.
 - **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
 
-**Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
+**Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back; who said it, if the file has it, goes in a paragraph under the words. Enter on an empty paragraph at the end of the quote goes on after it.
 
 To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted. A page break goes away at once.
 
