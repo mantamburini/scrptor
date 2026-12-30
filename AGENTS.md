@@ -13,7 +13,7 @@ Scrptor is a native Rust editor (GTK 4, libadwaita) that shows the page typeset 
 
 - Everything is in English: code, comments, commits, documentation. Only `i18n/it.ftl` is not.
 - No personal data and no names of people in the files, roadmap included: impersonal wording. Tests and examples use invented texts.
-- Commit locally. Push only when explicitly asked.
+- Commit locally. The next push is at the end of version 0.2.0; otherwise only when explicitly asked.
 
 ## Every change
 
@@ -37,6 +37,15 @@ markdownlint-cli2
 - The graphical tests use the development build in a hidden session and never touch the desktop of the user. They depend on timing: three groups at a time are fine, but compiling meanwhile makes them fail.
 - Look at the pictures they leave in the output folder: a test can pass on a page that looks wrong.
 - `cargo build --release` updates the program used for real writing.
+
+## Disk
+
+Typst is large: each build with other options or in another folder leaves its own copy, and `target/debug` can grow to 40 GB without a word.
+
+- Before long work, and before copying a build, look: `du -sh target` and `df -h .`. Over 15 GB, `cargo clean --profile dev`; it takes about ten minutes to build again. `target/release` stays: it is small.
+- A second copy of the project (for another agent, or to try an older version) goes in `~/.cache`, never in `/tmp`, which is in memory on many systems. On btrfs `cp -a --reflink=always` takes no space at the start.
+- Copies build with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=line-tables-only`, and are deleted when their work is merged: `cargo clean` first, then the folder.
+- At the end of the work: no copies left, nothing large in the temporary folders, and the free space is said in the report.
 
 ## Markdown
 
