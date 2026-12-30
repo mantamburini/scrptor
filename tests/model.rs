@@ -3067,6 +3067,15 @@ fn a_term_cut_in_the_middle_of_its_description() {
 }
 
 #[test]
+fn delete_on_an_empty_paragraph_at_the_start_of_a_command() {
+    check(
+        "#columns(2)[\n  |\n\n  Words.\n]",
+        delete,
+        "#columns(2)[\n  |Words.\n]",
+    );
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

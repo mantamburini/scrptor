@@ -1752,7 +1752,11 @@ impl Document {
         let between = &self.text()[origin..next];
         let blank = origin + between.len() - between.trim_start().len();
         if self.text()[origin..blank].contains('\n')
-            && (origin == 0 || self.text()[..origin].ends_with("\n\n"))
+            && (origin == 0
+                || self.text()[..origin].ends_with("\n\n")
+                || self.text()[..origin].trim_end().ends_with('[')
+                    && before(&root, self.text()[..origin].trim_end().len())
+                        .is_some_and(|l| l.kind() == SyntaxKind::LeftBracket))
         {
             return self.commit(vec![Edit::new(origin..blank, "")], Some(origin), false);
         }

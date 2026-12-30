@@ -196,3 +196,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | Enter on an empty nested item goes up one level; an item that changes level takes the sign of the items it goes with. |
 | 2026-12-30 | 1.4 | A click at the start of a line that begins with a formatted word shows the caret there, not at the end of the line above; notes that go on in the next column. A click on one letter in three of all the pages of thirty real documents goes to that letter. |
 | 2026-12-30 | 2.2 | A term cut in the middle of its description leaves no colon behind, and pasting it back gives the page that was there. |
+| 2026-12-30 | 1.9 | Delete on an empty paragraph at the start of the text of a command brings up the one below. |
