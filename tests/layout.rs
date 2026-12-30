@@ -813,3 +813,37 @@ fn the_map_of_a_full_page_is_quick() {
         "8 times the letters: {short} s, {long} s"
     );
 }
+
+#[test]
+fn the_arrows_never_go_around_in_circles() {
+    let mut engine = Engine::new(None);
+    for text in [
+        // The second heading is in the list twice: its words lead back to the first page.
+        "= \"a#h(1cm)\" b\n\n#pagebreak()\n\n= c#align(bottom)[] d\n\n#outline()\n\n#align(right)[== e]",
+        "#align(center + bottom)[== #underline[_1\\. - a1\\. _c_\\@\\[1\\.#h(1.25cm)=-$x$+ \\[\"#h(1.25cm)\\##h(1.25cm)\"  _]]\n\n#pagebreak()\n\n= \\]#align(bottom)[] \\]\\[\\@t\\]a\\*\\*b\\*\n\n#outline()\n\n#align(right)[== *\\\\ *b*\\*\\@t`d`= \\@t\\\\*]",
+        "#set page(columns: 2)\n#outline()\n\n= One#footnote[x]\n\ntext\n\n= Two\n\n#table(columns: 2, [a], [b \\ c \\ d])",
+    ] {
+        let doc = Document::new(text);
+        let layout = engine.layout(&doc).expect("compiles");
+        let pages = 0..layout.document.pages().len();
+        for cell in pages
+            .flat_map(|page| layout.map.cells(page))
+            .filter(|c| c.editable)
+        {
+            let start = layout.map.locate(text, cell.range.start, None).unwrap();
+            for down in [true, false] {
+                let mut spot = start;
+                let mut seen = Vec::new();
+                while let Some((_, at)) = layout.map.step(text, spot, start.x, down) {
+                    assert!(
+                        !seen.contains(&at),
+                        "{text:?} from {:?}, {down}",
+                        cell.range
+                    );
+                    seen.push(at);
+                    spot = at;
+                }
+            }
+        }
+    }
+}

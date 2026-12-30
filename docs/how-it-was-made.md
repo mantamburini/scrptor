@@ -29,7 +29,7 @@ An AI makes mistakes, and it is sure of itself while it makes them. The checks d
 
 - **Tests on the text**: for each command, the text before and after.
 - **Tests on the page**: where the letters and the caret are, on pages laid out by Typst.
-- **Random tests**: thousands of sequences of commands, looking for what no writer expects: a crash, a caret that disappears, words lost, a file that no longer compiles.
+- **Random tests**: thousands of sequences of commands, looking for what no writer expects: a crash, a caret that disappears, words lost, a file that no longer compiles. The same with keys and clicks on the real program, looking for what closes it.
 - **Tests on the real program**: a hidden session where keys and mouse are sent to the window, with pictures to look at afterwards.
 - **Use**: many defects were found by writing with it, not by the tests. Each has become a test.
 

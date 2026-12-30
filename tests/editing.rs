@@ -424,6 +424,19 @@ fn judge(
     let fail = |what: &str| Err(format!("{name}: {what}"));
 
     let hidden = after.map.locate(doc.text(), doc.caret(), None).is_none();
+    // Line after line, the arrows get to an end.
+    if let Some(start) = after.map.locate(doc.text(), doc.caret(), None) {
+        for down in [true, false] {
+            let (mut spot, mut seen) = (start, Vec::new());
+            while let Some((_, at)) = after.map.step(doc.text(), spot, start.x, down) {
+                if seen.contains(&at) {
+                    return fail("the arrows go around in circles");
+                }
+                seen.push(at);
+                spot = at;
+            }
+        }
+    }
     let written = (0..after.document.pages().len())
         .any(|page| after.map.cells(page).iter().any(|c| c.editable));
     let lost = written && after.map.nearest(doc.text(), doc.caret()).is_none();

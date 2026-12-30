@@ -12,7 +12,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use scrptor::files::Shape;
 use scrptor::images;
-use scrptor::map::Hit;
+use scrptor::map::{Hit, Spot};
 use scrptor::model::{
     Alignment, Copied, Document, Format, ListKind, Position, Refusal, new_document,
 };
@@ -1321,18 +1321,16 @@ impl Editor {
                 };
                 let x = self.column.get().unwrap_or(spot.x);
                 column = Some(x);
-                let mut target = None;
                 let height = |spot| self.view.rect_of(spot).map_or(0.0, |r| f64::from(r.y()));
                 let start = height(spot);
                 let adjustment = self.scroller.vadjustment();
                 let far = 0.85 * adjustment.page_size();
-                while let Some((next, at)) = layout.map.step(doc.text(), spot, x, down) {
+                let enough = |at: &Spot| !screen || (height(*at) - start).abs() >= far;
+                let reached = layout.map.steps(doc.text(), spot, x, down, enough);
+                let mut target = reached.map(|(next, at)| {
                     spot = at;
-                    target = Some(next);
-                    if !screen || (height(spot) - start).abs() >= far {
-                        break;
-                    }
-                }
+                    next
+                });
                 if screen {
                     // The caret stays where it was in the window: the pages go under it.
                     adjustment.set_value(adjustment.value() + height(spot) - start);

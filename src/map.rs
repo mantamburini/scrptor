@@ -506,7 +506,13 @@ impl PageMap {
                     } else {
                         reached > middle - 0.5
                     };
-                if still {
+                // The words of a heading in the list of contents are written elsewhere.
+                let back = if down {
+                    spot.page < page
+                } else {
+                    spot.page > page
+                };
+                if still || back {
                     limit = Some(line);
                     continue;
                 }
@@ -528,6 +534,33 @@ impl PageMap {
                 .filter(|last| *last > 0)
                 .map(|last| if down { 0 } else { last });
         }
+    }
+
+    /// The same line after line, until one is `enough`.
+    pub fn steps(
+        &self,
+        text: &str,
+        from: Spot,
+        x: f32,
+        down: bool,
+        enough: impl Fn(&Spot) -> bool,
+    ) -> Option<(usize, Spot)> {
+        let mut spot = from;
+        let mut last = None;
+        let mut seen = Vec::new();
+        while let Some((offset, at)) = self.step(text, spot, x, down) {
+            // It would go around in circles.
+            if seen.contains(&at) {
+                break;
+            }
+            seen.push(at);
+            spot = at;
+            last = Some((offset, at));
+            if enough(&at) {
+                break;
+            }
+        }
+        last
     }
 
     fn nearest_on_line(&self, page: usize, x: f32, y: f32, column: Option<usize>) -> Option<usize> {
