@@ -2098,6 +2098,10 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let mut start = self.caret;
         while let Some(w) = opened_at(&root, start) {
+            // First goes a format with nothing in it.
+            if w.inner.is_empty() {
+                return None;
+            }
             start = w.outer.start;
         }
         let end = self.text()[..start].trim_end().len();
@@ -4173,6 +4177,15 @@ impl Document {
 
     /// Makes a block quote of the selected paragraphs, or takes them out of it.
     pub fn toggle_quote(&mut self) -> Outcome {
+        // A selection that stops where the next paragraph starts is of the ones before.
+        if let Some(range) = self.selection()
+            && self.caret == range.end
+            && self.text()[range.clone()].ends_with('\n')
+            && let words = self.text()[range.clone()].trim_end().len()
+            && words > 0
+        {
+            self.set_caret(range.start + words, true);
+        }
         // A cell that is all a quote is selected with its command.
         let whole = |d: &Self| {
             d.selection().is_some_and(|s| {
@@ -5731,7 +5744,8 @@ impl Document {
     pub fn heading_level(&self) -> usize {
         let root = LinkedNode::new(self.source.root());
         let markup = self.enclosing_markup(&root);
-        blocks(self.text(), &markup, &(self.caret..self.caret))
+        let pos = self.selection().map_or(self.caret, |s| s.start);
+        blocks(self.text(), &markup, &(pos..pos))
             .first()
             .map_or(0, |b| b.level)
     }
@@ -5862,15 +5876,16 @@ impl Document {
                     nested = true;
                     continue;
                 }
-                // A line break is enough around a title, not around a paragraph.
+                // A line break is enough around a title, not around a paragraph; an item
+                // that becomes a title gets more room.
+                let apart = level == 0 || block.level == 0 && text[..block.start].ends_with('\n');
                 let glued = |s: &str| {
                     s.ends_with('\n')
                         && !s.ends_with("\n\n")
                         && !s.trim().is_empty()
                         && !s.trim_end().ends_with('[')
                 };
-                let lead = if level == 0 && glued(text[..block.start].trim_end_matches([' ', '\t']))
-                {
+                let lead = if apart && glued(text[..block.start].trim_end_matches([' ', '\t'])) {
                     "\n"
                 } else {
                     ""
@@ -5880,7 +5895,10 @@ impl Document {
                     format!("{lead}{prefix}"),
                 ));
                 let tail = &text[block.end..];
-                if level == 0
+                // The next one has its own line above.
+                let next = block.end + tail.len() - tail.trim_start().len();
+                if apart
+                    && !found.iter().any(|b| b.marked && b.start == next)
                     && tail.starts_with('\n')
                     && !tail[1..].trim_start_matches([' ', '\t']).starts_with('\n')
                     && !tail.trim().is_empty()
@@ -5920,7 +5938,9 @@ impl Document {
     /// The kind of list the caret is in.
     pub fn list_kind(&self) -> Option<ListKind> {
         let root = LinkedNode::new(self.source.root());
-        ListKind::of(self.item_at(&root, self.caret)?.kind())
+        // Of what is selected, not of the line where the selection stops.
+        let pos = self.selection().map_or(self.caret, |s| s.start);
+        ListKind::of(self.item_at(&root, pos)?.kind())
     }
 
     /// The innermost list item around `pos`.
@@ -6814,11 +6834,45 @@ impl Document {
         ends
     }
 
-    fn record(&mut self, change: Change) {
+    fn record(&mut self, mut change: Change) {
+        // Letters deleted one after the other come back a word at a time, as they go away
+        // when they are typed.
+        let (caret, anchor) = change.before;
+        let letter = change.new.is_empty()
+            && caret == anchor
+            && (caret == change.start || caret == change.start + change.old.len())
+            && !change.old.contains(['\n', '#', '[', ']'])
+            && change.old.graphemes(true).count() == 1;
+        if letter {
+            if self.saved != Some(self.undo.len())
+                && let Some(last) = self.undo.last_mut()
+                && last.typing
+                && last.new.is_empty()
+            {
+                if change.start + change.old.len() == last.start
+                    && last.after == change.before
+                    && !(last.old.starts_with(' ') && change.old != " ")
+                {
+                    last.old.insert_str(0, &change.old);
+                    (last.start, last.after) = (change.start, change.after);
+                    return;
+                }
+                if change.start == last.start
+                    && last.after == (change.start, change.start)
+                    && !(last.old.ends_with(' ') && change.old != " ")
+                {
+                    last.old.push_str(&change.old);
+                    last.after = change.after;
+                    return;
+                }
+            }
+            change.typing = true;
+        }
         if change.typing
             && self.saved != Some(self.undo.len())
             && let Some(last) = self.undo.last_mut()
             && last.typing
+            && !last.new.is_empty()
             && change.old.is_empty()
             && change.start == last.start + last.new.len()
             && change.before == last.after

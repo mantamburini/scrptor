@@ -5581,3 +5581,60 @@ fn backspace_under_a_quote_or_a_title_across_the_page() {
         &format!("{title}|]\n\nb"),
     );
 }
+
+#[test]
+fn deleted_letters_come_back_together() {
+    let mut doc = open("one two three|");
+    for _ in 0..7 {
+        doc.backspace().unwrap();
+    }
+    assert_eq!(show(&doc), "one tw|");
+    doc.insert("x").unwrap();
+    doc.undo();
+    assert_eq!(show(&doc), "one tw|");
+    doc.undo();
+    assert_eq!(show(&doc), "one two|");
+    doc.undo();
+    assert_eq!(show(&doc), "one two three|");
+    doc.redo();
+    assert_eq!(show(&doc), "one two|");
+    let mut doc = open("one |two three");
+    for _ in 0..3 {
+        doc.delete_forward().unwrap();
+    }
+    doc.undo();
+    assert_eq!(show(&doc), "one |two three");
+    // From another place it is another step.
+    doc.delete_forward().unwrap();
+    doc.move_by(true, false);
+    doc.move_by(false, false);
+    doc.delete_forward().unwrap();
+    doc.undo();
+    assert_eq!(show(&doc), "one |wo three");
+}
+
+#[test]
+fn the_state_of_what_is_selected() {
+    let doc = open("[[- a\n- b\n\n]]End");
+    assert_eq!(doc.list_kind(), Some(ListKind::Bulleted));
+    assert_eq!(open("[[= A\n\n]]End").heading_level(), 1);
+    let twice = |d: &mut Document| {
+        d.toggle_quote().unwrap();
+        d.toggle_quote().unwrap();
+    };
+    let mut doc = open("[[a\n\nb\n\n]]End");
+    twice(&mut doc);
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+}
+
+#[test]
+fn a_list_made_titles_and_back() {
+    let mut doc = open("[[+ a\n+ b]]\n\nEnd");
+    doc.set_heading(1).unwrap();
+    assert_eq!(doc.text(), "= a\n\n= b\n\nEnd");
+    doc.set_heading(0).unwrap();
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+    let mut doc = open("[[= a\n= b]]\nEnd");
+    doc.set_heading(0).unwrap();
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+}

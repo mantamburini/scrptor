@@ -689,7 +689,14 @@ fn judge(
     if !typing && edited && !unused.iter().any(|u| old_text.contains(u)) {
         let mut back = doc.clone();
         back.undo();
-        if back.text() != old_text && back.text() != closed {
+        // Letters deleted one after the other come back together, and go with Redo.
+        let mut again = back.clone();
+        let more = matches!(name, "backspace" | "delete")
+            && selected.is_none()
+            && back.text().len() > old_text.len()
+            && again.redo()
+            && again.text() == doc.text();
+        if back.text() != old_text && back.text() != closed && !more {
             return fail("one undo is not enough");
         }
     }
