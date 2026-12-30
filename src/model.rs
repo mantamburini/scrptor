@@ -1160,7 +1160,7 @@ impl Document {
         };
         // The comma at the end is not of the address, until something follows it.
         let last_sign = |l: &LinkedNode| {
-            ends_address(l.leaf_text())
+            ends_address(&l.leaf_text()[..pos.min(l.range().end) - l.offset()])
                 && l.prev_leaf()
                     .is_some_and(|p| p.range().end == l.offset() && in_address(&p))
         };
@@ -1293,7 +1293,9 @@ impl Document {
         let item = [marker, left, after(&root, pos), outside.clone()]
             .into_iter()
             .flatten()
-            .find_map(|leaf| ancestor(&leaf, |k| is_marked_block(k) && k != SyntaxKind::Heading));
+            .find_map(|leaf| {
+                block_around(&leaf, |k| is_marked_block(k) && k != SyntaxKind::Heading)
+            });
 
         if let Some(item) = item
             && let Some(marker) = item.children().find(|c| is_marker(c.kind()))
@@ -1308,12 +1310,19 @@ impl Document {
             {
                 return self.split(pos, &format!("{close}\n\n{open}"));
             }
-            if self.text()[body_start.min(item.range().end)..item.range().end]
-                .trim()
-                .is_empty()
+            let mut words = body_start.min(item.range().end)..item.range().end;
+            let mut end = self.caret;
+            // Also with a colour or the like that was turned on there.
+            while let Some(w) = wrappers_at(&root, self.caret)
+                .into_iter()
+                .find(|w| w.outer == words && self.is_format(w))
             {
+                end = end.max(w.outer.end);
+                words = w.inner;
+            }
+            if self.text()[words].trim().is_empty() {
                 // Empty item: the list ends here.
-                let line_end = body_start.max(self.caret);
+                let line_end = body_start.max(end);
                 let edit = Edit::new(marker.offset()..line_end, "\n");
                 let caret = marker.offset() + 1;
                 return self.commit(vec![edit], Some(caret), false);
@@ -1681,6 +1690,31 @@ impl Document {
         {
             return self.commit(vec![Edit::new(origin..blank, "")], Some(origin), false);
         }
+        // The words of a heading or of an item below come in this line without its sign.
+        let mut first = next;
+        while let Some(w) = opened_at(&root, first) {
+            first = w.outer.start;
+        }
+        let sign = before(&root, first).and_then(|l| marker_before(&root, &l));
+        if let Some(sign) = sign.filter(|sign| origin < sign.offset())
+            && self.text()[origin..sign.offset()].contains('\n')
+            && empty_line(&root, origin).is_none()
+        {
+            let from = wrappers_at(&root, origin)
+                .into_iter()
+                .filter(|w| w.inner.end == origin)
+                .map(|w| w.outer.end)
+                .max()
+                .unwrap_or(origin);
+            if self.text()[from..sign.offset()].trim().is_empty() {
+                (self.anchor, self.caret) = (origin, next);
+                let result = self.delete_selected(false);
+                if result.is_err() {
+                    (self.anchor, self.caret) = (origin, origin);
+                }
+                return result;
+            }
+        }
         // Stepping over code is fine, deleting it by accident is not.
         let mut leaf = after(&root, origin);
         while let Some(l) = leaf {
@@ -1878,7 +1912,7 @@ impl Document {
         let markup = heading.parent()?.range();
         let next = blocks(self.text(), heading.parent()?, &(range.end..range.end));
         let end = next.first().filter(|b| b.level == 0 && !b.marked)?.end;
-        let words = &self.text()[range.end..end];
+        let words = self.text().get(range.end..end)?;
         (end <= markup.end && !words.contains(['\n', '#']))
             .then(|| (end, self.text()[tail].trim_start().to_owned()))
     }
@@ -3957,7 +3991,7 @@ impl Document {
         [marker, left, after(root, pos)]
             .into_iter()
             .flatten()
-            .find_map(|leaf| ancestor(&leaf, |k| ListKind::of(k).is_some()))
+            .find_map(|leaf| block_around(&leaf, |k| ListKind::of(k).is_some()))
     }
 
     /// Turns the selected paragraphs into a list, changes its kind or, if they already
@@ -4660,8 +4694,8 @@ impl Document {
                 }
             }
             // Nor a parenthesis be taken for its arguments.
-            for edit in edits {
-                let at = shift_after(edit.range.end, edits) - edit.text.len();
+            for (i, edit) in edits.iter().enumerate() {
+                let at = shift(edit.range.start, &edits[..i]);
                 let code = before(&old_root, edit.range.start).is_some_and(|l| {
                     matches!(
                         l.kind(),
@@ -5935,7 +5969,7 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
                 continue;
             };
             collect_fragment(text, target, range, out);
-            if range.start <= r.start && colon < range.end {
+            if range.start <= colon && colon < range.end {
                 out.push_str(&text[colon..description.offset().min(range.end)]);
             }
             collect_fragment(text, &description, range, out);
@@ -6189,6 +6223,29 @@ fn ancestor<'a>(
         }
         // Items outside of the content block we are in do not count.
         if n.kind() == SyntaxKind::ContentBlock {
+            return None;
+        }
+        node = n.parent().cloned();
+    }
+    None
+}
+
+/// Like [`ancestor`], also when the leaf is in coloured words or in a link.
+fn block_around<'a>(
+    leaf: &LinkedNode<'a>,
+    test: impl Fn(SyntaxKind) -> bool,
+) -> Option<LinkedNode<'a>> {
+    let mut node = Some(leaf.clone());
+    while let Some(n) = node {
+        if test(n.kind()) {
+            return Some(n);
+        }
+        let call = n.parent().and_then(|args| args.parent());
+        let format = |call: &LinkedNode| {
+            wrapper(call).is_some_and(|w| w.style.is_some())
+                || ["text", "link"].iter().any(|name| call_name_is(call, name))
+        };
+        if n.kind() == SyntaxKind::ContentBlock && !call.is_some_and(format) {
             return None;
         }
         node = n.parent().cloned();

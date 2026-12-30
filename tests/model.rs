@@ -2622,6 +2622,9 @@ fn enter_in_a_coloured_item() {
     let red = |a: &str, b: &str| format!("#text(red)[{a}]{b}");
     let to = format!("- {}\n- {}", red("on", ""), red("|e", " two"));
     check("- #text(red)[on|e] two", enter, &to);
+    let to = format!("- {}\n- |\n- c", red("b", ""));
+    check("- #text(red)[b|]\n- c", enter, &to);
+    check("+ a\n+ #text(red)[|]", enter, "+ a\n\n|");
     let to = format!("+ *a {}*\n+ *{}*", red("on", ""), red("|e", ""));
     check("+ *a #text(red)[on|e]*", enter, &to);
     let to = format!("/ {}:\n/ {}", red("T", ""), red("|erm", ": what"));
@@ -2704,6 +2707,8 @@ fn terms_are_cut_with_what_they_mean() {
     let cut = |d: &mut Document| _ = d.cut().unwrap();
     check("/ [[Term: what\n/ ]]Other: more", cut, "/ |Other: more");
     check("/ Te[[rm: wh]]at", cut, "/ Te|: at");
+    let copied = open("/ a[[Term: what\n/ Oth]]er: more").copy().unwrap();
+    assert_eq!(copied.typst, "Term: what\n/ Oth");
     check(
         "/ A: b\n/ [[Term: what\n/ Oth]]er: more",
         cut,
@@ -2741,6 +2746,43 @@ fn a_full_stop_that_comes_next_to_a_command() {
     let cut = |d: &mut Document| _ = d.cut().unwrap();
     let to = "#link(\"x\")[a |];.org b";
     check("#link(\"x\")[a [[b]:/c]].org b", cut, to);
+}
+
+#[test]
+fn a_bracket_after_the_comma_of_an_address() {
+    let to = "http://a.b/c,\\(a|, ok";
+    check("http://a.b/c,|, ok", typed("(a"), to);
+}
+
+#[test]
+fn corrections_of_more_paragraphs() {
+    let mut doc = open("#columns(2)[\n  = [[Left <left>\n\n#link(<left>)[Left] ]]\n\n  Some\n]");
+    let range = doc.selection().unwrap();
+    _ = doc.correct(&range, "right");
+}
+
+#[test]
+fn coloured_words_are_in_their_item() {
+    let doc = open("a\n\n+ b #text(red)[Al|pha]");
+    assert_eq!(doc.list_kind(), Some(ListKind::Numbered));
+    let deeper = |d: &mut Document| d.change_level(true).unwrap();
+    check("- a\n- #text(red)[b|]", deeper, "- a\n  - #text(red)[b|]");
+    let bullets = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    check("- a\n- #text(red)[b|]", bullets, "- a\n\n#text(red)[b|]");
+}
+
+#[test]
+fn delete_at_the_end_brings_the_words_below() {
+    check("- b|\n- d e", delete, "- b|d e");
+    check("- b|\n  - d\n- e", delete, "- b|d\n- e");
+    check("a|\n\n= d\n\ne", delete, "a|d\n\ne");
+    check("= a|\n\n= d", delete, "= a|d");
+    check(
+        "- #text(red)[b|]\n- #text(red)[d]",
+        delete,
+        "- #text(red)[b|]#text(red)[d]",
+    );
+    check("- #text(red)[b|]\n- d", delete, "- #text(red)[b|]d");
 }
 
 #[test]
