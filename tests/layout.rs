@@ -802,7 +802,7 @@ fn the_map_of_a_full_page_is_quick() {
         let document = typst::compile(&world).output.expect("compiles");
         let times = (0..5).map(|_| {
             let start = std::time::Instant::now();
-            scrptor::map::PageMap::new(&document, world.main_source(), Vec::new());
+            scrptor::map::PageMap::new(&document, &world.active_source().unwrap(), Vec::new());
             start.elapsed().as_secs_f64()
         });
         times.fold(f64::MAX, f64::min)

@@ -834,6 +834,7 @@ impl Editor {
         self.requested.replace((text.clone(), placeholders.clone()));
         self.jobs.send(Job::Layout {
             version,
+            file: None,
             text,
             placeholders,
             caret: self.document.borrow().caret(),
@@ -3377,8 +3378,10 @@ impl Editor {
 
     fn replace_document(&self, text: &str, file: Option<gio::File>) {
         self.document.replace(Document::new(text));
-        self.jobs
-            .send(Job::Open(file.as_ref().and_then(|f| f.path())));
+        self.jobs.send(Job::Open {
+            main: file.as_ref().and_then(|f| f.path()),
+            active: None,
+        });
         self.file.replace(file);
         self.pending.borrow_mut().clear();
         self.view.set_caret(None, Vec::new());
@@ -3442,7 +3445,10 @@ impl Editor {
                     self.document.borrow_mut().mark_saved();
                 }
                 if is_new {
-                    self.jobs.send(Job::Open(file.path()));
+                    self.jobs.send(Job::Open {
+                        main: file.path(),
+                        active: None,
+                    });
                     self.file.replace(Some(file.clone()));
                     self.remember_file(&file);
                     self.refresh();
@@ -3464,7 +3470,12 @@ impl Editor {
         self.apply_code();
         let (reply, answer) = async_channel::bounded(1);
         let text = self.document.borrow().text().to_owned();
-        self.jobs.send(Job::Pdf { text, reply });
+        self.jobs.send(Job::Pdf {
+            file: None,
+            text,
+            only: None,
+            reply,
+        });
         match answer.recv().await {
             Ok(Ok(pdf)) => Some(pdf),
             Ok(Err(message)) => {

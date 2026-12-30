@@ -34,6 +34,7 @@ cargo run -- document.typ
 | `src/html.rs` | formatted text of the clipboard, from HTML to Typst and back |
 | `src/tables.rs` | rows and columns of tables and grids, with the place of every cell |
 | `src/tables/shape.rs`, `src/tables/look.rs` | merged cells and widths; lines and colours |
+| `src/project.rs` | projects of more files: main file, chapters, search and references in all of them |
 | `src/references.rs` | places to refer to, labels, bibliography |
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language |
 | `src/universe.rs` | list of Typst Universe, search, instructions of the packages |
@@ -89,4 +90,4 @@ for picture in /tmp/editor-test/docs-*.png; do cp "$picture" "docs/images/${pict
 
 ## Timings
 
-`cargo run --release --example latency` measures each step on a document of about 90 pages. The results are in [Limitations and measurements](limitations.md#measurements). It is run again after changes to `src/map.rs`, `src/engine.rs` and `src/quick.rs`: a slower step is not seen on the short documents of the tests.
+`cargo run --release --example latency` measures each step on a document of about 90 pages. With `-- 1500 book` it compares one file of 270 pages with the same text in ten chapters. The results are in [Limitations and measurements](limitations.md#measurements). It is run again after changes to `src/map.rs`, `src/engine.rs` and `src/quick.rs`: a slower step is not seen on the short documents of the tests.
