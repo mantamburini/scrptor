@@ -3113,6 +3113,16 @@ def go_to_file(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.8)
         assert (folder / "letter.typ").read_text().strip() == "My very Dear friend"
+        # Esc leaves it, also with letters in the field.
+        session.key("Control_L", "Alt_L", "o")
+        time.sleep(1)
+        session.type("book")
+        session.key("Escape")
+        time.sleep(0.6)
+        session.type("old ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "letter.typ").read_text().strip() == "My very old Dear friend"
         assert program.poll() is None, "the program crashed"
     finally:
         program.terminate()

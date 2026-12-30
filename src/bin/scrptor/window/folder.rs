@@ -7,6 +7,7 @@ use scrptor::project::{Project, find_books, from_disk};
 use super::*;
 use crate::file_tree::{FileTree, Marks, Request};
 use crate::go_to_file;
+use crate::on_disk::words;
 
 /// The folder that is open, if there is one, and what is known of its files.
 pub(super) struct Folder {
@@ -216,7 +217,7 @@ impl Editor {
         if let Err(error) = std::fs::read_dir(folder) {
             remembered::forget_file(&data_folder(), folder);
             self.show_recent();
-            let about = format!("{}\n{error}", folder.display());
+            let about = format!("{}\n{}", folder.display(), words(&error));
             return self.alert(&tr("folder-failed"), &about);
         }
         // The document may be of the folder: then it goes on.
@@ -403,7 +404,7 @@ impl Editor {
             false => std::fs::File::create_new(path).map(|_| ()),
         };
         if let Err(error) = made {
-            return self.alert(&tr("tree-create-failed"), &error.to_string());
+            return self.alert(&tr("tree-create-failed"), &words(&error));
         }
         self.folder.tree.wait_for(path);
         if !is_folder && is_text(path) {
@@ -439,7 +440,7 @@ impl Editor {
             let renamed = match (&editor, to.symlink_metadata()) {
                 (Some(editor), _) => editor.move_main(from, to),
                 (_, Ok(_)) => Err(tr_with("chapter-exists", "file", &name(to))),
-                _ => std::fs::rename(from, to).map_err(|error| error.to_string()),
+                _ => std::fs::rename(from, to).map_err(|error| words(&error)),
             };
             if let Err(error) = renamed {
                 return self.alert(&tr("tree-rename-failed"), &error);
@@ -456,6 +457,7 @@ impl Editor {
         if let Some(caret) = self.folder.places.borrow_mut().remove(from) {
             self.folder.places.borrow_mut().insert(to.to_owned(), caret);
         }
+        self.folder.tree.moved(from, to);
         self.folder.tree.wait_for(to);
         self.tell_who_names(from, is_folder).await;
     }

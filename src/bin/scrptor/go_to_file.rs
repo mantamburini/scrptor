@@ -118,6 +118,13 @@ pub async fn ask(
     let changed = update.clone();
     search.connect_search_changed(move |_| changed());
 
+    // With letters in the field, it would only be emptied.
+    let leaving = dialog.downgrade();
+    search.connect_stop_search(move |_| {
+        if let Some(dialog) = leaving.upgrade() {
+            dialog.close();
+        }
+    });
     let (sender, chosen) = async_channel::bounded(1);
     let choose = {
         let (found, dialog) = (found.clone(), dialog.clone());

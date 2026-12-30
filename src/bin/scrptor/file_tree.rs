@@ -15,6 +15,7 @@ use scrptor::images;
 
 use crate::i18n::{tr, tr_with};
 use crate::menus;
+use crate::on_disk::words;
 
 /// How far the files of a folder are from its own name.
 const STEP: i32 = 14;
@@ -229,7 +230,7 @@ impl FileTree {
             Err(error) => {
                 // Only when one asks to see what is inside.
                 if self.open.borrow_mut().remove(folder) && folder.exists() {
-                    let about = format!("{}: {error}", name(folder));
+                    let about = format!("{}: {}", name(folder), words(&error));
                     self.ask(Request::Tell(about));
                     if let Some(line) = lines.last_mut() {
                         line.open = false;
@@ -362,6 +363,17 @@ impl FileTree {
     pub fn wait_for(self: &Rc<Self>, path: &Path) {
         self.awaited.replace(Some(path.to_owned()));
         self.read();
+    }
+
+    /// A folder got another name: what was open in it stays open.
+    pub fn moved(&self, from: &Path, to: &Path) {
+        let old = self.open.take().into_iter();
+        let new = old.map(|path| match path.strip_prefix(from) {
+            Ok(inside) if inside.as_os_str().is_empty() => to.to_owned(),
+            Ok(inside) => to.join(inside),
+            Err(_) => path,
+        });
+        self.open.replace(new.collect());
     }
 
     /// Reads again after a file went away: the one that takes its place is selected.
