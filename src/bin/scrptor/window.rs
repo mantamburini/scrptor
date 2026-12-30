@@ -1624,7 +1624,7 @@ impl Editor {
     /// already in its place, and so is the selection.
     fn open_context_menu(&self, x: f64, y: f64, by_keys: bool) {
         self.view.grab_focus();
-        if !by_keys && self.is_current() && !self.is_selected(x, y) {
+        if !by_keys && self.is_current() && !self.is_near_selected(x, y) {
             self.perform(Move::Point {
                 x,
                 y,
@@ -1652,7 +1652,30 @@ impl Editor {
         }
     }
 
-    /// Whether the point is on the selected text: then the menu is about all of it.
+    /// Whether the menu at this point is about the selected text: also between two of its
+    /// lines, or beside them.
+    fn is_near_selected(&self, x: f64, y: f64) -> bool {
+        if self.is_selected(x, y) {
+            return true;
+        }
+        let doc = self.document.borrow();
+        let (Some(layout), Some((page, x, y))) = (self.view.layout(), self.view.page_at(x, y))
+        else {
+            return false;
+        };
+        let Some(Hit::Text(at)) = layout.map.hit(doc.text(), page, x, y) else {
+            return false;
+        };
+        doc.selected_ranges().iter().any(|range| {
+            let lines = layout.map.highlight(page, range);
+            let top = lines.iter().map(|c| c.top).reduce(f32::min);
+            let bottom = lines.iter().map(|c| c.bottom).reduce(f32::max);
+            let beside = top.is_some_and(|top| top <= y) && bottom.is_some_and(|b| y <= b);
+            beside && range.start <= at && at <= range.end
+        })
+    }
+
+    /// Whether the point is on the selected text.
     fn is_selected(&self, x: f64, y: f64) -> bool {
         let doc = self.document.borrow();
         let (Some(layout), Some((page, x, y))) = (self.view.layout(), self.view.page_at(x, y))
