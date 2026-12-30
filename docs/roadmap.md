@@ -215,3 +215,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Raw text is written on the page: code among the words and blocks of code, with their own rules for Enter, Tab and signs. Headings, quotes and code start by typing `#`, `>` and backticks. |
 | 2026-12-30 | 1.11 | Highlight and small capitals; Change Case with Shift+F3; special characters in a window; non-breaking space; a line across the page, also with three hyphens and Enter. |
 | 2026-12-30 | 1.11 | Find and Replace work in the code shown on the page, and find accented letters however they are written in the file. |
+| 2026-12-30 | 1.11 | Aligned and justified paragraphs, also in lists, keep their alignment when they are cut and pasted in one another. |

@@ -2473,6 +2473,10 @@ impl Document {
                 && !words.contains("#align(")
             {
                 text = words.to_owned();
+            } else if let Some((call, content)) = d.align_call()
+                && let Some(words) = without_calls(&text, &d.text()[call.start..content.start])
+            {
+                text = words;
             }
             let source = Source::detached(text.as_str());
             let fragment = LinkedNode::new(source.root());
@@ -5501,6 +5505,24 @@ fn sign_at_start(text: &str) -> Option<usize> {
         .map(|l| l.len())
 }
 
+/// The paragraphs without a command that each of them has; none if one does not have it.
+fn without_calls(code: &str, open: &str) -> Option<String> {
+    let source = Source::detached(code);
+    let root = LinkedNode::new(source.root());
+    let words: Option<Vec<_>> = blocks(code, &root, &(0..code.len()))
+        .iter()
+        .map(|b| {
+            let block = code[b.start..b.end].trim_end();
+            let whole = end_of_code(block) == Some(block.len());
+            block
+                .strip_prefix(open)?
+                .strip_suffix(']')
+                .filter(|_| whole)
+        })
+        .collect();
+    words.filter(|w| w.len() > 1).map(|w| w.join("\n\n"))
+}
+
 /// The code without the page breaks and the lists of contents between its paragraphs.
 fn without_page_breaks(code: &str) -> String {
     let source = Source::detached(code);
@@ -5799,6 +5821,18 @@ fn single_paragraphs(_: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
             }
             let words = |j: &&&Wrapper| block.start <= j.outer.start && j.outer.end <= end;
             let nested: Vec<_> = inside.iter().filter(words).collect();
+            // An item that comes with justified words has all of its own so.
+            let item = (block.marked && !nested.is_empty())
+                .then(|| markup_around(&root, block.body))
+                .and_then(|m| {
+                    blocks(text, &m, &(block.body..block.body))
+                        .into_iter()
+                        .next()
+                })
+                .filter(|words| nested[0].outer.start == words.start);
+            let block = item.as_ref().unwrap_or(block);
+            let end = block.start + text[block.start..block.end].trim_end().len();
+            let nested = nested.into_iter().filter(|j| j.outer.end <= end);
             if !is_inline(&root, block, true) {
                 continue;
             }

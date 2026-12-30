@@ -3601,6 +3601,26 @@ fn accents_are_found_however_they_are_written() {
 }
 
 #[test]
+fn aligned_and_justified_paragraphs_are_cut_and_pasted() {
+    for marked in [
+        "- #par(justify: true)[Fi[[rst]\n- #par(justify: true)[se]]cond]",
+        "+ #par(justify: true)[Fi[[rst]\n+ #par(justify: true)[se]]cond]\n  + in",
+        "#par(justify: true)[Fi[[rst]\n\n#par(justify: true)[se]]cond]",
+    ] {
+        let mut d = open(marked);
+        let text = d.text().to_owned();
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+        assert_eq!(d.text(), text);
+    }
+    // The two paragraphs are in the same command, as if they were written there.
+    let mut d = open("#align(center)[a[[b]\n\n#align(center)[c]]d]");
+    let copied = d.cut().unwrap();
+    d.paste(&copied).unwrap();
+    assert_eq!(d.text(), "#align(center)[ab\n\ncd]");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
