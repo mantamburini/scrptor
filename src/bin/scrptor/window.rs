@@ -2851,7 +2851,11 @@ impl Editor {
         let Some(width) = self.ask_width("image-new", 80.0, Some(&caption)).await else {
             return;
         };
-        match images::link(&document, image, images::FOLDER) {
+        let main = self.main();
+        let book = main.as_deref().and_then(Path::parent);
+        let known = book.and_then(|book| images::in_book(book, &document, image));
+        let path = known.map_or_else(|| images::link(&document, image, images::FOLDER), Ok);
+        match path {
             Ok(path) => self.edit(|d| d.insert_image(&path, width, &caption.text())),
             Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
         }

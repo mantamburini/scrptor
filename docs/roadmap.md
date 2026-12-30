@@ -379,3 +379,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 4.6 | Folders: File > Open Folder, or a folder from the terminal, shows its files as a tree over the outline and comes back as it was left. A click opens a text in its book; the changes of other programs appear by themselves. |
 | 2026-12-31 | 4.6 | In the tree: new files and folders, another name written in its place, also in the `#include` of a book that is not open, and the trash of the system, after a question. |
 | 2026-12-31 | 4.6 | File > Go to File finds a file of the folder by some letters; Enter at once goes back to the one before. The key is Ctrl+Alt+O, because Ctrl+P prints. |
+| 2026-12-31 | 2.4, 4.6 | An image that is in the folder of the book already is not copied again when it is inserted in a chapter. |
