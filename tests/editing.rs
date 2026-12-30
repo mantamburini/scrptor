@@ -491,6 +491,8 @@ fn judge(
                     && old.len() == new.len()
                     && changed > inside
                     && !old_text.contains("#super")
+                    // A format is for the whole of an address.
+                    && !old_text.contains("://")
                 {
                     return fail("letters that were not selected change");
                 }

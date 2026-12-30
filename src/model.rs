@@ -4677,39 +4677,46 @@ impl Document {
 
         let mut candidate = self.source.clone();
         apply(&mut candidate, &edits);
-        self.repair(&mut candidate, &edits, &mut caret, &mut anchor);
+        let mut changes = Changes::new(&edits);
+        let repairs = self.repair(&mut candidate, &edits, &mut caret, &mut anchor);
+        changes.fixed(repairs);
         if candidate.text() != old {
-            for fixes in [
-                swallowed(&self.source, &candidate, &edits),
-                made_sign(&self.source, &candidate, &edits),
-                part_code(&self.source, &candidate, &edits),
-                grown_references(&self.source, &candidate, &edits),
-                label_last(&candidate, &edits),
-                unpaired(&self.source, &candidate, &edits),
+            for check in [
+                swallowed,
+                made_sign,
+                part_code,
+                grown_references,
+                label_last,
+                unpaired,
             ] {
+                let fixes = check(&self.source, &candidate, &changes);
                 caret = shift(caret, &fixes);
                 anchor = shift(anchor, &fixes);
                 apply(&mut candidate, &fixes);
+                changes.fixed(fixes);
             }
         }
         let joined = edits
             .iter()
             .find(|e| e.text.is_empty() && self.text()[e.range.clone()].contains('\n'));
         if let Some(edit) = joined.filter(|_| edits.iter().all(|e| e.text.is_empty())) {
-            let joins = join_aligned(&candidate, shift(edit.range.start, &edits));
+            let joins = join_aligned(&candidate, changes.now(edit.range.start));
             if joins.iter().any(|e| e.range != (caret..caret)) {
                 caret = shift(caret, &joins);
                 anchor = shift(anchor, &joins);
             }
             let previous = candidate.clone();
             apply(&mut candidate, &joins);
-            for fixes in [
-                part_code(&previous, &candidate, &joins),
-                grown_references(&previous, &candidate, &joins),
-            ] {
+            let mut joined = Changes::new(&joins);
+            for check in [part_code, grown_references] {
+                let fixes = check(&previous, &candidate, &joined);
                 caret = shift(caret, &fixes);
                 anchor = shift(anchor, &fixes);
                 apply(&mut candidate, &fixes);
+                joined.fixed(fixes);
+            }
+            for fixes in std::iter::once(joins.clone()).chain(joined.later) {
+                changes.fixed(fixes);
             }
         }
 
@@ -4718,7 +4725,7 @@ impl Document {
             if error_count(candidate.root()) <= error_count(self.source.root()) {
                 break;
             }
-            let fixes = broken_addresses(&self.source, &candidate, &edits);
+            let fixes = broken_addresses(&self.source, &candidate, &changes);
             for fix in fixes.iter().rev() {
                 let inside = |pos: usize| match pos {
                     _ if pos <= fix.range.start => pos,
@@ -4731,6 +4738,7 @@ impl Document {
                 (caret, anchor) = (inside(caret), inside(anchor));
             }
             apply(&mut candidate, &fixes);
+            changes.fixed(fixes);
         }
 
         if error_count(candidate.root()) > error_count(self.source.root()) {
@@ -4837,7 +4845,13 @@ impl Document {
 
     /// Fixes what an edit broke next to it: `*` and `_` stop being delimiters when
     /// they end up inside a word, and line starts can turn text into a list.
-    fn repair(&self, new: &mut Source, edits: &[Edit], caret: &mut usize, anchor: &mut usize) {
+    fn repair(
+        &self,
+        new: &mut Source,
+        edits: &[Edit],
+        caret: &mut usize,
+        anchor: &mut usize,
+    ) -> Vec<Edit> {
         let old_root = LinkedNode::new(self.source.root());
         let mut fixes: Vec<Edit> = Vec::new();
         {
@@ -4996,13 +5010,14 @@ impl Document {
             }
         }
         if fixes.is_empty() {
-            return;
+            return fixes;
         }
         fixes.sort_by_key(|e| e.range.start);
         fixes.dedup();
         *caret = shift_end(*caret, &fixes);
         *anchor = shift_end(*anchor, &fixes);
         apply(new, &fixes);
+        fixes
     }
 
     /// Undoes the last change.
@@ -5679,9 +5694,50 @@ fn ends_address(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| "!,.:?'".contains(c))
 }
 
+/// The edits of a change, and what has been put right in the text since then.
+struct Changes<'a> {
+    edits: &'a [Edit],
+    later: Vec<Vec<Edit>>,
+}
+
+impl<'a> Changes<'a> {
+    fn new(edits: &'a [Edit]) -> Self {
+        let later = Vec::new();
+        Self { edits, later }
+    }
+
+    fn fixed(&mut self, mut fixes: Vec<Edit>) {
+        if !fixes.is_empty() {
+            fixes.sort_by_key(|f| f.range.start);
+            self.later.push(fixes);
+        }
+    }
+
+    /// Where a place of the old text is now, before what the edit number `i` puts there.
+    fn at(&self, pos: usize, i: usize) -> usize {
+        let start = shift(pos, &self.edits[..i]);
+        self.later
+            .iter()
+            .fold(start, |pos, fixes| shift(pos, fixes))
+    }
+
+    /// Where a place of the old text is now.
+    fn now(&self, pos: usize) -> usize {
+        self.at(pos, self.edits.len())
+    }
+}
+
+impl std::ops::Deref for Changes<'_> {
+    type Target = [Edit];
+
+    fn deref(&self) -> &[Edit] {
+        self.edits
+    }
+}
+
 /// An address goes on until the next space: the command or the format that comes next to
 /// one when what was in between goes away must not become a part of it.
-fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn swallowed(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
@@ -5696,7 +5752,7 @@ fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if !sign || !edit.text.is_empty() {
             continue;
         }
-        let at = shift(edit.range.start, &edits[..i]);
+        let at = edits.at(edit.range.start, i);
         let Some(link) = after(&root, at)
             .filter(|l| matches!(l.kind(), SyntaxKind::Link | SyntaxKind::Error))
             .filter(|l| l.offset() < at && l.leaf_text().starts_with("http"))
@@ -5718,12 +5774,12 @@ fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 }
 
 /// A number written before a full stop is not that of an item: the sign was there.
-fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn made_sign(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let old_root = LinkedNode::new(old.root());
     let root = LinkedNode::new(new.root());
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
-        let end = shift(edit.range.start, &edits[..i]) + edit.text.len();
+        let end = edits.at(edit.range.start, i) + edit.text.len();
         // Nor are a hyphen and a question mark that come together a hidden hyphen.
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
@@ -5843,7 +5899,7 @@ fn is_broken_term(sign: &LinkedNode) -> bool {
 
 /// What is written right after a command must not become part of it, as letters after the
 /// name of a variable.
-fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn part_code(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
@@ -5854,9 +5910,11 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
                 .and_then(|l| syntax::code_around(&l))
                 .is_some_and(|c| c.end == at - 1 && old.text()[c].starts_with('#'))
         {
-            let end = shift(at, &edits[..i]);
+            let end = edits.at(at, i);
             let word = |c: char| c.is_alphabetic() || c == '_';
-            if new.text()[..end].ends_with('.') && new.text()[end..].starts_with(word) {
+            let head = &new.text()[..end];
+            if head.ends_with('.') && !head.ends_with("\\.") && new.text()[end..].starts_with(word)
+            {
                 fixes.push(Edit::new(end - 1..end - 1, "\\"));
             }
             continue;
@@ -5867,7 +5925,7 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         else {
             continue;
         };
-        let (start, end) = (shift(code.start, &edits[..i]), shift(at, &edits[..i]));
+        let (start, end) = (edits.at(code.start, i), edits.at(at, i));
         let grown = after(&root, start + 1)
             .and_then(|l| syntax::code_around(&l))
             .is_some_and(|c| c.start == start && end < c.end);
@@ -5899,7 +5957,7 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 
 /// A name such as `@fig` goes on with the letters after it: when some are written there
 /// the reference becomes a command, which has an end.
-fn grown_references(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn grown_references(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
@@ -5910,7 +5968,7 @@ fn grown_references(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if name.range().end != at || edits[..i].iter().any(|e| name.offset() < e.range.end) {
             continue;
         }
-        let (start, end) = (shift(name.offset(), &edits[..i]), shift(at, &edits[..i]));
+        let (start, end) = (edits.at(name.offset(), i), edits.at(at, i));
         if after(&root, start)
             .is_some_and(|l| l.kind() == SyntaxKind::RefMarker && l.range().end > end)
         {
@@ -5922,11 +5980,11 @@ fn grown_references(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 }
 
 /// The label of a heading is after all of its words, also of the ones just added.
-fn label_last(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn label_last(_: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let root = LinkedNode::new(new.root());
     let mut fixes: Vec<Edit> = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
-        let at = shift(edit.range.start, &edits[..i]);
+        let at = edits.at(edit.range.start, i);
         let Some(tail) = label_of_heading(&root, at).filter(|t| t.end == at) else {
             continue;
         };
@@ -5984,18 +6042,18 @@ fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
 
 /// The addresses written in the text that an edit has left with a bracket too few or too
 /// many, as signs.
-fn broken_addresses(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn broken_addresses(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let old_root = LinkedNode::new(old.root());
     let root = LinkedNode::new(new.root());
     let mut fixes: Vec<Edit> = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
-        let start = shift(edit.range.start, &edits[..i]);
+        let start = edits.at(edit.range.start, i);
         let line = new.text()[..start].rfind('\n').map_or(0, |at| at + 1);
         let end = start + edit.text.len();
         // What was not in the address before, such as a command after it, is not text.
         let known = before(&old_root, edit.range.start.max(1))
             .filter(|l| l.kind() == SyntaxKind::Link && l.range().end > edit.range.end)
-            .map_or(end, |l| shift(l.range().end, edits));
+            .map_or(end, |l| edits.now(l.range().end));
         let mut leaf = after(&root, line);
         while let Some(l) = leaf.filter(|l| l.offset() <= end) {
             let words = l.leaf_text();
@@ -6018,7 +6076,7 @@ fn broken_addresses(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 
 /// Square brackets in the text go in pairs: the ones that lose the other, or that would
 /// pair with the end of a command, are written as signs.
-fn unpaired(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn unpaired(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let kept = pairs(&LinkedNode::new(new.root()));
     let mut fixes = Vec::new();
     for (open, close) in pairs(&LinkedNode::new(old.root())) {
@@ -6032,7 +6090,7 @@ fn unpaired(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
             let gone = edits
                 .iter()
                 .any(|e| e.range.start <= at && at < e.range.end);
-            (!gone).then(|| shift(at, edits))
+            (!gone).then(|| edits.now(at))
         };
         let (a, b) = (place(open), place(close));
         if let (Some(a), Some(b)) = (a, b)

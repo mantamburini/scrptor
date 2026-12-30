@@ -3167,6 +3167,11 @@ fn a_sign_that_comes_to_the_start_of_a_line() {
 }
 
 #[test]
+fn a_deletion_that_changes_the_format_before_it() {
+    check("*• one*\n\n|o", backspace, "#strong[• one|]o");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
