@@ -791,3 +791,25 @@ fn empty_cells_are_seen_in_a_selection() {
         assert!(seen.len() == 1 && seen[0].x1 > seen[0].x0, "{range:?}");
     }
 }
+
+#[test]
+fn the_map_of_a_full_page_is_quick() {
+    // The time follows the number of letters, and not its square.
+    let time = |words: usize| {
+        let text = "#set page(height: auto)\n\n".to_owned() + &"stone water ".repeat(words);
+        let mut world = scrptor::world::EditorWorld::new(None, scrptor::world::load_fonts());
+        world.set_text(&text);
+        let document = typst::compile(&world).output.expect("compiles");
+        let times = (0..5).map(|_| {
+            let start = std::time::Instant::now();
+            scrptor::map::PageMap::new(&document, world.main_source(), Vec::new());
+            start.elapsed().as_secs_f64()
+        });
+        times.fold(f64::MAX, f64::min)
+    };
+    let (short, long) = (time(500), time(4000));
+    assert!(
+        long < 24.0 * short,
+        "8 times the letters: {short} s, {long} s"
+    );
+}

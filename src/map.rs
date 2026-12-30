@@ -1,6 +1,6 @@
 //! The map between the laid out pages and the Typst text.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -620,20 +620,22 @@ fn leave_out_copies(pages: &mut [Vec<Cell>], links: &[Vec<Area>]) {
             .iter()
             .any(|[x0, top, x1, bottom]| *x0 <= x && x <= *x1 && *top <= y && y <= *bottom)
     };
-    let mut places = HashSet::new();
+    let end = pages.iter().flatten().map(|c| c.range.start + 1).max();
+    // For every place of the text, whether it is written outside of the links.
+    let mut places = vec![false; end.unwrap_or(0)];
     let mut copies = Vec::new();
     for (page, cells) in pages.iter().enumerate() {
         for (i, cell) in cells.iter().enumerate().filter(|(_, c)| c.editable) {
             if under(cell, &links[page]) {
                 copies.push((page, i));
             } else {
-                places.insert(cell.range.start);
+                places[cell.range.start] = true;
             }
         }
     }
     for (page, i) in copies {
         let cell = &mut pages[page][i];
-        cell.copy = places.contains(&cell.range.start);
+        cell.copy = places[cell.range.start];
     }
 }
 
@@ -670,11 +672,12 @@ fn find_columns(cells: &mut [Cell], text: &str) {
                 (mark.middle() - cell.middle()).abs() < height / 2.0
                     && (0.0..2.0 * height).contains(&gap)
             });
-            let right = columns[current]
-                .0
+            // Looked for only when the text goes back up: it goes through the whole column.
+            let written: &[usize] = if up { &columns[current].0 } else { &[] };
+            let right = written
                 .iter()
                 .map(|i| &cells[*i])
-                .filter(|c| up && c.bottom > cell.top)
+                .filter(|c| c.bottom > cell.top)
                 .map(|c| c.x1)
                 .reduce(f32::max);
             let between = text.get(before.range.end..cell.range.start);

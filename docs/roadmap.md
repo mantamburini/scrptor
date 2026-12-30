@@ -269,3 +269,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.6 | In a narrow window the buttons that do not fit go on a second row: before, they were hidden. |
 | 2026-12-30 | 2.2 | A link on words that are bold only in part is one link: before, it was two side by side. |
 | 2026-12-30 | 1.2 | Pasting from web pages: blocks of code keep their language, lists of definitions become terms, numbered lists of Word that went through a browser keep their numbers. |
+| 2026-12-30 | 4.1 | Long documents are quick again: since the columns of a page are recognised, the map between page and text looked at each letter of the page for each letter. On 135 pages a key took 770 ms, now 190. A test watches it, and the measurements are new. |

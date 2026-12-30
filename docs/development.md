@@ -82,4 +82,4 @@ for picture in /tmp/editor-test/docs-*.png; do cp "$picture" "docs/images/${pict
 
 ## Timings
 
-`cargo run --release --example latency` measures each step on a document of about 90 pages. The results are in [Limitations and measurements](limitations.md#measurements).
+`cargo run --release --example latency` measures each step on a document of about 90 pages. The results are in [Limitations and measurements](limitations.md#measurements). It is run again after changes to `src/map.rs`, `src/engine.rs` and `src/quick.rs`: a slower step is not seen on the short documents of the tests.
