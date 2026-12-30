@@ -48,7 +48,7 @@ What is missing, and what is known not to work, is in [Limitations](docs/limitat
 There are no packages yet: the program is built from the source. It needs Linux with GTK 4.14 and libadwaita 1.5, and Rust 1.92, or later. On Arch Linux:
 
 ```bash
-sudo pacman -S --needed git rust gtk4 libadwaita glib2-devel openssl pkgconf
+sudo pacman -S --needed git rust gtk4 libadwaita glib2 openssl pkgconf
 git clone https://codeberg.org/mantamburini/scrptor.git && cd scrptor
 cargo build --release                 # the first time takes about ten minutes
 target/release/scrptor                # new document

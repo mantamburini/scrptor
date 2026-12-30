@@ -12,7 +12,7 @@ cargo build --release      # the one to write with
 cargo run -- document.typ
 ```
 
-`build.rs` puts icons and style of `data/` in the program with `glib-compile-resources`, which on Arch Linux is in `glib2-devel`.
+`build.rs` puts icons and style of `data/` in the program with `glib-compile-resources`, which on Arch Linux is in `glib2`.
 
 ## Where things are
 
