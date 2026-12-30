@@ -5721,3 +5721,33 @@ fn more_formats_together() {
     };
     check(&big("*a|*"), away, &format!("{}\n\n", big("*a|*")));
 }
+
+#[test]
+fn words_next_to_a_format_with_a_command() {
+    let left = |d: &mut Document| d.move_word(false, false);
+    let link = "a #link(\"http://x.org\")[si|te] b";
+    let start = "a |#link(\"http://x.org\")[site] b";
+    check(link, left, start);
+    let word = |d: &mut Document| d.delete_word(false).unwrap();
+    check("a #text(red)[site|] b", word, "a | b");
+    let right = |d: &mut Document| d.move_word(true, false);
+    check("a| #text(red)[b c] d", right, "a #text(red)[b| c] d");
+}
+
+#[test]
+fn delete_before_a_quote_and_at_the_end_of_the_columns() {
+    let quote = |words: &str| format!("#quote(block: true)[{words}]");
+    check(&format!("a|\n\n{}\n\nd", quote("b")), delete, "a|b\n\nd");
+    check(
+        &format!("a|\n\n{}\n\nd", quote("b\n\nc")),
+        delete,
+        &format!("a|b\n\n{}\n\nd", quote("c")),
+    );
+    check("#columns(2)[a|]\n\nb", delete, "#columns(2)[a]\n\n|b");
+    let title = "#place(top, scope: \"parent\", float: true)[= A";
+    check(
+        &format!("{title}|]\n\nb"),
+        delete,
+        &format!("{title}]\n\n|b"),
+    );
+}

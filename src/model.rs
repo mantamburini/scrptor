@@ -588,6 +588,7 @@ impl Document {
     }
 
     fn next_word(&self, forward: bool) -> usize {
+        let root = LinkedNode::new(self.source.root());
         let mut pos = self.caret;
         let mut seen = false;
         loop {
@@ -600,7 +601,15 @@ impl Document {
                 break;
             }
             let (a, b) = (pos.min(next), pos.max(next));
-            let wordy = self.text()[a..b].chars().any(char::is_alphanumeric);
+            // Not the letters of the command of a format or of a link.
+            let hidden: Vec<_> = [a, b]
+                .iter()
+                .flat_map(|at| wrappers_at(&root, *at))
+                .flat_map(|w| [w.outer.start..w.inner.start, w.inner.end..w.outer.end])
+                .collect();
+            let wordy = self.text()[a..b]
+                .char_indices()
+                .any(|(i, c)| c.is_alphanumeric() && !hidden.iter().any(|h| h.contains(&(a + i))));
             if seen && !wordy {
                 break;
             }
@@ -2137,6 +2146,59 @@ impl Document {
         self.select_code(pos)
     }
 
+    /// Delete at the end of a paragraph over a quote takes in its first one. From the end of
+    /// text in columns or across the page the caret goes to the paragraph that follows.
+    fn join_block_below(&mut self) -> Option<Outcome> {
+        let text = self.text();
+        let origin = self.caret;
+        for name in ["columns", "place"] {
+            let Some((call, content)) = self.call_around(name) else {
+                continue;
+            };
+            let place = name == "place" && !text[call.start..content.start].contains("scope");
+            let below = text[call.end..].trim_start();
+            let start = text.len() - below.len();
+            if place || !text[origin..content.end].trim().is_empty() || below.is_empty() {
+                continue;
+            }
+            if text[call.end..start].contains('\n') {
+                self.set_caret(start, false);
+                return Some(Ok(()));
+            }
+        }
+        let root = LinkedNode::new(self.source.root());
+        let mut end = origin;
+        while let Some(w) = closed_at(&root, end) {
+            end = w.outer.end;
+        }
+        let start = end + text[end..].len() - text[end..].trim_start().len();
+        if !text[end..start].contains("\n\n")
+            || !text[start..].starts_with("#quote(")
+            || empty_line(&root, origin).is_some()
+        {
+            return None;
+        }
+        let call = after(&root, start + 1).and_then(|l| ancestor_call(&l, start + 1))?;
+        let content = body(&call)?;
+        let found = blocks(text, &content, &(content.offset()..content.range().end));
+        let first = found.first().filter(|b| !b.marked)?;
+        if self.stands_alone(&root, first) {
+            return None;
+        }
+        let words = text[first.start..first.end].to_owned();
+        let edits = match found.get(1) {
+            Some(next) => vec![
+                Edit::new(origin..origin, words),
+                Edit::new(first.start..next.start, ""),
+            ],
+            None => vec![
+                Edit::new(origin..origin, words),
+                Edit::new(end..call.range().end, ""),
+            ],
+        };
+        Some(self.commit(edits, Some(origin), false))
+    }
+
     /// The paragraph under a quote joins it, as Delete does from its end. Text in columns
     /// or across the page is not selected as an object, where Backspace pressed again would
     /// take it away: the caret goes to its end.
@@ -2300,6 +2362,9 @@ impl Document {
         if let Some(colon) = colon {
             self.set_caret(skip_spaces(self.text(), colon + 1), false);
             return Ok(());
+        }
+        if let Some(outcome) = self.join_block_below() {
+            return outcome;
         }
         let origin = self.caret;
         let mut next = self.neighbour(true);

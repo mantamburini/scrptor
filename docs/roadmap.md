@@ -385,3 +385,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.2 | Clear Formatting on a part of a word with more formats keeps it selected: before, the caret went in the code and nothing more could be written. |
 | 2026-12-30 | 1.11 | Enter or Shift+Enter between two words and then Backspace give them back with their space: before, the two words were glued. |
 | 2026-12-30 | 3.2 | The size of the document chosen after words with a size and a colour ends the size and keeps the colour: before, it did nothing. An empty line with more formats leaves no empty command in the code. |
+| 2026-12-31 | 1.11 | The caret between a space and the number of a note is in the line: before, it was drawn at the bottom of the page, in the note. |
+| 2026-12-31 | 1.11 | Ctrl+Left, Ctrl+Backspace and the like stop at the words of a link and of coloured text: before, the letters of the command counted as a word, and the word before was deleted too. |
+| 2026-12-30 | 1.11 | Delete at the end of a paragraph over a quote takes in its first paragraph, and at the end of the title across the page or of columns goes to the text that follows: before, the whole block was selected, and Delete pressed again took it away. |
