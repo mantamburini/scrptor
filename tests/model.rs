@@ -2901,6 +2901,15 @@ fn tables_with_merged_cells() {
 }
 
 #[test]
+fn a_part_of_an_address_is_cut_and_pasted_back() {
+    let mut doc = open("http://a.b/c[[_d, ok\n\n$ x $]]\n\ne");
+    let cut = doc.cut().unwrap();
+    assert_eq!(cut.typst, "\\_d, ok\n\n$ x $");
+    doc.paste(&cut).unwrap();
+    assert!(doc.text().contains("_d, ok\n\n$ x $"), "{}", doc.text());
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

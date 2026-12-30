@@ -6004,6 +6004,9 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
         }
         if covered {
             out.push_str(&text[r]);
+        } else if target.kind() == SyntaxKind::Link && r.start < range.start {
+            // The rest of an address is only words, with signs that were not Typst's.
+            out.push_str(&escape_all(&text[range.start..r.end.min(range.end)]));
         } else if is_textual(target) || target.kind().is_trivia() {
             out.push_str(&text[r.start.max(range.start)..r.end.min(range.end)]);
         } else if let Some(w) = wrapper(target) {
