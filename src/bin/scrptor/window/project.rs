@@ -104,6 +104,16 @@ impl Editor {
         project.as_ref().is_some_and(|p| p.files().len() > 1)
     }
 
+    /// The language of the text: in a project, that of the main file.
+    pub(super) fn language(&self, document: &Document) -> String {
+        let main = self.main().filter(|_| self.part().is_some());
+        let settings = match main.and_then(|main| self.text_of(&main)) {
+            Some(text) => Document::new(&text).settings(),
+            None => document.settings(),
+        };
+        settings.language.unwrap_or_default()
+    }
+
     /// The name of a file from the folder of the main one.
     pub(super) fn short(&self, path: &Path) -> String {
         let main = self.main();

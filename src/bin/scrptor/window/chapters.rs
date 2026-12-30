@@ -3,6 +3,7 @@
 use std::io::Write;
 
 use scrptor::project::{Change, Part, Project};
+use scrptor::references::Place;
 
 use super::*;
 use crate::project_panel::trouble_text;
@@ -45,6 +46,99 @@ impl Editor {
             editor.go_to(&line.path, line.heading.unwrap_or(0), None);
             editor.view.grab_focus();
         });
+        // The arrows and the right button lead there without leaving the panel.
+        let editor = Rc::downgrade(self);
+        self.chapters.connect_moved(move |line| {
+            if let Some(editor) = editor.upgrade()
+                && editor.trouble(line.part).is_none()
+            {
+                editor.go_to(&line.path, line.heading.unwrap_or(0), None);
+            }
+        });
+    }
+
+    /// Writes code that is right as it is where the caret is, after what is selected.
+    fn insert_code(&self, code: &str) -> bool {
+        let done = {
+            let mut doc = self.document.borrow_mut();
+            let at = doc.selection().map_or(doc.caret(), |s| s.end);
+            doc.replace_code(&(at..at), code)
+                .map(|range| doc.set_caret(range.end, false))
+        };
+        match done {
+            Ok(()) => self.refresh(),
+            Err(_) => self.refuse(Refusal::Code),
+        }
+        done.is_ok()
+    }
+
+    /// A reference to a place in another file, that gets a label if it has none.
+    pub(super) fn refer_to(&self, file: &Path, place: &Place) {
+        let Some(active) = self.active() else { return };
+        let made = self.read_project(|project| project.reference(&active, file, place));
+        let Some(made) = made else { return };
+        let follows = {
+            let doc = self.document.borrow();
+            let at = doc.selection().map_or(doc.caret(), |s| s.end);
+            doc.text()[at..].chars().next()
+        };
+        // What follows would become part of the name.
+        let joined = |c: char| c.is_alphanumeric() || "_-:.[".contains(c);
+        let code = match made.code.strip_prefix('@') {
+            Some(name) if follows.is_some_and(joined) => format!("#ref(<{name}>)"),
+            _ => made.code,
+        };
+        self.together(|| {
+            if self.insert_code(&code)
+                && let Some(label) = made.label
+            {
+                self.apply(Some(label));
+            }
+        });
+    }
+
+    /// A citation from the bibliographies of the book, whatever file they are asked in;
+    /// without any, one is added to the main file.
+    pub(super) async fn cite_in_book(&self) {
+        let known = self.read_project(Project::bibliographies);
+        let mut paths: Vec<_> = known.into_iter().flatten().map(|b| b.path).collect();
+        let Some(main) = self.main() else { return };
+        let mut new = None;
+        if paths.is_empty() {
+            let Some(name) = self.choose_bibliography(&main).await else {
+                return;
+            };
+            let folder = main.parent().unwrap_or(Path::new("."));
+            paths.push(folder.join(name.trim_start_matches('/')));
+            new = Some(name);
+        }
+        paths.sort();
+        paths.dedup();
+        let mut entries = Vec::new();
+        for path in &paths {
+            match read_bibliography(path) {
+                Ok(more) => entries.extend(more),
+                Err(error) => {
+                    let error = format!("{}\n{error}", self.short(path));
+                    return self.alert(&tr("citation-failed"), &error);
+                }
+            }
+        }
+        let items: Vec<_> = entries
+            .iter()
+            .map(|e| (e.title.clone(), format!("{} [{}]", e.about, e.key)))
+            .collect();
+        let title = tr("citation-title");
+        let chosen = pick(&self.window, &title, &items, &tr("pick-insert")).await;
+        if let Some(index) = chosen {
+            self.together(|| {
+                if let Some(name) = &new {
+                    self.change(&main, |d| d.add_bibliography(name));
+                }
+                self.edit(|d| d.insert_citation(&entries[index].key));
+            });
+        }
+        self.view.grab_focus();
     }
 
     fn trouble(&self, part: usize) -> Option<String> {

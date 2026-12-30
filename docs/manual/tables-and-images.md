@@ -38,6 +38,6 @@ The menu works in the same way on tables written by hand, also with lines, merge
 
 Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
 
-A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. The four small squares at its corners change its **width** when they are dragged; a **double click** asks for it as a number. The caption is edited on the page like any other text; the number is added by Typst.
+A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. The four small squares at its corners change its **width** when they are dragged; a **double click** asks for it as a number, as **Insert > Image** does for an image that is selected, also with Shift and the arrows. The caption is edited on the page like any other text; the number is added by Typst.
 
 [Back to the manual](index.md)

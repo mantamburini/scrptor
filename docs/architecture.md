@@ -65,6 +65,10 @@ Typst draws them on the page with [resvg](https://github.com/linebender/resvg), 
 
 Every window has a slot in the recovery folder: the text, the path of its file, the version of that file it comes from (time and length) and a lock held as long as the program lives. At the start, a copy whose lock is free was left by a crash. If the file on disk has another version, saving asks before overwriting it; copies made by version 0.1 do not have it, and the times are compared. A recovered document goes on with the same slot: the old copy stays until a newer one, or the file itself, is written.
 
+## Screen readers
+
+The page is a picture for GTK, so the widget says by itself what is in it, as a text field (`AccessibleText`, in `src/bin/scrptor/page_view/spoken.rs`). `src/reading.rs` has the words of the document letter by letter, with the place of each in the Typst text: screen readers count letters, the document bytes. The lines are those of the page, from `map.rs`. After each layout the words are compared with those of before, and only the difference is told. Nothing of this is computed until a screen reader asks for something the first time.
+
 ## Clipboard
 
 Other programs get formatted text (HTML) and plain text. The editor also remembers the Typst version of the last copy, and uses it if the clipboard still holds the same text.

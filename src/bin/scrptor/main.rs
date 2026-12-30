@@ -16,6 +16,7 @@ mod setup;
 mod symbols;
 mod table_grid;
 mod universe;
+mod voice;
 mod window;
 mod worker;
 

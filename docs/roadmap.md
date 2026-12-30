@@ -330,3 +330,21 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.8 | The safety copy is made also when the window is left, for example to end the session. |
 | 2026-12-30 | 4.3, 4.6 | The text of an included file is written on the page of its book: a click, the arrows, the search and Undo go from one file to the other. Save writes all those changed; closing, the safety copy, the recovery and the changes of other programs are for each file. A chapter opens in its book, or alone if asked. Settings are written in the main file; the PDF can be of the active file only. |
 | 2026-12-30 | 4.6 | For a book the outline is the panel of its files with their headings: a click goes there, and a chapter can be added, moved, renamed and taken away, also from the keyboard, with Undo. Words are counted in the file and in the book. |
+| 2026-12-30 | 3.2 | Font, size and colour given one after the other are in one command, and Clear Formatting leaves the plain text: before, the second went inside the first, and on more paragraphs the last kept its size. With part of some coloured words, the others keep the colour. |
+| 2026-12-30 | 3.2 | Align Left works in a quote, in columns or in a table inside a centred block, and in the tables of figures, that Typst centres: before, it did nothing, and the bar said that they were on the left. |
+| 2026-12-30 | 1.4 | A paragraph made an item goes right under the other items: pressed twice, the button of the lists gives back the same text. |
+| 2026-12-30 | 2.5 | A table inserted before other text no longer leaves two empty lines in the code. |
+| 2026-12-30 | 1.11 | Enter and then Backspace in bold words give back the same code: when two paragraphs join, two texts with the same format become one. |
+| 2026-12-30 | 2.9 | Justify, with a formula on a line of its own in the selection, made it disappear from the page: Typst does not take one in a justified paragraph. |
+| 2026-12-30 | 1.2 | What is cut and pasted in the same place comes back exactly as it was. |
+| 2026-12-30 | 1.2 | After a table is pasted the caret is in the paragraph that follows, and a link or a note does not go on the line of the table. Paragraphs pasted in the middle of coloured or bold words keep their formats: before, they became plain text. A double click on a reference selects all of it. |
+| 2026-12-30 | 1.11 | Enter at the end of a heading, after choosing more formats for what comes next, no longer divides the heading from its label. Words cannot be dragged between the cells of a table, where they were lost. |
+| 2026-12-30 | 1.11 | In the model, not in the menus yet: paragraphs, items of a list and rows of a table in alphabetical order or from the last (`sort`), and more paragraphs made one, as for a text copied from a PDF (`join_paragraphs`). |
+| 2026-12-30 | 2.5 | Taking the colour off the cells no longer closes the program when the selection ends in a table inside a cell. |
+| 2026-12-30 | 1.11 | The arrows stop between a note, a reference or a formula at the end of a paragraph and the end of it, where a full stop or other words can be written: before, only the End key got there. |
+| 2026-12-30 | 1.11 | Backspace at the start of a description and Delete at the end of its term go from one to the other: before, they took away a space of the code that is not seen on the page. |
+| 2026-12-30 | 5.3 | Everything is reached from the keyboard: the menu under the right button keeps the selection, an image selected with the arrows takes another width, F6 and the arrows go through the outline, Alt+C and Alt+W choose how to search, F10 opens the menus in full screen too, Esc goes back to the page. |
+| 2026-12-30 | 5.3 | More contrast when the system asks for it; darker colours in the code panel; the caret does not blink if the system says so. |
+| 2026-12-30 | 5.3 | The page is a text field for screen readers: words, lines, caret, selection, changes. Tried in the tests through the bus of the screen readers, not yet with Orca. |
+| 2026-12-30 | 5.3 | Names for what had none, and the messages at the bottom are said by screen readers. |
+| 2026-12-30 | 5.3 | F10 opens the menus in full screen: with the bars out of sight nothing was seen. |

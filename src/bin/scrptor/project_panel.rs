@@ -41,6 +41,8 @@ pub struct ProjectPanel {
     lines: RefCell<Vec<Line>>,
     /// The file being written, as it is marked.
     active: RefCell<PathBuf>,
+    /// The program is changing the list, not the user.
+    updating: Cell<bool>,
     /// The part that the next command is about, if it was asked from the panel.
     chosen: Cell<Option<usize>>,
 }
@@ -172,6 +174,7 @@ impl ProjectPanel {
             list,
             lines: RefCell::default(),
             active: RefCell::default(),
+            updating: Cell::new(false),
             chosen: Cell::new(None),
         }
     }
@@ -187,15 +190,20 @@ impl ProjectPanel {
             };
             old.len() == new.len() && old.iter().map(looks).eq(new.iter().map(looks))
         };
+        self.updating.set(true);
         // Whoever is in the panel with the keys stays on the same file.
-        let focused = self.list.focus_child().is_some();
+        let focused = self.has_keys();
         let kept = self.selected().filter(|_| focused);
         if !same {
             while let Some(row) = self.list.row_at_index(0) {
                 self.list.remove(&row);
             }
             for line in &new {
-                self.list.append(&row(line));
+                let shown = gtk::ListBoxRow::builder().child(&row(line)).build();
+                let level = gtk::accessible::Property::Level(line.level as i32 + 1);
+                let name = gtk::accessible::Property::Label(&line.text);
+                shown.update_property(&[name, level]);
+                self.list.append(&shown);
             }
         }
         if !same || *self.active.borrow() != active {
@@ -228,6 +236,32 @@ impl ProjectPanel {
         if let Some(row) = row.filter(|_| focused && !same) {
             row.grab_focus();
         }
+        self.updating.set(false);
+    }
+
+    /// Whether the keyboard is in the list.
+    pub fn has_keys(&self) -> bool {
+        self.root.is_mapped() && self.list.focus_child().is_some_and(|row| row.has_focus())
+    }
+
+    /// Gives the keyboard to the current row; false if the panel is not seen.
+    pub fn focus(&self) -> bool {
+        let row = self.list.selected_row();
+        let row = row.or_else(|| self.list.row_at_index(0));
+        self.root.is_mapped() && row.is_some_and(|row| row.grab_focus())
+    }
+
+    /// A row was chosen with the arrows or with the right button.
+    pub fn connect_moved(self: &Rc<Self>, go: impl Fn(Line) + 'static) {
+        let panel = Rc::downgrade(self);
+        self.list.connect_row_selected(move |_, row| {
+            if let (Some(panel), Some(row)) = (panel.upgrade(), row)
+                && !panel.updating.get()
+                && let Some(line) = panel.line(row)
+            {
+                go(line);
+            }
+        });
     }
 
     pub fn line(&self, row: &gtk::ListBoxRow) -> Option<Line> {
@@ -242,7 +276,10 @@ impl ProjectPanel {
     /// The part that a command is about: the one it was asked on in the panel, or else the
     /// first with the file being written.
     pub fn part(&self) -> Option<usize> {
-        self.chosen.take()
+        let selected = || self.selected().map(|line| line.part);
+        self.chosen
+            .take()
+            .or_else(|| selected().filter(|_| self.has_keys()))
     }
 
     /// The right button and the keys give commands for the file of a row.
@@ -251,7 +288,18 @@ impl ProjectPanel {
         menu.set_has_arrow(false);
         menu.set_parent(&self.root);
         let panel = Rc::downgrade(self);
+        // Opened with the keys, it gives them back to the list.
+        let by_keys = Rc::new(Cell::new(false));
+        let opened = by_keys.clone();
         menu.connect_closed(move |_| {
+            if opened.take() {
+                let panel = panel.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(panel) = panel.upgrade() {
+                        panel.focus();
+                    }
+                });
+            }
             // The command comes after the menu is closed.
             let panel = panel.clone();
             glib::timeout_add_local_once(Duration::from_millis(300), move || {
@@ -287,6 +335,7 @@ impl ProjectPanel {
             if key == gdk::Key::Menu || (key == gdk::Key::F10 && shift) {
                 let bounds = row.compute_bounds(&panel.list);
                 let y = bounds.map_or(0.0, |b| b.y() + b.height() / 2.0);
+                by_keys.set(true);
                 panel.open_menu(&menu, &row, 40.0, y);
                 return glib::Propagation::Stop;
             }
@@ -304,7 +353,13 @@ impl ProjectPanel {
 
     fn open_menu(&self, menu: &gtk::PopoverMenu, row: &gtk::ListBoxRow, x: f32, y: f32) {
         self.list.select_row(Some(row));
-        self.chosen.set(self.line(row).map(|line| line.part));
+        let line = self.line(row);
+        self.chosen.set(line.as_ref().map(|line| line.part));
+        let commands = menus::chapters();
+        if line.is_some_and(|line| line.heading.is_some()) {
+            commands.prepend_section(None, &menus::sections());
+        }
+        menu.set_menu_model(Some(&commands));
         let point = graphene::Point::new(x, y);
         let point = self.list.compute_point(&self.root, &point);
         let (x, y) = point.map_or((0, 0), |p| (p.x() as i32, p.y() as i32));

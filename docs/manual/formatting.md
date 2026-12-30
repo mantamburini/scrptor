@@ -31,7 +31,7 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 **Copy Format** (Ctrl+Alt+Shift+C) takes the format of the word with the caret, or of the start of the selection: bold and the like, font, size, colour. **Paste Format** (Ctrl+Alt+Shift+V) gives it to other words, in place of theirs, as many times as needed.
 
-**Format > Clear Formatting** removes all of them from the selection or from the word.
+**Format > Clear Formatting** removes all of them, with font, size and colour, from the selection or from the word; the words around keep theirs.
 
 ## Lists
 

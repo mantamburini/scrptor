@@ -8,6 +8,7 @@ pub mod map;
 pub mod model;
 pub mod project;
 pub mod quick;
+pub mod reading;
 pub mod recovery;
 pub mod references;
 pub mod remembered;

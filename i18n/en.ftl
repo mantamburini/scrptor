@@ -174,6 +174,7 @@ style-heading-3 = Heading 3
 
 ## Toolbar
 
+page-name = Page of the document
 tip-new = New (Ctrl+N)
 tip-open = Open (Ctrl+O)
 tip-save = Save (Ctrl+S)

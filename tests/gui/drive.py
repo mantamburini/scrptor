@@ -18,6 +18,8 @@ import gi
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib  # noqa: E402
 
+import accessible  # noqa: E402
+
 PROGRAM = Path(__file__).parents[2] / "target/debug/scrptor"
 OUT = Path(sys.argv[1])
 START = '#set page(paper: "a4")\n#set text(lang: "en")\n\n= Trial\n\nFirst paragraph.\n\n#outline()\n'
@@ -2537,6 +2539,102 @@ def chapters(session: Session) -> None:
         program.wait(5)
 
 
+def chapters_by_keys(session: Session) -> None:
+    """The panel of a book without the mouse."""
+    book = small_book("chapters-keys-test")
+    program = session.start(book / "book.typ")
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        return " ".join(re.findall(r'include "chapters/(.*?)\.typ"', (book / "book.typ").read_text()))
+
+    try:
+        session.key("F9")
+        time.sleep(0.8)
+        session.key("F6")
+        session.key("Down")
+        time.sleep(0.5)
+        session.hold("Alt_L", "Down")
+        time.sleep(1)
+        session.picture(program, "64-moved.png")
+        assert saved() == "02-mill 01-river", saved()
+        # The keyboard is still on the same file.
+        session.hold("Alt_L", "Up")
+        time.sleep(1)
+        assert saved() == "01-river 02-mill", saved()
+        session.hold("Shift_L", "F10")
+        time.sleep(0.6)
+        session.picture(program, "64-menu.png")
+        session.key("Escape")
+        time.sleep(0.5)
+        session.key("Delete")
+        time.sleep(1)
+        session.picture(program, "64-taken.png")
+        assert saved() == "02-mill", saved()
+        session.key("Escape")
+        session.type("Z")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert "Z" in (book / "book.typ").read_text()
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def references_in_book(session: Session) -> None:
+    """References and citations between the files of a book, and its language."""
+    book = small_book("references-book-test")
+    main, river, mill = (book / n for n in ("book.typ", "chapters/01-river.typ", "chapters/02-mill.typ"))
+    (book / "books.bib").write_text(
+        "@book{stone, author={Someone, Invented}, title={Round Stones}, date={1999}, publisher={P}}\n"
+    )
+    main.write_text(main.read_text() + '\n#bibliography("books.bib")\n')
+    mill.write_text("= The Mill\n\ntree housse")
+    folder = Path(os.environ["XDG_DATA_HOME"]) / "scrptor" / "dictionaries"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "en.aff").write_text("SET UTF-8\nTRY aeiou\n")
+    (folder / "en.dic").write_text("3\nhouse\ntree\nthe\n")
+    program = session.start(mill, recover=True)
+    try:
+        session.key("Control_L", "End")
+        session.key("Left")
+        time.sleep(1)
+        # The word is wrong in the language of the main file.
+        session.hold("Shift_L", "F10")
+        time.sleep(0.6)
+        session.picture(program, "65-spelling.png")
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.8)
+        session.key("End")
+        session.type(" see ")
+        session.key("Control_L", "Alt_L", "r")
+        time.sleep(1.5)
+        session.picture(program, "65-places.png")
+        session.type("river")
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "Alt_L", "c")
+        time.sleep(1.5)
+        session.type("round")
+        time.sleep(0.5)
+        session.key("Return")
+        time.sleep(1)
+        session.picture(program, "65-cited.png")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        text = mill.read_text()
+        assert text.startswith("= The Mill\n\ntree house see #link(<"), text
+        assert text.endswith("#cite(<stone>)"), text
+        assert river.read_text().startswith("= The River <"), river.read_text()
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def search_in_book(session: Session) -> None:
     """Search and replace through the files, and the settings from a chapter."""
     book = small_book("search-book-test")
@@ -2776,7 +2874,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

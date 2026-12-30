@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use scrptor::engine::{Engine, Layout};
 use scrptor::map::Hit;
-use scrptor::model::{Alignment, Document, ListKind, Look, PLACEHOLDER, Position};
+use scrptor::model::{Alignment, Copied, Document, ListKind, Look, PLACEHOLDER, Position};
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
 use typst::layout::{Frame, FrameItem};
@@ -228,7 +228,11 @@ const COMMANDS: &[Command] = &[
     ("cut", |d, _| _ = d.cut()),
     ("cut, paste", |d, _| {
         if let Ok(copied) = d.cut() {
-            _ = d.paste(&copied);
+            // As from another place: in this one the text only comes back.
+            _ = d.paste(&Copied {
+                plain: format!("{} ", copied.plain),
+                ..copied
+            });
         }
     }),
     ("move to the end", |d, _| {
@@ -306,6 +310,9 @@ const COMMANDS: &[Command] = &[
             _ = d.correct(&range, "right");
         }
     }),
+    ("sort", |d, _| _ = d.sort(false)),
+    ("sort down", |d, _| _ = d.sort(true)),
+    ("join paragraphs", |d, _| _ = d.join_paragraphs()),
     ("select all", |d, _| d.select_all()),
     ("click", |d, l| click(d, l, 7919, false)),
     ("click elsewhere", |d, l| click(d, l, 104_729, false)),
@@ -414,7 +421,9 @@ fn judge(
             return String::new();
         }
         // It was already so.
-        let old = Document::new(&old_text);
+        let mut old = Document::new(&old_text);
+        // Without the mark of the caret, a label can have nothing to be of.
+        old.set_caret(old_text.len(), false);
         if e.split("; ").all(missing) && look(engine, &old).is_err() {
             return String::new();
         }
@@ -479,7 +488,8 @@ fn judge(
             if more == 0 {
                 return fail("the letter does not appear");
             }
-            let without = |all: &[Letter]| plain(all).replace('w', "");
+            // Words divided at the end of a line can change too.
+            let without = |all: &[Letter]| plain(all).replace(['w', '-', '\u{2010}'], "");
             if !old_text.contains("outline") && without(&new) != without(&old) {
                 return fail("other text changes");
             }
@@ -504,12 +514,30 @@ fn judge(
                 }
             }
         }
-        "cut, paste" if selected.is_some() => {
+        "cut" if selected.is_some() && doc.text() != old_text => {
+            let mut back = Document::new(&old_text);
+            let range = selected.clone().unwrap_or_default();
+            back.set_caret(range.start, false);
+            back.set_caret(range.end, true);
+            // Without the formats that were not used.
+            let text = back.text().to_owned();
+            if let Ok(copied) = back.cut()
+                && (back.paste(&copied).is_err() || back.text() != text)
+            {
+                return fail("pasted in the same place, it does not come back");
+            }
+        }
+        // In code the words are pasted without their formats.
+        "cut, paste" if selected.is_some() && doc.in_raw().is_none() => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }
             let paragraphs = |t: &str| t.split("\n\n").filter(|p| !p.trim().is_empty()).count();
-            if paragraphs(doc.text()) != paragraphs(&old_text) {
+            // From the middle of a note or of a cell to the text around, the place to paste
+            // is not inside of it any more.
+            if !selected_words.contains(['[', ']'])
+                && paragraphs(doc.text()) != paragraphs(&old_text)
+            {
                 return fail("paragraphs are joined or divided");
             }
         }
@@ -520,6 +548,9 @@ fn judge(
             if !old_text.contains("outline")
                 && plain(&new).replace(['•', '‣'], "") != plain(&old).replace(['•', '‣'], "")
                 && !old_text.contains("+ ")
+                && !old_text.contains("4. ")
+                // The heading left above has a number too.
+                && !old_text.contains("numbering")
             {
                 return fail("text appears or disappears");
             }
@@ -572,13 +603,14 @@ fn judge(
                     && old_text[old_caret..]
                         .trim_start_matches(' ')
                         .starts_with('\n');
-                if a == b && !phantom && doc.alignment() == Alignment::Left {
+                // The last line of a note is always at the bottom of the page.
+                if a == b && !phantom && doc.alignment() == Alignment::Left && !doc.in_footnote() {
                     return fail("the caret moves in the text but not on the page");
                 }
             }
         }
         "bold" | "italic" | "size" | "heading 1" | "heading 2" | "normal" | "bullets"
-        | "numbers" | "center" | "align left" | "quote" => {
+        | "numbers" | "center" | "align left" | "quote" | "sort" | "sort down" => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }

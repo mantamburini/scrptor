@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
+use gtk::accessible::Property;
 use gtk::prelude::*;
 
 use crate::code_colors::Colors;
@@ -95,7 +96,7 @@ impl CodePanel {
             .right_margin(8)
             .accepts_tab(true)
             .build();
-        view.update_property(&[gtk::accessible::Property::Label(&tr("code-title"))]);
+        view.update_property(&[Property::Label(&tr("code-title"))]);
         let scroller = gtk::ScrolledWindow::builder()
             .child(&view)
             .vexpand(true)
@@ -121,6 +122,7 @@ impl CodePanel {
             .max_children_per_line(12)
             .visible(false)
             .build();
+        pieces.update_property(&[Property::Label(&tr("formula-title"))]);
         root.append(&head);
         root.append(&pieces);
         root.append(&scroller);
@@ -149,6 +151,9 @@ impl CodePanel {
                 .tooltip_text(piece.replace('|', ""))
                 .css_classes(["flat"])
                 .build();
+            // The code is read better than its picture.
+            let code = piece.replace('|', "");
+            button.update_property(&[Property::Label(code.trim())]);
             let panel = Rc::downgrade(self);
             button.connect_clicked(move |_| {
                 if let Some(panel) = panel.upgrade() {
