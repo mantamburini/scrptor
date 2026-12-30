@@ -2131,11 +2131,11 @@ fn a_command_does_not_select_anything() {
     check(
         "#align(center)[\n  #text(red)[a] \\\n\n  *b #h(1em) è| c*\n]",
         |d| {
-            d.set_alignment(Alignment::Center).unwrap();
+            d.set_alignment(Alignment::Right).unwrap();
             assert_eq!(d.selection(), None);
             d.insert("w").unwrap();
         },
-        "#align(center)[\n  #text(red)[a] \\ ]\n\n#align(center)[*b #h(1em) èw| c*\n]",
+        "#align(center)[\n  #text(red)[a] \\ ]\n\n#align(right)[*b #h(1em) èw| c*\n]",
     );
 }
 
@@ -2788,6 +2788,31 @@ fn delete_at_the_end_brings_the_words_below() {
         "- #text(red)[b|]#text(red)[d]",
     );
     check("- #text(red)[b|]\n- d", delete, "- #text(red)[b|]d");
+}
+
+#[test]
+fn lists_and_headings_right_after_a_bracket() {
+    let bullets = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    let title = |d: &mut Document| d.set_heading(1).unwrap();
+    let table = |cell: &str| format!("#table(columns: 2, [{cell}], [b])");
+    check(&table("- a|"), bullets, &table("a|"));
+    check(&table("- a|"), title, &table("= a|"));
+    check("#align(center)[- a|]", bullets, "#align(center)[a|]");
+    check("#align(center)[- a|]", title, "#align(center)[= a|]");
+    check("  - a\n  - b|", title, "  - a\n  = b|");
+}
+
+#[test]
+fn an_alignment_that_is_there_already() {
+    let center = |d: &mut Document| d.set_alignment(Alignment::Center).unwrap();
+    let from = "#align(center)[a\n\nb|\n\nc]";
+    check(from, center, from);
+}
+
+#[test]
+fn delete_at_the_end_of_a_quote() {
+    let from = "#quote(block: true)[a\n\nb|]\n\nc *d*\n\ne";
+    check(from, delete, "#quote(block: true)[a\n\nb|c *d*]\n\ne");
 }
 
 #[test]

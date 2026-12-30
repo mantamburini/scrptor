@@ -1669,6 +1669,34 @@ impl Document {
             // A note that ends the document.
             return self.select_code(origin).map_err(|_| Refusal::Nothing);
         }
+        // The paragraph under a quote joins it.
+        if let Some((quote, content)) = self.call_around("quote")
+            && self.text()[origin..content.end].trim().is_empty()
+            && quote.end <= next
+        {
+            let root = LinkedNode::new(self.source.root());
+            let below = after(&root, quote.start).and_then(|hash| {
+                let markup = hash.parent()?;
+                let rest = &self.text()[quote.end..markup.range().end];
+                let start = quote.end + rest.len() - rest.trim_start().len();
+                let below = blocks(self.text(), markup, &(start..start));
+                below.into_iter().find(|b| b.start == start)
+            });
+            let simple = |b: &Block| {
+                let call = after(&root, b.start + 1).and_then(|l| ancestor_call(&l, b.start + 1));
+                let statement =
+                    after(&root, b.start + 1).is_some_and(|l| ancestor(&l, is_statement).is_some());
+                !b.marked && !statement && !call.is_some_and(|c| is_block_call(&c))
+            };
+            if let Some(below) = below.filter(simple) {
+                let words = self.text()[below.start..below.end].to_owned();
+                let edits = vec![
+                    Edit::new(origin..content.end, words),
+                    Edit::new(quote.end..below.end, ""),
+                ];
+                return self.commit(edits, Some(origin), false);
+            }
+        }
         let root = LinkedNode::new(self.source.root());
         // What is in another cell, or out of the table, does not come in this one.
         let cell = |pos| tables::at(&root, pos).map(|(_, cell)| cell);
@@ -2503,6 +2531,9 @@ impl Document {
     fn apply_alignment(&mut self, alignment: Alignment) -> Outcome {
         let open = format!("#align({})[", alignment.code());
         if let Some((call, content)) = self.align_call() {
+            if alignment != Alignment::Left && self.alignment() == alignment {
+                return Ok(());
+            }
             if let Some(edits) = self.split_alignment(alignment, &call, &content) {
                 // The spaces at the end of the paragraph go away: the caret stays in it.
                 if self.selection().is_none()
@@ -3923,9 +3954,11 @@ impl Document {
                 format!("{sign} ")
             };
             if block.marked {
-                let column = text[..block.start].rfind('\n').map_or(0, |i| i + 1);
+                let inner = after(&root, block.start)
+                    .and_then(|l| ancestor(&l, |k| ListKind::of(k).is_some()))
+                    .and_then(|item| ancestor(item.parent()?, |k| ListKind::of(k).is_some()));
                 if block.level == 0
-                    && (column != block.start || text[block.body..block.end].contains('\n'))
+                    && (inner.is_some() || text[block.body..block.end].contains('\n'))
                 {
                     nested = true;
                     continue;
@@ -4049,6 +4082,11 @@ impl Document {
         if found.iter().all(|u| u.kind == Some(kind)) {
             for (i, unit) in found.iter().enumerate() {
                 let line = text[..unit.start].rfind('\n').map_or(0, |i| i + 1);
+                // Right after the bracket of a cell or of a command there is no line.
+                let line = match text[line..unit.start].trim().is_empty() {
+                    true => line,
+                    false => unit.start,
+                };
                 let head = &text[..line];
                 let lone = head.trim().is_empty()
                     || head.ends_with("\n\n")
