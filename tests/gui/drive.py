@@ -1506,7 +1506,7 @@ def sorting(session: Session) -> None:
     program = session.start(document)
 
     def command(letters: str) -> str:
-        session.key("Alt_L", "e")
+        session.hold("Alt_L", "e")
         time.sleep(0.5)
         for letter in letters:
             session.key(letter)
@@ -1516,7 +1516,7 @@ def sorting(session: Session) -> None:
         return document.read_text()
 
     try:
-        session.key("Alt_L", "e")
+        session.hold("Alt_L", "e")
         time.sleep(0.6)
         session.picture(program, "95-edit-menu.png")
         session.key("Escape")
