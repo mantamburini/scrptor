@@ -1251,9 +1251,11 @@ fn write_blocks(markup: &LinkedNode, out: &mut String) {
             SyntaxKind::FuncCall => {
                 let name = call_name(child).unwrap_or_default();
                 match name.as_str() {
-                    "align" | "par" | "block" => {
+                    "align" | "par" | "block" | "columns" | "place" | "pad" | "rect" => {
                         end(&mut inline, out);
-                        body(child).inspect(|b| write_blocks(b, out));
+                        let mut words = String::new();
+                        body(child).inspect(|b| write_blocks(b, &mut words));
+                        out.push_str(&aligned(child, &name, &words));
                     }
                     "quote" => {
                         end(&mut inline, out);
@@ -1273,6 +1275,101 @@ fn write_blocks(markup: &LinkedNode, out: &mut String) {
     }
     end(&mut inline, out);
 }
+
+/// The paragraphs of an `#align`, of a `#place` or of a justified `#par`, on their side.
+fn aligned(call: &LinkedNode, name: &str, words: &str) -> String {
+    let Some(args) = call.children().find(|c| c.kind() == SyntaxKind::Args) else {
+        return words.to_owned();
+    };
+    let code: String = args
+        .children()
+        .take_while(|c| c.kind() != SyntaxKind::ContentBlock)
+        .map(|c| c.full_text().to_string())
+        .collect();
+    let code = code.replace(' ', "");
+    let sides = ["center", "right", "end", "left", "start"];
+    let side = match name {
+        "par" => code.contains("justify:true").then_some("justify"),
+        "align" | "place" => sides.into_iter().find(|side| {
+            let parts = |c: char| !c.is_ascii_alphabetic();
+            code.split(',')
+                .next()
+                .is_some_and(|first| first.split(parts).any(|w| w == *side))
+        }),
+        _ => None,
+    };
+    let side = match side {
+        None => return words.to_owned(),
+        Some("end") => "right",
+        Some("start") => "left",
+        Some(side) => side,
+    };
+    // What has a side of its own keeps it.
+    let mut out = words.to_owned();
+    for tag in ["p", "h1", "h2", "h3", "h4", "h5", "h6"] {
+        let new = format!("<{tag} style=\"text-align:{side}\">");
+        out = out.replace(&format!("<{tag}>"), &new);
+    }
+    out
+}
+
+/// The size, the colour and the font of a `#text`, in CSS.
+fn look_of(call: &LinkedNode) -> String {
+    let Some(args) = call.children().find(|c| c.kind() == SyntaxKind::Args) else {
+        return String::new();
+    };
+    let value = |name: &str, plain: fn(SyntaxKind) -> bool| {
+        let value = named(&args, name).map(|(_, value)| value);
+        let value = value.or_else(|| args.children().find(|c| plain(c.kind())))?;
+        Some(value.full_text().to_string())
+    };
+    let mut rules = Vec::new();
+    if let Some(size) = value("size", |k| k == SyntaxKind::Numeric)
+        && size
+            .strip_suffix("pt")
+            .is_some_and(|n| n.parse::<f32>().is_ok())
+    {
+        rules.push(format!("font-size:{size}"));
+    }
+    let plain = |k| matches!(k, SyntaxKind::Ident | SyntaxKind::FuncCall);
+    if let Some(colour) = value("fill", plain) {
+        let written = colour
+            .split('"')
+            .nth(1)
+            .filter(|_| colour.starts_with("rgb("));
+        let known = COLOURS.iter().find(|(name, _)| *name == colour);
+        if let Some(colour) = known.map(|(_, hex)| *hex).or(written) {
+            rules.push(format!("color:{}", text(colour)));
+        }
+    }
+    let family = value("font", |k| k == SyntaxKind::Str);
+    if let Some(family) = family.as_ref().and_then(|f| f.split('"').nth(1)) {
+        rules.push(format!("font-family:'{}'", text(family).replace('\'', "")));
+    }
+    rules.join(";")
+}
+
+/// The colours that Typst knows by name.
+const COLOURS: [(&str, &str); 18] = [
+    ("black", "#000000"),
+    ("gray", "#aaaaaa"),
+    ("silver", "#dddddd"),
+    ("white", "#ffffff"),
+    ("navy", "#001f3f"),
+    ("blue", "#0074d9"),
+    ("aqua", "#7fdbff"),
+    ("teal", "#39cccc"),
+    ("eastern", "#239dad"),
+    ("purple", "#b10dc9"),
+    ("fuchsia", "#f012be"),
+    ("maroon", "#85144b"),
+    ("red", "#ff4136"),
+    ("orange", "#ff851b"),
+    ("yellow", "#ffdc00"),
+    ("olive", "#3d9970"),
+    ("green", "#2ecc40"),
+    ("lime", "#01ff70"),
+];
 
 fn write_inline(markup: &LinkedNode, out: &mut String) {
     for child in markup.children() {
@@ -1375,7 +1472,15 @@ fn write_call(call: &LinkedNode, out: &mut String) {
                 }
             }
         }
-        Some("text" | "box" | "highlight" | "overline" | "smallcaps" | "align" | "par") => {
+        Some("text") => {
+            let look = look_of(call);
+            if look.is_empty() {
+                body(call).inspect(|b| write_inline(b, out));
+            } else {
+                write_tag("span", &format!(" style=\"{look}\""), call, out);
+            }
+        }
+        Some("box" | "highlight" | "overline" | "smallcaps" | "align" | "par") => {
             body(call).inspect(|b| write_inline(b, out));
         }
         Some("h") => out.push(' '),

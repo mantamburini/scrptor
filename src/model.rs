@@ -2848,14 +2848,15 @@ impl Document {
         }
         let alone = copied.typst.trim();
         let alone_calls = ["#pagebreak(", "#outline("];
-        if alone_calls.iter().any(|call| alone.starts_with(call))
-            && end_of_code(alone) == Some(alone.len())
-        {
+        let is_call = alone_calls.iter().any(|call| alone.starts_with(call))
+            && end_of_code(alone) == Some(alone.len());
+        if is_call || is_figure(alone) {
             return self.as_one_step(|d| {
                 if d.selection().is_some() {
                     d.delete_selection()?;
                 }
-                d.insert_block(alone)
+                let code = d.without_known_labels(alone);
+                d.insert_block(&code)
             });
         }
         let rich = self.as_one_step(|d| {
@@ -7666,6 +7667,15 @@ fn line_start(root: &LinkedNode, mark: &Range<usize>) -> usize {
         .and_then(|l| marker_before(root, &l))
         .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
         .map_or(mark.start, |m| m.offset())
+}
+
+/// Whether some code is only a figure, with its label: it is not a word of a line.
+fn is_figure(code: &str) -> bool {
+    code.starts_with("#figure(")
+        && end_of_code(code).is_some_and(|end| {
+            let label = code[end..].trim();
+            label.is_empty() || label.starts_with('<') && label.find('>') == Some(label.len() - 1)
+        })
 }
 
 /// Whether a text of another program is of more paragraphs, with the end of the last one.

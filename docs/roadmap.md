@@ -382,3 +382,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | The first word of an item or of a heading, carried elsewhere with the mouse, leaves the item or the heading as it is; the first word of a paragraph no longer takes the first letter of the next one with it. |
 | 2026-12-31 | 4.6 | The selected text is dragged from a file of a book to another, and one Undo brings it back. A selection that goes on the text of another file has all of its own up to the edge: before, it stopped in the middle of the last line. |
 | 2026-12-31 | 1.2 | Whole paragraphs copied from another program and pasted before other words stay paragraphs: before, the last one was joined to the words that followed. |
+| 2026-12-31 | 1.4, 2.8 | A figure or a table dragged or pasted in the middle of a line goes between two paragraphs, the closest place to the pointer, and leaves no empty lines where it was: before, it was written in the line and broke the list it fell in. |
+| 2026-12-31 | 1.2 | What is copied takes to other programs alignment, sizes, colours and fonts too, and the title over the columns, that was lost. |

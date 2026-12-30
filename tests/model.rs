@@ -4295,6 +4295,49 @@ fn a_selection_from_outside_has_the_whole_table() {
 }
 
 #[test]
+fn a_figure_goes_between_the_paragraphs() {
+    let text = "One par.\n\n#figure(image(\"b.svg\"), caption: [Cap]) <fig>\n\nTwo par.\n\n- first\n- second";
+    let figure = "#figure(image(\"b.svg\"), caption: [Cap]) <fig>";
+    let carry = |target: &str| {
+        let mut d = Document::new(text);
+        let code = d.code_at(text.find("#figure").unwrap() + 1).unwrap();
+        d.select_object(&code);
+        d.carry(text.find(target).unwrap(), false).unwrap();
+        let now = d.text().to_owned();
+        d.undo();
+        assert_eq!(d.text(), text);
+        now.replace(figure, "FIG")
+    };
+    let list = "- first\n- second";
+    assert_eq!(
+        carry("e par."),
+        format!("FIG\n\nOne par.\n\nTwo par.\n\n{list}")
+    );
+    assert_eq!(
+        carry("Two"),
+        format!("One par.\n\nFIG\n\nTwo par.\n\n{list}")
+    );
+    assert_eq!(
+        carry(".\n\n-"),
+        format!("One par.\n\nTwo par.\n\nFIG\n\n{list}")
+    );
+    assert_eq!(
+        carry("econd"),
+        "One par.\n\nTwo par.\n\n- first\n\nFIG\n\n- second"
+    );
+    // Pasted in the middle of a line it divides it.
+    let copied = Copied {
+        plain: "Cap".to_owned(),
+        typst: "#figure(image(\"b.svg\"))".to_owned(),
+    };
+    check(
+        "Some |words",
+        |d| paste(d, &copied),
+        "Some \n\n#figure(image(\"b.svg\"))\n\n|words",
+    );
+}
+
+#[test]
 fn whole_paragraphs_do_not_join_what_follows() {
     // With its end, a paragraph copied from Word stays one.
     let html = "<p>One</p><p>Two <b>b</b></p>";

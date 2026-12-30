@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use super::{Copied, Document, Edit, Outcome, Refusal};
+use typst::syntax::LinkedNode;
+
+use super::{Copied, Document, Edit, Outcome, Refusal, blocks, is_figure};
 
 impl Document {
     /// Selects from the word or the paragraph `origin` to the one at `pos`, whole.
@@ -52,12 +54,17 @@ impl Document {
             && !copied.plain.contains('\n')
             && wordy(copied.plain.chars().next())
             && wordy(copied.plain.chars().next_back());
+        let figure = self.area().is_none() && is_figure(copied.typst.trim());
         if copy {
             return Ok(Carried { copied, words });
         }
         self.as_one_step(|d| {
             d.delete_selection()?;
             let at = d.caret;
+            // Where a figure was no empty line is left.
+            if figure && d.text()[..at].ends_with("\n\n") && d.text()[at..].starts_with("\n\n") {
+                return d.commit(vec![Edit::new(at..at + 2, "")], Some(at), false);
+            }
             let near = |c: Option<char>| c.is_none_or(|c| c == ' ' || c == '\n');
             let (before, after) = d.text().split_at(at);
             // The space after the sign of a heading or of an item is not between words.
@@ -88,6 +95,33 @@ impl Document {
         self.set_caret(target, false);
         // A format left empty goes away with the caret.
         let target = self.caret;
+        if is_figure(carried.copied.typst.trim()) {
+            // Between two paragraphs, where the pointer is closer.
+            let root = LinkedNode::new(self.source.root());
+            let markup = self.enclosing_markup(&root);
+            if let Some(b) = blocks(self.text(), &markup, &(target..target)).first() {
+                let start = target.saturating_sub(b.body) < b.end.saturating_sub(target);
+                // Between two items it is after the first of them.
+                let above = self.text()[..b.start].trim_end_matches(' ');
+                let above = above.strip_suffix('\n').filter(|t| !t.ends_with('\n'));
+                let edge = match above {
+                    Some(above) if start && b.marked => above.trim_end().len(),
+                    _ if start => b.body,
+                    _ => b.end,
+                };
+                self.set_caret(edge, false);
+            }
+            return self.as_one_step(|d| {
+                d.paste(&carried.copied)?;
+                let (before, after) = d.text().split_at(d.caret);
+                let at = before.len();
+                let lines = after.len() - after.trim_start_matches('\n').len();
+                if !before.ends_with("\n\n") || lines == 0 || lines == after.len() {
+                    return Ok(());
+                }
+                d.commit(vec![Edit::new(at..at + lines, "")], Some(at), false)
+            });
+        }
         let mut copied = carried.copied.clone();
         let (before, after) = self.text().split_at(target);
         let ends = wordy(after.chars().next());

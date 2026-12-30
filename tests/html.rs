@@ -152,6 +152,17 @@ fn back_to_html() {
         "<table><tr><td>a</td><td>b</td></tr><tr><td colspan=\"2\">c</td></tr></table><p>d</p>",
     );
     check(
+        "#place(top + center, float: true)[= T\n\nA]\n\n#align(right)[r]\n\n#par(justify: true)[j]",
+        "<h1 style=\"text-align:center\">T</h1><p style=\"text-align:center\">A</p>\
+         <p style=\"text-align:right\">r</p><p style=\"text-align:justify\">j</p>",
+    );
+    check("#columns(2)[a\n\nb]", "<p>a</p><p>b</p>");
+    check(
+        "#text(size: 14pt, fill: rgb(\"#ff0000\"))[a] #text(red)[b] #text(font: \"Arial\")[c] #text(lang: \"it\")[d]",
+        "<p><span style=\"font-size:14pt;color:#ff0000\">a</span> <span style=\"color:#ff4136\">b</span> \
+         <span style=\"font-family:'Arial'\">c</span> d</p>",
+    );
+    check(
         "#link(\"https://a.org\")[x] #set text(red)",
         "<p><a href=\"https://a.org\">x</a></p>",
     );
