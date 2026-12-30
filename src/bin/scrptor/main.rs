@@ -2,8 +2,10 @@
 
 mod code_colors;
 mod code_panel;
+mod file_tree;
 mod find_bar;
 mod gallery;
+mod go_to_file;
 mod help;
 mod i18n;
 mod menus;
@@ -42,6 +44,8 @@ fn main() -> glib::ExitCode {
             ("win.new", "<Ctrl>n"),
             ("win.template", "<Ctrl><Shift>t"),
             ("win.open", "<Ctrl>o"),
+            ("win.open-folder", "<Ctrl><Shift>o"),
+            ("win.go-to-file", "<Ctrl><Alt>o"),
             ("win.save", "<Ctrl>s"),
             ("win.save-as", "<Ctrl><Shift>s"),
             ("win.undo", "<Ctrl>z"),

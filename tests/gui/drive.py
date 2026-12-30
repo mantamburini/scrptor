@@ -2824,6 +2824,301 @@ def chapters_by_keys(session: Session) -> None:
         program.wait(5)
 
 
+def open_folder(session: Session) -> None:
+    """A folder in the window: its files beside the page, and all as it was the next time."""
+    folder = small_book("folder-test")
+    (folder / "notes").mkdir()
+    (folder / "notes/ideas 10.typ").write_text("Ten")
+    (folder / "notes/ideas 2.typ").write_text("Two words")
+    (folder / "book.pdf").write_text("made")
+    (folder / ".hidden").write_text("")
+    program = session.start(folder)
+    try:
+        # The main file opens by itself, with the folders closed over it.
+        session.picture(program, "110-folder.png")
+        session.key("F6")
+        session.key("Up")
+        session.key("Right")  # opens the notes
+        time.sleep(0.5)
+        session.key("Down")
+        session.picture(program, "110-notes.png")
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "Right")
+        session.type(" good")
+        session.picture(program, "110-unsaved.png")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "notes/ideas 2.typ").read_text().strip() == "Two good words"
+        # A chapter opens in its book.
+        session.key("F6")
+        for _ in range(4):
+            session.key("Up")
+        session.key("Right")
+        time.sleep(0.5)
+        session.key("Down")
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "Down")
+        session.type("Slow ")
+        session.picture(program, "110-chapter.png")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        river = folder / "chapters/01-river.typ"
+        assert "\n\nSlow Water" in river.read_text(), repr(river.read_text())
+        assert program.poll() is None, "the program crashed"
+        assert not [p for p in folder.rglob("*") if p.name.startswith(".") and p.name != ".hidden"]
+    finally:
+        program.terminate()
+        program.wait(5)
+    # From the last files: the same chapter, the same place, the same folders open.
+    program = session.start(recover=True)
+    try:
+        session.hold("Alt_L", "f")
+        time.sleep(0.5)
+        session.key("r")
+        time.sleep(0.8)
+        session.picture(program, "110-recent.png")
+        session.key("Return")
+        time.sleep(2)
+        session.type("clear ")
+        session.picture(program, "110-again.png")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert "Slow clear Water" in river.read_text(), repr(river.read_text())
+        # Without the folder, the panel is what it was before.
+        session.hold("Alt_L", "f")
+        time.sleep(0.4)
+        session.key("l")
+        time.sleep(0.8)
+        session.picture(program, "110-closed.png")
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def folder_names(session: Session) -> None:
+    """New files, other names and the trash, in the tree of a folder."""
+    folder = small_book("folder-names-test")
+    (folder / "sources.bib").write_text("")
+    (folder / "plan.typ").write_text('See #link("sources.bib")[the sources].')
+    program = session.start(folder)
+    try:
+        session.key("F6")
+        # Beside the main file, that is selected.
+        session.hold("Shift_L", "F10")
+        time.sleep(0.5)
+        session.picture(program, "111-menu.png")
+        session.key("n")
+        time.sleep(0.6)
+        session.type("plan")
+        session.key("Return")
+        session.picture(program, "111-taken-name.png")
+        session.type(" b")
+        session.key("Return")
+        time.sleep(1.2)
+        session.type("Words")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        session.picture(program, "111-new.png")
+        assert (folder / "plan b.typ").read_text().strip() == "Words"
+        # Another name for the file that is open: one goes on writing in it.
+        session.key("F6")
+        session.key("F2")
+        time.sleep(0.6)
+        session.type("last plan")
+        session.key("Return")
+        time.sleep(1)
+        session.key("Escape")
+        session.key("Control_L", "End")
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        session.picture(program, "111-renamed.png")
+        assert (folder / "last plan.typ").read_text().strip() == "Words!"
+        assert not (folder / "plan b.typ").exists()
+        # A chapter of a book that is not open: the book knows its new name.
+        session.key("F6")
+        session.key("Up")
+        session.key("Up")
+        session.key("Right")
+        time.sleep(0.5)
+        session.key("Down")
+        session.key("F2")
+        time.sleep(0.6)
+        session.picture(program, "111-renaming.png")
+        session.type("stream")
+        session.key("Return")
+        time.sleep(1)
+        session.picture(program, "111-chapter.png")
+        assert (folder / "chapters/stream.typ").exists()
+        assert '"chapters/stream.typ"' in (folder / "book.typ").read_text()
+        # What another program makes appears, and what it takes away goes.
+        (folder / "chapters/99-made-outside.typ").write_text("")
+        (folder / "sources.bib").unlink()
+        time.sleep(1.2)
+        session.picture(program, "111-outside.png")
+        # To the trash, after a question.
+        session.key("Delete")
+        time.sleep(0.8)
+        session.picture(program, "111-question.png")
+        session.key("Escape")
+        time.sleep(0.6)
+        assert (folder / "chapters/stream.typ").exists()
+        session.key("Delete")
+        time.sleep(0.8)
+        session.key("Return")
+        time.sleep(1.2)
+        session.picture(program, "111-trash.png")
+        assert not (folder / "chapters/stream.typ").exists()
+        trash = Path(session.env["XDG_DATA_HOME"]) / "Trash/files"
+        assert (trash / "stream.typ").exists(), list(trash.glob("*"))
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def folder_with_a_book(session: Session) -> None:
+    """The files of the book that is open: other names, the trash, what is not saved."""
+    folder = small_book("folder-book-test")
+    book, chapters = folder / "book.typ", folder / "chapters"
+    (folder / "alone.typ").write_text("Alone")
+    program = session.start(folder)
+
+    def save() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.9)
+        return " ".join(re.findall(r'include "(.*?)\.typ"', book.read_text()))
+
+    def rename(name: str) -> None:
+        session.key("F2")
+        time.sleep(0.6)
+        session.type(name)
+        session.key("Return")
+        time.sleep(1.2)
+
+    try:
+        session.key("Control_L", "End")
+        session.type("!")
+        # The folder has files that are open: nothing is done, and the reason is said.
+        session.click(110, 186, 0x111)
+        session.key("r")
+        time.sleep(0.6)
+        session.type("parts")
+        session.key("Return")
+        time.sleep(0.8)
+        session.picture(program, "113-refused.png")
+        assert chapters.exists()
+        # A chapter, with the mouse on the row and the keys after it.
+        session.click(120, 246)
+        time.sleep(1)
+        session.key("F6")
+        rename("wheel")
+        session.picture(program, "113-chapter.png")
+        assert (chapters / "wheel.typ").exists() and not (chapters / "02-mill.typ").exists()
+        assert '"chapters/wheel.typ"' in book.read_text(), book.read_text()
+        # Undo gives the old name back, on disk too.
+        session.key("Escape")
+        session.key("Control_L", "z")
+        time.sleep(1.2)
+        assert (chapters / "02-mill.typ").exists() and '"chapters/02-mill.typ"' in book.read_text()
+        session.picture(program, "113-undone.png")
+        # The main file: the book goes on with the other name.
+        session.click(110, 306)
+        time.sleep(1)
+        session.key("F6")
+        rename("valley")
+        session.picture(program, "113-main.png")
+        book = folder / "valley.typ"
+        assert book.exists() and not (folder / "book.typ").exists()
+        session.key("Escape")
+        session.key("Control_L", "Home")
+        session.type("Green ")
+        assert save() == "chapters/01-river chapters/02-mill", save()
+        assert "Green The Valley" in book.read_text(), repr(book.read_text())
+        # A chapter goes to the trash and out of the book.
+        session.click(120, 216)
+        time.sleep(1)
+        session.type("X")
+        session.key("F6")
+        session.key("Delete")
+        time.sleep(0.8)
+        session.picture(program, "113-question.png")
+        session.key("Return")
+        time.sleep(1.5)
+        session.picture(program, "113-trash.png")
+        assert not (chapters / "01-river.typ").exists()
+        assert save() == "chapters/02-mill", save()
+        assert not (chapters / "01-river.typ").exists(), "it was written again"
+        # With something that is not saved, going to another document asks.
+        session.key("Escape")
+        session.key("Control_L", "Home")
+        session.type("Very ")
+        session.click(110, 246)
+        time.sleep(1)
+        session.picture(program, "113-unsaved.png")
+        session.key("Return")
+        time.sleep(1.5)
+        session.picture(program, "113-alone.png")
+        assert "Very Green" in book.read_text(), repr(book.read_text())
+        # The file that is open goes to the trash: an empty document is left.
+        session.key("F6")
+        session.key("Delete")
+        time.sleep(0.8)
+        session.key("Return")
+        time.sleep(1.5)
+        session.picture(program, "113-empty.png")
+        assert not (folder / "alone.typ").exists()
+        session.key("Escape")
+        session.type("New")
+        time.sleep(0.5)
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def go_to_file(session: Session) -> None:
+    """A file of the folder by some letters, and back to the one before with Enter."""
+    folder = small_book("go-to-test")
+    (folder / "letter.typ").write_text("Dear friend")
+    program = session.start(folder)
+
+    def go(letters: str) -> None:
+        session.key("Control_L", "Alt_L", "o")
+        time.sleep(1)
+        session.type(letters)
+        if letters:
+            session.picture(program, f"112-{letters}.png")
+        session.key("Return")
+        time.sleep(1.2)
+
+    try:
+        go("lttr")
+        session.type("My ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "letter.typ").read_text().strip() == "My Dear friend"
+        go("")
+        session.key("Control_L", "Home")
+        session.type("Green ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert "Green The Valley" in (folder / "book.typ").read_text()
+        # Back in the letter the caret is where it was.
+        go("")
+        session.type("very ")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "letter.typ").read_text().strip() == "My very Dear friend"
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def references_in_book(session: Session) -> None:
     """References and citations between the files of a book, and its language."""
     book = small_book("references-book-test")
@@ -3445,7 +3740,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

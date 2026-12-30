@@ -13,6 +13,8 @@ use crate::menus;
 
 pub struct Outline {
     pub root: gtk::Box,
+    /// What is at the top: the name of the panel.
+    pub title: gtk::Label,
     pub list: gtk::ListBox,
     pub scroller: gtk::ScrolledWindow,
     /// The headings shown.
@@ -67,6 +69,7 @@ impl Outline {
         root.append(&scroller);
         Self {
             root,
+            title,
             list,
             scroller,
             headings: RefCell::default(),
