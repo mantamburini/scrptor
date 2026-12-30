@@ -2542,6 +2542,10 @@ impl Document {
 
     /// Aligns the selected paragraphs. Left is how they are without a command.
     pub fn set_alignment(&mut self, alignment: Alignment) -> Outcome {
+        let done = |d: &Self| d.alignment() == alignment;
+        if let Some(outcome) = self.on_cells(done, |d| d.apply_alignment(alignment)) {
+            return outcome;
+        }
         self.on_paragraphs(|d| d.apply_alignment(alignment))
     }
 
@@ -2916,6 +2920,9 @@ impl Document {
 
     /// Makes a block quote of the selected paragraphs, or takes them out of it.
     pub fn toggle_quote(&mut self) -> Outcome {
+        if let Some(outcome) = self.on_cells(Self::in_quote, Self::apply_quote) {
+            return outcome;
+        }
         self.on_paragraphs(|d| d.apply_quote())
     }
 
@@ -3911,6 +3918,10 @@ impl Document {
         if self.in_header() {
             return Err(Refusal::Code);
         }
+        let done = |d: &Self| d.heading_level() == level;
+        if let Some(outcome) = self.on_cells(done, |d| d.apply_heading(level)) {
+            return outcome;
+        }
         self.on_paragraphs(|d| d.apply_heading(level))
     }
 
@@ -4068,6 +4079,10 @@ impl Document {
     /// Turns the selected paragraphs into a list, changes its kind or, if they already
     /// are such a list, turns them back into paragraphs.
     pub fn toggle_list(&mut self, kind: ListKind) -> Outcome {
+        let done = |d: &Self| d.list_kind() == Some(kind);
+        if let Some(outcome) = self.on_cells(done, |d| d.apply_list(kind)) {
+            return outcome;
+        }
         self.on_paragraphs(|d| d.apply_list(kind))
     }
 
@@ -4239,6 +4254,77 @@ impl Document {
         };
         let ends = (place(self.caret), place(self.anchor));
         self.commit_at(edits, Some(ends), false)
+    }
+
+    /// Runs a command on each of the selected cells, if there are more than one. Those
+    /// that are `done` are left as they are, unless all of them are.
+    fn on_cells(
+        &mut self,
+        done: impl Fn(&Self) -> bool,
+        operation: impl Fn(&mut Self) -> Outcome,
+    ) -> Option<Outcome> {
+        let range = self.selection()?;
+        let root = LinkedNode::new(self.source.root());
+        let (table, first) = tables::at(&root, range.start)?;
+        let (other, last) = tables::at(&root, range.end)?;
+        if table.range != other.range || first == last {
+            return None;
+        }
+        let written: Vec<_> = table.cells[first..=last]
+            .iter()
+            .filter_map(|cell| cell.content.as_ref())
+            .map(|c| c.start + 1..c.end - 1)
+            .filter(|c| !self.text()[c.clone()].trim().is_empty())
+            .collect();
+        let outcome = self.as_one_step(|d| {
+            let select = |d: &mut Self, content: &Range<usize>| {
+                let words = &d.text()[content.clone()];
+                let start = content.start + words.len() - words.trim_start().len();
+                let end = content.start + words.trim_end().len();
+                d.set_caret(start, false);
+                d.set_caret(end, true);
+            };
+            let mut ready = Vec::new();
+            for content in &written {
+                select(d, content);
+                ready.push(done(d));
+            }
+            let all = ready.iter().all(|r| *r);
+            let mut outcome = Err(Refusal::Nothing);
+            // From the last: the places of the others stay the same.
+            for (content, _) in written
+                .iter()
+                .zip(&ready)
+                .rev()
+                .filter(|(_, r)| all || !**r)
+            {
+                select(d, content);
+                match operation(d) {
+                    Ok(()) => outcome = Ok(()),
+                    Err(Refusal::Nothing) => {}
+                    Err(refusal) => return Err(refusal),
+                }
+            }
+            outcome?;
+            let root = LinkedNode::new(d.source.root());
+            let mut node = after(&root, table.range.start);
+            while let Some(n) = node {
+                if let Some(table) = tables::read(&n) {
+                    let end = |i: usize| table.cells.get(i)?.content.clone();
+                    if let (Some(first), Some(last)) = (end(first), end(last)) {
+                        d.set_caret(first.start + 1, false);
+                        d.set_caret(last.end - 1, true);
+                    }
+                    break;
+                }
+                node = n.parent().cloned();
+            }
+            Ok(())
+        });
+        if outcome.is_err() {
+            (self.anchor, self.caret) = (range.start, range.end);
+        }
+        Some(outcome)
     }
 
     /// Runs a command on paragraphs after giving tables, figures and the like one of
@@ -5101,7 +5187,19 @@ fn units(
             .find(|c| c.offset() == block.start && is_marked_block(c.kind()));
         let kind = node.as_ref().and_then(|n| ListKind::of(n.kind()));
         let Some(content) = node.as_ref().filter(|_| kind.is_some()).and_then(body) else {
-            if !in_item {
+            // The paragraphs in an alignment command, not the command.
+            let before = out.len();
+            if let Some(inside) = (!in_item && !block.marked)
+                .then(|| node_after(markup, block.start + 1))
+                .flatten()
+                .and_then(|l| ancestor_call(&l, block.start + 1))
+                .filter(|call| call_name_is(call, "align"))
+                .and_then(|call| body(&call))
+                .filter(|m| m.range().end + 1 == block.end)
+            {
+                units(text, &inside, range, false, out);
+            }
+            if !in_item && out.len() == before {
                 let Block {
                     start, body, end, ..
                 } = block;

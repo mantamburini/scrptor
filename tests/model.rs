@@ -2910,6 +2910,48 @@ fn a_part_of_an_address_is_cut_and_pasted_back() {
 }
 
 #[test]
+fn commands_on_more_cells() {
+    let table = |a: &str, b: &str, c: &str| format!("#table(columns: 2, [{a}], [{b}], [{c}], [d])");
+    let run = |from: &str, action: &dyn Fn(&mut Document)| {
+        let mut doc = Document::new(from);
+        doc.set_caret(from.find("[a").unwrap() + 1, false);
+        doc.set_caret(from.find("c]").unwrap() + 1, true);
+        action(&mut doc);
+        let text = doc.text().to_owned();
+        assert!(doc.selection().is_some());
+        doc.undo();
+        assert_eq!(doc.text(), from);
+        text
+    };
+    let center = |d: &mut Document| d.set_alignment(Alignment::Center).unwrap();
+    let centered = |s: &str| format!("#align(center)[{s}]");
+    let from = table("a", "", "c");
+    assert_eq!(
+        run(&from, &center),
+        table(&centered("a"), "", &centered("c"))
+    );
+    let bullets = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    let from = table("a", "- b", "c");
+    assert_eq!(run(&from, &bullets), table("- a", "- b", "- c"));
+    let from = table("a", "b", "c");
+    let twice = |d: &mut Document| {
+        bullets(d);
+        bullets(d);
+    };
+    let mut doc = open(&from.replace("[a]", "[|a]"));
+    doc.set_caret(from.find("c]").unwrap() + 1, true);
+    twice(&mut doc);
+    assert_eq!(doc.text(), from);
+}
+
+#[test]
+fn a_list_of_aligned_paragraphs() {
+    let mut doc = open("#align(center)[a [[b]\n\nc]] d");
+    doc.toggle_list(ListKind::Bulleted).unwrap();
+    assert_eq!(doc.text(), "#align(center)[- a b]\n\n- c d");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

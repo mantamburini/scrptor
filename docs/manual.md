@@ -64,7 +64,7 @@ If Typst refuses a piece of code, the page shows **⚠** in its place and the st
 
 With the mouse, by dragging with a double click on the word or a triple click on the paragraph; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
 
-If the selection spans more cells of a table, the text is deleted and the cells stay. Rules such as `#set` inside the selection are not deleted.
+If the selection spans more cells of a table, the text is deleted and the cells stay; an alignment, a heading, a list or a quote is given to the words of each cell. Rules such as `#set` inside the selection are not deleted.
 
 ## Headings and paragraph styles
 
