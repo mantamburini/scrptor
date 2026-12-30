@@ -432,7 +432,6 @@ fn a_file_can_be_included_twice() {
     let layout = book.lay_out("main.typ", main);
     let six = layout.for_file(&book.path("chapters/six.typ")).unwrap();
     let cells = six.map.cells(0);
-    assert!(cells.iter().all(|c| c.column == 0));
     let first = spot(&six, SIX, "Everything");
     let second = cells
         .iter()
@@ -449,11 +448,26 @@ fn a_file_can_be_included_twice() {
     let place = six.map.locate(SIX, at, Some(near)).unwrap();
     assert_eq!(place.top, second.top);
 
+    // Which rules it has is not known: no preview.
+    let main = "#include \"chapters/six.typ\"\n\n#pagebreak()\n\n#set text(fill: red)\n\n#include \"chapters/six.typ\"\n";
+    book.write("main.typ", main);
+    let six = book.lay_out("chapters/six.typ", SIX);
     let mut text = SIX.to_owned();
     text.insert_str(at, "Now ");
     let mut quick = Quick::new(Some(&book.path("main.typ")));
-    quick.set_base(base(&six, SIX, 0));
+    quick.set_base(base(&six, SIX, 1));
     assert!(quick.preview(&text, at + 4).is_none());
+}
+
+#[test]
+fn two_copies_on_a_page_are_not_columns() {
+    let book = Book::new("copies");
+    let line = "Left #h(1cm) right of a space.";
+    book.write("line.typ", line);
+    let main = "#include \"line.typ\"\n\n#include \"line.typ\"";
+    let layout = book.lay_out("main.typ", main);
+    let copies = layout.for_file(&book.path("line.typ")).unwrap();
+    assert!(copies.map.cells(0).iter().all(|c| c.column == 0));
 }
 
 #[test]
