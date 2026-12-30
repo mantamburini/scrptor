@@ -166,7 +166,7 @@ A click selects an image: Delete takes it away with its caption, cut and paste m
 
 All in the **Insert** menu.
 
-- **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, or the same command, goes back to the text. An empty note is removed.
+- **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
 - **Page Break** (Ctrl+Enter) starts a new page.
 - **Table of Contents** adds the list of the headings, always up to date.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
@@ -183,7 +183,7 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 
 ## Links
 
-**Insert > Link** (Ctrl+K) makes a link of the selected text; without a selection it asks for the text too. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing.
+**Insert > Link** (Ctrl+K) makes a link of the selected text; without a selection it asks for the text too. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing. An address written in the text is a link by itself; when a note or a format follows it with no space, the file has it as `#link("address")`.
 
 **Insert > Remove Link** leaves only the text.
 

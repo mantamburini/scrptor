@@ -2157,6 +2157,101 @@ fn half_a_pair_of_brackets_is_copied() {
 }
 
 #[test]
+fn out_of_a_note_with_the_arrows() {
+    let right = |d: &mut Document| d.move_by(true, false);
+    let left = |d: &mut Document| d.move_by(false, false);
+    check("a#footnote[n|] b", right, "a#footnote[n]| b");
+    check("a#footnote[n|]\n\nb", right, "a#footnote[n]|\n\nb");
+    check("a#footnote[n|]", right, "a#footnote[n]|");
+    check("a#footnote[|n] b", left, "a|#footnote[n] b");
+    // Nothing is selected half in and half out.
+    let mut doc = Document::new("a#footnote[n] b");
+    doc.set_caret(12, false);
+    doc.move_by(true, true);
+    assert_eq!(doc.selection(), None);
+}
+
+#[test]
+fn the_arrows_enter_the_commands_of_the_writer() {
+    let right = |d: &mut Document| d.move_by(true, false);
+    let left = |d: &mut Document| d.move_by(false, false);
+    check(
+        "a|\n\n#f(x: 1)[\n  - b\n]\n\nc",
+        right,
+        "a\n\n#f(x: 1)[\n  - |b\n]\n\nc",
+    );
+    check("a\n\n#f[\n  b|\n]\n\nc", right, "a\n\n#f[\n  b\n]\n\n|c");
+    check("a\n\n#f[\n  b\n]\n\n|c", left, "a\n\n#f[\n  b|\n]\n\nc");
+    check(
+        "a|\n\n#align(center)[\n  #text(red)[b]\n]",
+        right,
+        "a\n\n#align(center)[\n  #text(red)[|b]\n]",
+    );
+}
+
+#[test]
+fn commands_next_to_an_address() {
+    let bold = |d: &mut Document| d.toggle(Style::Bold).unwrap();
+    let note = |d: &mut Document| {
+        d.footnote().unwrap();
+        d.insert("x y").unwrap();
+    };
+    check(
+        "see http://a.b|",
+        note,
+        "see #link(\"http://a.b\")#footnote[x y|]",
+    );
+    check(
+        "http://a.b/c|_d",
+        |d| d.insert(" ").unwrap(),
+        "http://a.b/c |\\_d",
+    );
+    check("[[http://a.b]] c", bold, "*#link(\"http://a.b\")|* c");
+    check(
+        "http://a.b[[c d]]",
+        bold,
+        "#link(\"http://a.b\")#strong[c d|]",
+    );
+}
+
+#[test]
+fn a_rule_ends_with_its_line() {
+    let typed = |d: &mut Document| {
+        d.insert("(").unwrap();
+        d.insert("a").unwrap();
+    };
+    check("#set text(red)|", typed, "#set text(red)\n\n(a|");
+    check(
+        "#set text(red)|",
+        |d| d.toggle(Style::Bold).unwrap(),
+        "#set text(red)\n\n*|*",
+    );
+}
+
+#[test]
+fn a_size_without_its_name() {
+    let mut doc = Document::new("#text(20pt, red)[ab]");
+    doc.set_caret(18, false);
+    assert_eq!(doc.looks().size, Some(20.0));
+    doc.set_size(12.0).unwrap();
+    assert_eq!(doc.text(), "#text(size: 12pt, red)[ab]");
+}
+
+#[test]
+fn an_aligned_paragraph_does_not_take_a_definition() {
+    check(
+        "[[a\n\n#let f(x) = x\n\nb]]",
+        |d| d.set_alignment(Alignment::Center).unwrap(),
+        "#align(center)[a]\n\n#let f(x) = x\n\n#align(center)[b|]",
+    );
+}
+
+#[test]
+fn a_slash_before_the_end_of_the_bold() {
+    check("*24/|7* b", |d| d.enter().unwrap(), "*24\\/*\n\n*|7* b");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
