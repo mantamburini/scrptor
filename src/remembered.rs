@@ -131,3 +131,75 @@ pub fn set_size(folder: &Path, size: Size) {
     let text = format!("{} {}{state}\n", size.width, size.height);
     write(folder, "window.txt", &text);
 }
+
+/// How a folder was when it was last open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    /// The last file, and where the caret was in it.
+    pub file: Option<PathBuf>,
+    pub caret: usize,
+    /// Whether the panel is seen, and in it the files and the outline.
+    pub panel: bool,
+    pub files: bool,
+    pub outline: bool,
+    /// The folders inside of it whose files are shown.
+    pub open: Vec<PathBuf>,
+}
+
+impl Default for Folder {
+    fn default() -> Self {
+        Self {
+            file: None,
+            caret: 0,
+            panel: true,
+            files: true,
+            outline: true,
+            open: Vec::new(),
+        }
+    }
+}
+
+pub fn folder(data: &Path, folder: &Path) -> Option<Folder> {
+    let text = fs::read_to_string(data.join("folders.txt")).unwrap_or_default();
+    let mut lines = text.lines().map(|line| line.split('\t'));
+    let mut words = lines.find_map(|mut words| {
+        let own = words.next() == folder.to_str();
+        own.then_some(words)
+    })?;
+    let shown = words.next()?;
+    let caret = words.next()?.parse().ok()?;
+    let file = words.next().filter(|file| !file.is_empty());
+    Some(Folder {
+        file: file.map(PathBuf::from),
+        caret,
+        panel: shown.contains('p'),
+        files: shown.contains('f'),
+        outline: shown.contains('o'),
+        open: words.map(PathBuf::from).collect(),
+    })
+}
+
+/// Remembers a folder: only here, because nothing of the program goes in the folder.
+pub fn set_folder(data: &Path, folder: &Path, state: &Folder) {
+    let plain = |path: &Path| {
+        let path = path.to_str()?;
+        (!path.contains(['\n', '\r', '\t'])).then(|| path.to_owned())
+    };
+    let Some(name) = plain(folder) else { return };
+    let shown = [(state.panel, 'p'), (state.files, 'f'), (state.outline, 'o')];
+    let mut words = vec![
+        name.clone(),
+        shown.iter().filter(|(on, _)| *on).map(|s| s.1).collect(),
+        state.caret.to_string(),
+        state.file.as_deref().and_then(plain).unwrap_or_default(),
+    ];
+    words.extend(state.open.iter().filter_map(|path| plain(path)));
+    let text = fs::read_to_string(data.join("folders.txt")).unwrap_or_default();
+    let others = text
+        .lines()
+        .filter(|line| line.split('\t').next() != Some(&name))
+        .take(BOOKS - 1);
+    let mut lines = vec![words.join("\t")];
+    lines.extend(others.map(str::to_owned));
+    write(data, "folders.txt", &(lines.join("\n") + "\n"));
+}

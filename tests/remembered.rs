@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use scrptor::remembered::{
-    Size, add_file, book, files, forget_file, forget_files, set_book, set_size, size,
+    Folder, Size, add_file, book, files, forget_file, forget_files, set_book, set_folder, set_size,
+    size,
 };
 
 fn folder(name: &str) -> PathBuf {
@@ -74,4 +75,30 @@ fn the_book_a_file_is_opened_in() {
     assert_eq!(book(&folder, chapter), None);
     assert!(book(&folder, Path::new("/docs/299.typ")).is_some());
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_folder_comes_back_as_it_was() {
+    use scrptor::remembered::folder as known;
+    let data = folder("folders");
+    let (book, other) = (Path::new("/docs/book"), Path::new("/docs/book two"));
+    assert_eq!(known(&data, book), None);
+    let state = Folder {
+        file: Some("/docs/book/a b.typ".into()),
+        caret: 42,
+        outline: false,
+        open: vec!["/docs/book/images".into(), "/docs/book/notes".into()],
+        ..Folder::default()
+    };
+    set_folder(&data, book, &state);
+    set_folder(&data, other, &Folder::default());
+    assert_eq!(known(&data, book), Some(state.clone()));
+    assert_eq!(known(&data, other), Some(Folder::default()));
+    let closed = Folder {
+        panel: false,
+        ..state
+    };
+    set_folder(&data, book, &closed);
+    assert_eq!(known(&data, book), Some(closed));
+    std::fs::remove_dir_all(&data).unwrap();
 }
