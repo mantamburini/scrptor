@@ -4,6 +4,7 @@
 //! whatever the editor does not understand is left exactly as it was.
 
 mod letters;
+mod marks;
 mod moving;
 mod raw;
 
@@ -1642,10 +1643,9 @@ impl Document {
         let text = self.text();
 
         // At the start of a quote: it becomes normal text.
-        if leaf.kind() == SyntaxKind::LeftBracket
-            && self
-                .call_around("quote")
-                .is_some_and(|(_, content)| content.start == pos)
+        if self
+            .call_around("quote")
+            .is_some_and(|(_, content)| text[content.start..pos].trim().is_empty())
         {
             return self.toggle_quote();
         }
@@ -2466,11 +2466,20 @@ impl Document {
                 text.push('\n');
             }
             // Into a paragraph that already has the same alignment.
-            if let Some((call, content)) = d.align_call()
-                && let Some(words) = text
-                    .strip_prefix(&d.text()[call.start..content.start])
-                    .and_then(|rest| rest.strip_suffix(']'))
-                && !words.contains("#align(")
+            let around = |name: &str| {
+                let (call, content) = d.call_around(name).filter(|_| !text.contains('\n'))?;
+                let open = &d.text()[call.start..content.start];
+                text.strip_prefix(open)?.strip_suffix(']')
+            };
+            if let Some(words) = d
+                .align_call()
+                .and_then(|(call, content)| {
+                    let open = &d.text()[call.start..content.start];
+                    text.strip_prefix(open)?.strip_suffix(']')
+                })
+                .or_else(|| around("align"))
+                .or_else(|| around("par"))
+                .filter(|words| !words.contains("#align("))
             {
                 text = words.to_owned();
             } else if let Some((call, content)) = d.align_call()
@@ -2499,6 +2508,12 @@ impl Document {
                 text = text.split_off(skip_markers(&fragment, block.offset()));
             } else if line_start && text.starts_with(' ') {
                 text = text.trim_start().to_owned();
+            }
+            if !text.contains('\n')
+                && let Some((edit, caret)) =
+                    marks::paste(d.text(), &root, pos, &text, &|w| d.is_format(w))
+            {
+                return d.commit(vec![edit], Some(caret), false);
             }
             let mut text = keep_marks(
                 &text,

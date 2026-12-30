@@ -3601,6 +3601,42 @@ fn accents_are_found_however_they_are_written() {
 }
 
 #[test]
+fn backspace_at_the_start_of_a_quote_on_lines_of_its_own() {
+    let mut d = open("#quote(block: true)[\n  |Words.\n\n  More.\n]\n");
+    d.backspace().unwrap();
+    assert!(d.text().starts_with("Words.\n\n"), "{}", d.text());
+}
+
+#[test]
+fn formatted_words_are_cut_and_pasted_across_the_edge_of_a_format() {
+    for marked in [
+        "*a[[b* c]] d",
+        "x [[y *b]]c* d",
+        "a *[[b]]c* d",
+        "_a *[[b* c]]d_",
+        "#underline[a[[b] c]]d",
+        "#text(fill: red)[a[[b] c]]d",
+        "*a[[b c]]d* e",
+        "*a _[[b_ c]]d* e",
+        "a[[ *b*]] c",
+        "- *a[[b* c]] d",
+        "#par(justify: true)[a *b[[c* d]] e]",
+    ] {
+        let mut d = open(marked);
+        let text = d.text().to_owned();
+        let copied = d.cut().unwrap();
+        d.paste(&copied).unwrap();
+        assert_eq!(d.text(), text);
+    }
+    // Words in italics stay so in others in italics, which they would turn straight.
+    let mut d = open("[[_a_]] _bc_");
+    let copied = d.copy().unwrap();
+    d.set_caret("_a_ _b".len(), false);
+    d.paste(&copied).unwrap();
+    assert_eq!(d.text(), "_a_ _bac_");
+}
+
+#[test]
 fn aligned_and_justified_paragraphs_are_cut_and_pasted() {
     for marked in [
         "- #par(justify: true)[Fi[[rst]\n- #par(justify: true)[se]]cond]",
