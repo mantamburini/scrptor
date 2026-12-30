@@ -189,7 +189,7 @@ tip-strike = Barrato
 status-problem = Il codice segnato con ⚠ non funziona: { $message }
 status-error = Typst segnala un errore: { $message }
 status-file = Testo del file { $file }: un doppio clic lo apre.
-status-is-code = Questo è codice Typst: si modifica nel pannello del codice (Ctrl+Shift+K).
+status-is-code = Questo è codice Typst: si modifica nel pannello del codice (Ctrl+Maiusc+K).
 status-code = Codice Typst, doppio clic per modificarlo: { $code }
 status-invalid = Modifica annullata: avrebbe reso non valido il documento.
 status-nested-list = Una voce di un elenco a più livelli non può diventare un titolo.
@@ -202,6 +202,7 @@ status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice
 status-format = Formato copiato: seleziona altre parole e scegli Incolla formato.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
+status-no-copy = Salvare ora: impossibile scrivere la copia di sicurezza ({ $error }).
 
 ## Dialogs
 
@@ -218,6 +219,7 @@ answer-close = Chiudi
 answer-later = Più tardi
 answer-delete = Elimina
 answer-recover = Recupera
+answer-open = Apri
 recover-title = Recuperare le modifiche non salvate?
 recover-body = Scrptor si è chiuso in modo imprevisto con modifiche non salvate in: { $names }.
 save-first-title = Salvare prima il documento
@@ -261,17 +263,17 @@ setup-lists = Elenchi
 setup-list-numbering = Numeri, per livello
 setup-bullets = Simboli, per livello
 setup-tab-headings = Titoli
-setup-tab-edges = Testata
+setup-tab-edges = Intestazione
 setup-edges = Intestazione, piè di pagina e numeri di pagina
 setup-edges-use = Il piè di pagina prende il posto dei numeri in basso, l'intestazione di quelli in alto.
 setup-number-place = Posizione dei numeri
 setup-header = Intestazione
 setup-footer = Piè di pagina
 place-bottom-left = In basso a sinistra
-place-bottom = In basso al centro
+place-bottom-center = In basso al centro
 place-bottom-right = In basso a destra
 place-top-left = In alto a sinistra
-place-top = In alto al centro
+place-top-center = In alto al centro
 place-top-right = In alto a destra
 setup-language = Lingua
 setup-language-use = Per sillabazione, virgolette e titoli automatici
@@ -309,6 +311,10 @@ link-apply = Applica
 link-remove = Rimuovi
 link-none = Qui non c’è alcun collegamento.
 link-failed = Impossibile aprire il collegamento
+link-ask-title = Aprire questo indirizzo?
+link-ask-body = Non è una pagina web: apre un file o un altro programma di questo computer.
+
+    { $address }
 
 ## Images
 
@@ -318,7 +324,7 @@ image-type = Immagini
 image-caption = Didascalia
 image-width = Larghezza (% del testo)
 image-failed = Impossibile inserire l’immagine
-image-save-body = Le immagini stanno accanto al documento, che quindi deve avere un posto.
+image-save-body = Le immagini si tengono accanto al documento: per questo va prima salvato.
 
 ## Tables
 
@@ -339,7 +345,7 @@ list-none = Il cursore non è in un elenco numerato.
 width-title = Larghezza della colonna
 width-kind = Larghezza
 width-share = Una parte dello spazio che resta
-width-words = Quanto le parole
+width-words = Larga quanto le parole
 width-fixed = Fissa
 width-centimetres = Centimetri
 
@@ -357,7 +363,7 @@ citation-title = Cita
 citation-file = Scegli la bibliografia
 citation-type = Bibliografie (BibLaTeX, Hayagriva)
 citation-failed = Impossibile leggere la bibliografia
-citation-save-body = La bibliografia è un file che sta accanto al documento, che quindi deve avere un posto.
+citation-save-body = La bibliografia è un file tenuto accanto al documento: per questo va prima salvato.
 
 ## Templates
 
@@ -367,7 +373,7 @@ template-letter-about = Mittente, destinatario, oggetto
 template-report = Relazione
 template-report-about = Titolo, sommario, titoli e pagine numerati
 template-article = Articolo
-template-article-about = Sommario, note, carattere piccolo
+template-article-about = Abstract, note, carattere piccolo
 template-universe = Typst Universe…
 template-universe-about = Un modello fatto da altri, da internet
 universe-folder = Cambia cartella…
@@ -417,7 +423,7 @@ tip-link = Collegamento (Ctrl+K)
 tip-image = Inserisci un'immagine (Ctrl+Alt+I)
 tip-table = Inserisci una tabella (Ctrl+Alt+T)
 tip-position = Posizione in verticale nella pagina
-tip-code = Codice Typst (Ctrl+Shift+K)
+tip-code = Codice Typst (Ctrl+Maiusc+K)
 tip-formula = Formula (Ctrl+Alt+M)
 tip-note = Nota a piè di pagina (Ctrl+Alt+F)
 tip-outline = Struttura del documento (F9)

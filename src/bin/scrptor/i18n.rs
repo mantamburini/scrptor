@@ -103,6 +103,10 @@ mod tests {
         for (code, text) in LANGUAGES {
             assert!(FluentResource::try_new(text.to_owned()).is_ok(), "{code}");
             assert_eq!(keys(text), english, "{code}");
+            // Only the first of two with the same name would be used.
+            let lines = text.lines().filter(|l| !l.starts_with(['#', ' ']));
+            let all = lines.filter(|l| l.contains(" = ")).count();
+            assert_eq!(all, english.len(), "{code}: a label is there twice");
         }
     }
 

@@ -15,7 +15,7 @@ A heading **dragged** to another place of the panel takes there its whole **sect
 
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
 
-In a narrow window, such as one that takes half of the screen, the last buttons of the toolbar go on a second row.
+In a narrow window, such as one that takes half of the screen, the buttons of the toolbar from the alignment to the formula go on a second row.
 
 ## Zoom and full screen
 

@@ -20,7 +20,7 @@ The code has **colours**, and the paragraph being edited has a **grey background
 
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
-- **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document. The same keys close it.
+- **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document. Pressed in the panel, the same keys close it; on the page, they go to the panel.
 - **Undo** in the panel takes back the last change of the document, wherever it was made.
 - The panel can stay open while writing on the page: it is always up to date, and follows the caret.
 - **Esc** closes the panel and goes back to the page.

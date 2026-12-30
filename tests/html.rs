@@ -174,3 +174,12 @@ fn pasted_among_words() {
     // Where paragraphs cannot be, only the words.
     assert_eq!(paste("*ab*", 2, "<p>x</p><p>y</p>"), "*aplainb*");
 }
+
+#[test]
+fn levels_of_a_list_that_make_no_sense() {
+    for level in ["0", "9999999999999999999", "400"] {
+        let page = format!("<p style=\"mso-list:l0 level{level} lfo1\">word</p>");
+        let text = to_typst(&page);
+        assert!(format!("{text:?}").contains("word"));
+    }
+}

@@ -178,7 +178,8 @@ fn read_cell(arg: &LinkedNode) -> Option<Cell> {
     }
     let content = args
         .children()
-        .find(|c| c.kind() == SyntaxKind::ContentBlock)?;
+        .find(|c| c.kind() == SyntaxKind::ContentBlock)
+        .filter(crate::syntax::is_closed)?;
     cell.content = Some(content.range());
     let named_args = args.children().filter(|c| c.kind() == SyntaxKind::Named);
     let only = named_args.count() == 1 && content.range().end == args.range().end;
@@ -309,6 +310,9 @@ pub(crate) fn cells<'a>(call: &LinkedNode<'a>) -> Option<Vec<Vec<Words<'a>>>> {
     Some(rows)
 }
 
+/// How many rows a cell can take: more are an error of the file.
+const MOST_ROWS: usize = 100_000;
+
 /// Gives the cells their places, as Typst does: each in the first one that is free. None
 /// if some place stays empty; otherwise how many rows there are.
 fn place(cells: &mut [Cell], columns: usize) -> Option<usize> {
@@ -322,7 +326,7 @@ fn place(cells: &mut [Cell], columns: usize) -> Option<usize> {
             next += 1;
         }
         (cell.row, cell.column) = (next / columns, next % columns);
-        if cell.column + cell.wide.size > columns {
+        if cell.wide.size > columns - cell.column || cell.tall.size > MOST_ROWS {
             return None;
         }
         let rows = cell.row + cell.tall.size;

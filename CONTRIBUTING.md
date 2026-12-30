@@ -19,7 +19,7 @@ Say what you did, what you expected and what happened. A small `.typ` file that 
 cargo fmt --check
 cargo clippy --all-targets
 cargo test
-tests/gui/run.sh OUTPUT_FOLDER    # drives the real program in a hidden session
+cargo build && tests/gui/run.sh OUTPUT_FOLDER    # drives the real program in a hidden session
 markdownlint-cli2
 ```
 

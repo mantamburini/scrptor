@@ -49,7 +49,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 
 ### Position on the page
 
-**Format > Alignment** also puts the paragraph, or the selected ones, at the **Top of the Page**, in the **Middle of the Page** or at the **Bottom of the Page**: of what is left of it, if there is something above. The button with lines between two edges, next to those of the alignment, does the same. It goes together with the alignment. For a cover: write the title and the author, put the title in the middle and the author at the bottom, centre them, and add a page break after them. What comes later on the same page follows the last one that was moved. Tables, quotes and boxes have no position of their own.
+**Format > Alignment** also puts the paragraph, or the selected ones, at the **Top of the Page**, in the **Middle of the Page** or at the **Bottom of the Page**: of what is left of it, if there is something above. The button with lines between two edges, next to those of the alignment, does the same. It goes together with the alignment. For a cover: write the title and the author, put the title in the middle and the author at the bottom, centre them, and add a page break after them. What comes later on the same page follows the last one that was moved. Lists, tables, quotes and boxes have no position of their own.
 
 ## Columns
 

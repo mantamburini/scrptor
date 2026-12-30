@@ -158,6 +158,13 @@ pub struct Wrapper {
     pub style: Option<Style>,
 }
 
+/// Whether a content block has its closing bracket: in a file with an error it can be
+/// missing.
+pub fn is_closed(block: &LinkedNode) -> bool {
+    let last = block.children().next_back();
+    last.is_some_and(|l| l.kind() == SyntaxKind::RightBracket)
+}
+
 /// Interprets `node` as an inline wrapper.
 pub fn wrapper(node: &LinkedNode) -> Option<Wrapper> {
     match node.kind() {
@@ -181,7 +188,7 @@ pub fn wrapper(node: &LinkedNode) -> Option<Wrapper> {
             let hash = node.prev_sibling_kind_hash()?;
             let args = node.children().next_back()?;
             let body = args.children().next_back()?;
-            if body.kind() != SyntaxKind::ContentBlock {
+            if body.kind() != SyntaxKind::ContentBlock || !is_closed(&body) {
                 return None;
             }
             // Only one content block, otherwise the first would be unreachable.

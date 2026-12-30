@@ -467,10 +467,10 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         .iter()
         .zip([
             "place-bottom-left",
-            "place-bottom",
+            "place-bottom-center",
             "place-bottom-right",
             "place-top-left",
-            "place-top",
+            "place-top-center",
             "place-top-right",
         ])
         .map(|(value, label)| ((*value).to_owned(), tr(label).replace('_', "")))

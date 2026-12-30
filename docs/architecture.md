@@ -37,7 +37,7 @@ Text can be inside functions the editor does not know: `#columns(2)[...]`, cells
 
 ## Document settings
 
-The settings are the `#set page`, `#set text` and `#set par` rules before the first text of the document. A change replaces only the value in the rule that already has it; otherwise it adds an argument to the last rule of that kind, or a new rule after the other statements at the top. Conditional rules and values that are not plain (variables, functions) are not read.
+The settings are the `#set` rules for page, text, paragraphs, headings and lists, and the `#show heading` rules, before the first text of the document. A change replaces only the value in the rule that already has it; otherwise it adds an argument to the last rule of that kind, or a new rule after the other statements at the top. Conditional rules and values that are not plain (variables, functions) are not read.
 
 ## PDF
 
@@ -53,4 +53,4 @@ Every window has a slot in the recovery folder: the text, the path of its file a
 
 ## Clipboard
 
-Other programs get plain text. The editor also remembers the Typst version of the last copy, and uses it if the clipboard still holds the same text.
+Other programs get formatted text (HTML) and plain text. The editor also remembers the Typst version of the last copy, and uses it if the clipboard still holds the same text.

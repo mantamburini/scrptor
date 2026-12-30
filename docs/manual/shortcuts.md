@@ -37,6 +37,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | F7 | check spelling |
 | Shift+F3 | small letters, a capital for each word, all capitals |
 | Ctrl+Shift+Space | non-breaking space |
+| Shift+Enter | new line in the same paragraph |
 | Tab, Shift+Tab in the text | add a tab, take it away |
 | Menu, Shift+F10 | menu of the right button |
 
@@ -82,6 +83,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Ctrl+Alt+M | formula |
 | Ctrl+Alt+S | special characters |
 | Ctrl+K | link |
+| Ctrl+click | open the link |
 
 ## Window
 
@@ -92,5 +94,6 @@ The ones of Word where they exist. In the menus each command shows its own.
 | F11 | full screen |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, actual size (also at the bottom right) |
 | Ctrl+Shift+K | code panel |
+| Esc | back to the page from the search bar, the code panel or a footnote |
 
 [Back to the manual](index.md)

@@ -48,7 +48,8 @@ What is missing, and what is known not to work, is in [Limitations](docs/limitat
 There are no packages yet: the program is built from the source. It needs Linux with GTK 4.14 and libadwaita 1.5, and Rust 1.92, or later. On Arch Linux:
 
 ```bash
-sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf
+sudo pacman -S --needed git rust gtk4 libadwaita glib2-devel openssl pkgconf
+git clone https://codeberg.org/mantamburini/scrptor.git && cd scrptor
 cargo build --release                 # the first time takes about ten minutes
 target/release/scrptor                # new document
 target/release/scrptor document.typ   # opens a file
@@ -74,4 +75,4 @@ The index of everything: [docs/index.md](docs/index.md).
 
 ## License
 
-GPL-3.0-only, see [LICENSE](LICENSE). Typst is a separate project, distributed under Apache-2.0; Scrptor is not affiliated with it. The libraries in the program have licences that can go with the GPL: Apache-2.0, MIT, BSD, MPL-2.0, Unicode and the like.
+GPL-3.0-only, see [LICENSE](LICENSE). Typst is a separate project, distributed under Apache-2.0; Scrptor is not affiliated with it. The libraries in the program have licences that can go with the GPL: Apache-2.0, MIT, BSD, MPL-2.0, Unicode and the like. The fonts that come with Typst and are in the program, such as Libertinus Serif, New Computer Modern and DejaVu Sans Mono, keep their own: they are in the [NOTICE of typst-assets](https://github.com/typst/typst-assets/blob/main/NOTICE).

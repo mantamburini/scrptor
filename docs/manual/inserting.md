@@ -36,7 +36,7 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 
 **Insert > Remove Link** leaves only the text.
 
-**Ctrl+click**, or **Insert > Open Link**, opens the link. Typst does not colour links: they look like the text around them.
+**Ctrl+click**, or **Insert > Open Link**, opens the link. Web pages and mail open at once; for any other address, such as a file, the program shows it and asks first, because the document can come from someone else. Typst does not colour links: they look like the text around them.
 
 What is typed right after inserting a link is not part of it.
 

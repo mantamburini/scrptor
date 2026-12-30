@@ -11,6 +11,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 - [Phase 3: look of the document](#phase-3-look-of-the-document)
 - [Phase 4: long documents](#phase-4-long-documents)
 - [Phase 5: publication](#phase-5-publication)
+- [Phase 6: other systems](#phase-6-other-systems)
 - [After 1.0](#after-10)
 - [Open decisions](#open-decisions)
 - [Log](#log)
@@ -64,7 +65,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 
 ## Phase 2: content
 
-Leads to version 0.2: complete reports and articles.
+Mostly in version 0.1.0: complete reports and articles.
 
 - [x] **2.1 Code panel.** The code clicked is edited in a side panel, with errors reported. *Done when:* a formula or a function can be corrected without leaving the editor.
 - [x] **2.2 Links.** Insert, edit, remove, open.
@@ -79,7 +80,7 @@ Leads to version 0.2: complete reports and articles.
 
 ## Phase 3: look of the document
 
-Leads to version 0.3: the document can be set up without knowing Typst.
+Mostly in version 0.1.0: the document can be set up without knowing Typst.
 
 - [x] **3.1 Page setup.** Size, orientation, margins. *Done when:* it changes the existing `#set` rules without duplicating them.
 - [x] **3.2 Font and paragraph.** Family, size, colour, alignment, line and paragraph spacing: for the whole document or for the selection.
@@ -90,7 +91,7 @@ Leads to version 0.3: the document can be set up without knowing Typst.
 
 ## Phase 4: long documents
 
-Leads to version 0.4: writing a book is as smooth as writing a letter.
+Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 
 - [x] **4.1 Speed.** Today about 100 ms for each key on 92 pages. To be studied: show the current page at once and complete the rest later. *Done when:* a key shows up within 30 ms on 300 pages, or it is documented why that is not possible.
 - [x] **4.2 Document outline.** Side panel with the headings, to move around.
@@ -278,3 +279,9 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.6 | A size typed in the toolbar and not confirmed goes away when the box is left. |
 | 2026-12-30 | 2.8 | Before a citation in a document never saved, the request to save it speaks of the bibliography: before, it spoke of images. |
 | 2026-12-30 | 2.1 | The mouse selects over words made by code: with paragraphs of `#lorem`, dragging stopped at the first one. |
+| 2026-12-30 | 1.8 | When the safety copy cannot be written, as with a full disk, the bar at the bottom says so: before, only the log did. |
+| 2026-12-30 | 3.3 | The position of the page numbers said "Bottom of the Page" for "Bottom centre": two labels had the same name. A test now finds them. |
+| 2026-12-30 | 2.2 | A link that is not a web page or a mail address, such as a file, is shown and asked about before it is opened. |
+| 2026-12-30 | 5.2 | Documentation read again against the program, and history, licences and metadata checked before publication: a dozen sentences corrected. |
+| 2026-12-30 | 1.1 | From a trial of long sequences: some words copied from an aligned paragraph took the alignment along and divided the line they were pasted in; a quote on more cells did not go away; Ctrl+Home skipped an empty heading; Enter at the start of an indented block did nothing. |
+| 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |

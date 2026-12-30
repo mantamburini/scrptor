@@ -10,6 +10,8 @@ menu=$data/applications/$id.desktop
 icon=$data/icons/hicolor/scalable/apps/$id.svg
 type=$data/mime/packages/$id.xml
 
+[[ $# == 0 || $* == --remove ]] || { echo "Use: $0 [--remove]" >&2; exit 1; }
+
 if [[ ${1:-} == --remove ]]; then
     rm -f -- "$program" "$menu" "$icon" "$type"
 else

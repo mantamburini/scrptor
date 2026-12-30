@@ -41,6 +41,7 @@ cargo run -- document.typ
 | `src/quick.rs` | preview of the paragraph being written, for long documents |
 | `data/` | icon, menu entry, file type, installation for the user |
 | `src/recovery.rs` | safety copies of what is not saved |
+| `src/remembered.rs` | last files opened, size of the window |
 | `src/search.rs` | finds text as it is seen on the page |
 | `src/syntax.rs` | tells text, formatting and code apart |
 | `src/map.rs` | map between page and text |
@@ -63,7 +64,7 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/model.rs` | each command: the text before and after, with the caret as `\|` and the selection as `[[`..`]]` |
 | `tests/layout.rs` | the page made by Typst, and the way from a click to the text and back |
 | `tests/editing.rs` | random sequences of commands, against what a writer expects |
-| `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/recovery.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
+| `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/recovery.rs`, `tests/remembered.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
 | `tests/gui/drive.py` | keys and mouse on the real window |
 | in `src/bin/scrptor/i18n.rs` | no label missing or unused, every command in the manual, different letters in each menu |
 

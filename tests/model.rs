@@ -4895,3 +4895,113 @@ fn delete_from_code_selects_what_follows() {
         assert!(!doc.text().contains("line"), "{start}");
     }
 }
+
+#[test]
+fn some_words_do_not_take_the_alignment_along() {
+    for text in [
+        "#align(center)[A big [[title]] here]\n\nSome text",
+        "#par(justify: true)[A big [[title]] here]\n\nSome text",
+    ] {
+        let mut doc = open(text);
+        let copied = doc.copy().unwrap();
+        doc.move_to_edge(true, false);
+        doc.insert(" ").unwrap();
+        doc.paste(&copied).unwrap();
+        assert!(
+            doc.text().ends_with("\n\nSome text title"),
+            "{}",
+            doc.text()
+        );
+    }
+}
+
+#[test]
+fn quote_on_cells_goes_away_with_a_second_command() {
+    let text = "#table(\n  columns: 2,\n  [a], [b],\n)";
+    let mut doc = Document::new(text);
+    doc.set_caret(text.find("a]").unwrap(), false);
+    doc.set_caret(text.find("b]").unwrap() + 1, true);
+    doc.toggle_quote().unwrap();
+    assert_eq!(doc.text().matches("#quote(").count(), 2);
+    doc.toggle_quote().unwrap();
+    assert_eq!(doc.text(), text);
+}
+
+#[test]
+fn the_start_of_the_document_can_be_an_empty_heading() {
+    let home = |d: &mut Document| {
+        d.move_to_edge(false, false);
+        d.insert("x").unwrap();
+    };
+    check("= \n\nZ|", home, "= x|\n\nZ");
+    check(
+        "#set text(size: 12pt)\n\n= \n\nZ|",
+        home,
+        "#set text(size: 12pt)\n\n= x|\n\nZ",
+    );
+    check("= Title\n\nZ|", home, "= x|Title\n\nZ");
+}
+
+#[test]
+fn enter_at_the_start_of_an_indented_block_adds_a_line() {
+    for open in ["#columns(2)[", "#align(center)[", "#quote(block: true)["] {
+        let mut doc = Document::new(&format!("{open}\n  One\n\n  Two\n]"));
+        doc.set_caret(doc.text().find("One").unwrap(), false);
+        doc.enter().unwrap();
+        assert_eq!(doc.text(), format!("{open}\n  ~\n\nOne\n\n  Two\n]"));
+        assert!(doc.text()[doc.caret()..].starts_with("One"));
+    }
+}
+
+/// A file can be opened with an error in it: whatever is typed, the program goes on.
+#[test]
+fn code_that_is_not_closed_does_no_harm() {
+    for text in [
+        "#set text(lang: \"it",
+        "#set page(paper: \"a4)\n\nHello world",
+        "#let a = \"x",
+        "#image(\"a.png",
+        "#align(center)[perch\u{e9}",
+        "See #link(\"x\")[t\u{e9}",
+        "One #quote[\u{e9}",
+        "One #table(columns: 2, [a], [\u{e9}",
+        "\u{2028}Hello\n\nmore",
+        "#table(columns: 1, table.cell(rowspan: 9223372036854775807)[a], [b])",
+    ] {
+        let orders: [fn(&mut Document); 8] = [
+            |d| _ = d.insert("e"),
+            |d| _ = d.backspace(),
+            |d| _ = d.enter(),
+            |d| d.move_by(true, false),
+            |d| d.move_by(false, false),
+            |d| d.select_all(),
+            |d| _ = d.set_alignment(Alignment::Center),
+            |d| _ = d.cut(),
+        ];
+        for first in orders {
+            for second in orders {
+                let mut doc = Document::new(text);
+                doc.move_to_edge(true, false);
+                first(&mut doc);
+                second(&mut doc);
+                assert!(doc.text().is_char_boundary(doc.caret()), "{text:?}");
+                doc.move_to_edge(false, false);
+                for _ in 0..text.len() + 4 {
+                    doc.move_by(true, false);
+                }
+                while doc.undo() {}
+                assert_eq!(doc.text(), text);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_space_takes_the_place_of_the_selected_words() {
+    let mut doc = open("One [[two]] three");
+    doc.insert(" ").unwrap();
+    let words: Vec<_> = doc.text().split_whitespace().collect();
+    assert_eq!(words, ["One", "three"]);
+    doc.undo();
+    assert_eq!(doc.text(), "One two three");
+}

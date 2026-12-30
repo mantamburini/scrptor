@@ -467,6 +467,35 @@ def recovery(session: Session) -> None:
         program.wait(5)
 
 
+def no_safety_copy(session: Session) -> None:
+    """If the safety copy cannot be written, the bar at the bottom says so."""
+    document = OUT / "no-copy.typ"
+    document.write_text("saved")
+    program = session.start(document)
+    folder = Path(session.env["XDG_DATA_HOME"]) / "scrptor" / "recovery"
+
+    def bar(name: str) -> bytes:
+        session.picture(program, name)
+        picture = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+        height = picture.get_height()
+        # Row by row: what pads the rows is not the same every time.
+        part = picture.new_subpixbuf(0, height - 28, 500, 28).copy()
+        size = part.get_n_channels() * 500
+        rows = (part.get_rowstride() * row for row in range(28))
+        return b"".join(part.get_pixels()[at : at + size] for at in rows)
+
+    try:
+        empty = bar("97-copy-before.png")
+        folder.chmod(0o500)
+        session.type("not ")
+        time.sleep(6)
+        assert bar("97-no-copy.png") != empty, "nothing is said"
+    finally:
+        folder.chmod(0o700)
+        program.terminate()
+        program.wait(5)
+
+
 def mouse_and_accents(session: Session) -> None:
     """Selecting by dragging and typing with dead keys."""
     document = OUT / "mouse.typ"
@@ -1620,6 +1649,32 @@ def save_first(session: Session) -> None:
         program.wait(5)
 
 
+def link_to_a_file(session: Session) -> None:
+    """An address that is not of the web is shown before it is opened."""
+    document = OUT / "file-link.typ"
+    document.write_text('#link("file:///etc/hostname")[words] after\n')
+    program = session.start(document)
+    try:
+        session.picture(program, "96-link-before.png")
+        session.key("Control_L", "Home")
+        session.key("Right")
+        session.remote("NotifyKeyboardKeysym", GLib.Variant("(ub)", (Gdk.KEY_Control_L, True)))
+        session.click(262, 210)
+        session.remote("NotifyKeyboardKeysym", GLib.Variant("(ub)", (Gdk.KEY_Control_L, False)))
+        time.sleep(1)
+        session.picture(program, "96-link-asked.png")
+        picture = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "96-link-asked.png"))
+        corner = picture.new_subpixbuf(20, 500, 1, 1).copy().get_pixels()[:3]
+        before = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "96-link-before.png"))
+        light = before.new_subpixbuf(20, 500, 1, 1).copy().get_pixels()[:3]
+        assert sum(corner) < sum(light), "no question over the window"
+        session.key("Escape")
+        assert program.poll() is None
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def references(session: Session) -> None:
     """Cross-reference, citation from a new bibliography and formula."""
     folder = OUT / "references-test"
@@ -2257,7 +2312,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

@@ -85,6 +85,6 @@ Code, formulas, abbreviations in capitals and words with digits are not checked.
 
 ## Right button
 
-It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, Link and Select All. On a link, in a table or on a figure it also has their commands. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, Link, Select All and Edit Code. On a link, in a table or on a figure it also has their commands. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 [Back to the manual](index.md)

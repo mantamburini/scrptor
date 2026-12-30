@@ -28,7 +28,7 @@ use crate::spelling::{self, Speller};
 use crate::syntax;
 use crate::syntax::{
     Style, Wrapper, after, before, body, call_name, closed_at, code_end, ending_at, in_code,
-    is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
+    is_after_block, is_block_call, is_closed, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
 use crate::tables::{self, Lines, TableChange, new_table};
@@ -480,6 +480,17 @@ impl Document {
     fn first_position(&self) -> usize {
         let root = LinkedNode::new(self.source.root());
         let end = self.text().len();
+        // A heading or an item with nothing in it yet comes first as well.
+        let mut first = root
+            .children()
+            .filter(|n| !n.kind().is_trivia() && !is_statement(n.kind()))
+            .filter(|n| n.kind() != SyntaxKind::Hash);
+        if let Some(block) = first.next()
+            && is_marked_block(block.kind())
+            && body(&block).is_none_or(|b| b.range().is_empty())
+        {
+            return skip_markers(&root, block.offset());
+        }
         match first_text(&root) {
             Some(pos) => pos,
             None => end,
@@ -705,7 +716,7 @@ impl Document {
         // From the sign of a title or from the start of a table: all of it is selected.
         let first = first_shown(&root).map(|child| {
             let hash = child.offset().saturating_sub(1);
-            match self.text()[hash..].starts_with('#') {
+            match self.text().as_bytes().get(hash) == Some(&b'#') {
                 true => hash..child.range().end,
                 false => child.range(),
             }
@@ -1286,7 +1297,11 @@ impl Document {
         if self.selection().is_some() {
             self.as_one_step(|d| {
                 d.delete_selected(true)?;
-                d.insert(typed)
+                match d.insert(typed) {
+                    // A space next to another one is not written, but the words go away.
+                    Err(Refusal::Nothing) => Ok(()),
+                    other => other,
+                }
             })?;
             // The letters that follow are undone together with it.
             if let Some(last) = self.undo.last_mut() {
@@ -1455,7 +1470,12 @@ impl Document {
         self.pass_marker();
         if self.is_after_block_or_rule() {
             let at = self.caret;
-            return self.commit(vec![Edit::new(at..at, "\n\n")], Some(at + 2), false);
+            self.commit(vec![Edit::new(at..at, "\n\n")], Some(at + 2), false)?;
+            // In a file with an error the code can go on: a string without its end.
+            return match self.is_after_block_or_rule() {
+                true => Err(Refusal::Code),
+                false => Ok(()),
+            };
         }
         let line = empty_line(&LinkedNode::new(self.source.root()), self.caret);
         match line {
@@ -1666,7 +1686,7 @@ impl Document {
                 .map(|c| if c.is_whitespace() { c } else { ' ' })
                 .collect();
             let sign = match marker.leaf_text().strip_suffix('.').map(str::parse::<u64>) {
-                Some(Ok(n)) => format!("{}.", n + 1),
+                Some(Ok(n)) => format!("{}.", n.saturating_add(1)),
                 _ => marker.leaf_text().to_string(),
             };
             // Both halves of a term have a colon.
@@ -3769,7 +3789,23 @@ impl Document {
 
     /// Makes a block quote of the selected paragraphs, or takes them out of it.
     pub fn toggle_quote(&mut self) -> Outcome {
-        if let Some(outcome) = self.on_cells(Self::in_quote, Self::apply_quote) {
+        // A cell that is all a quote is selected with its command.
+        let whole = |d: &Self| {
+            d.selection().is_some_and(|s| {
+                let words = &d.text()[s];
+                words.starts_with("#quote(") && end_of_code(words) == Some(words.len())
+            })
+        };
+        let quoted = |d: &Self| d.in_quote() || whole(d);
+        let outcome = self.on_cells(quoted, |d| {
+            if whole(d)
+                && let Some(range) = d.selection()
+            {
+                d.set_caret(range.end - 1, false);
+            }
+            d.apply_quote()
+        });
+        if let Some(outcome) = outcome {
             return outcome;
         }
         self.on_paragraphs(|d| d.apply_quote())
@@ -6995,7 +7031,7 @@ fn stops(text: &str, root: &LinkedNode, code: &Range<usize>) -> Vec<Range<usize>
     fn collect(text: &str, node: &LinkedNode, out: &mut Vec<Range<usize>>) {
         for child in node.children() {
             match child.kind() {
-                SyntaxKind::ContentBlock => {
+                SyntaxKind::ContentBlock if is_closed(&child) => {
                     let inner = &text[child.offset() + 1..child.range().end - 1];
                     let start = child.offset() + 1;
                     // The spaces around the words are of the code.
@@ -7124,9 +7160,12 @@ fn starts_line(root: &LinkedNode, pos: usize) -> bool {
         }
         SyntaxKind::LeftBracket => true,
         // Right under a rule, such as the ones of the document settings.
+        // Or where the words of a command start on a line of their own.
         SyntaxKind::Space => {
             left.leaf_text().contains('\n')
-                && before(root, left.offset()).is_none_or(|l| ancestor(&l, is_statement).is_some())
+                && before(root, left.offset()).is_none_or(|l| {
+                    l.kind() == SyntaxKind::LeftBracket || ancestor(&l, is_statement).is_some()
+                })
         }
         _ => false,
     }
@@ -8100,7 +8139,11 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
             let boxed = ["block", "box", "pad", "rect"]
                 .iter()
                 .any(|name| call_name_is(target, name));
-            if boxed && w.inner.start <= range.start && range.end <= w.inner.end {
+            // Nor do some words of a paragraph take its alignment.
+            let some = range.start > w.inner.start || range.end < w.inner.end;
+            let aligned = ["align", "par"].iter().any(|n| call_name_is(target, n));
+            let words = aligned && some && !text[range.clone()].contains("\n\n");
+            if (boxed || words) && w.inner.start <= range.start && range.end <= w.inner.end {
                 out.push_str(&inner);
                 continue;
             }

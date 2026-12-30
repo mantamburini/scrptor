@@ -496,7 +496,8 @@ impl Reader {
                 "mso-list" if value.contains("level") => {
                     let level = value.split("level").nth(1).unwrap_or_default();
                     let digits: String = level.chars().take_while(char::is_ascii_digit).collect();
-                    self.item = Some((digits.parse().unwrap_or(1), false));
+                    let level = digits.parse::<usize>().unwrap_or(1);
+                    self.item = Some((level.clamp(1, 9), false));
                 }
                 _ => {}
             }

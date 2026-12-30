@@ -206,6 +206,7 @@ status-merged = A merged cell is in the way: change it in the code panel.
 status-format = Format copied: select other words and choose Paste Format.
 status-exported = Exported to { $name }.
 status-saved = Saved.
+status-no-copy = Save now: the safety copy cannot be written ({ $error }).
 
 ## Dialogs
 
@@ -222,6 +223,7 @@ answer-close = Close
 answer-later = Later
 answer-delete = Delete
 answer-recover = Recover
+answer-open = Open
 recover-title = Recover unsaved changes?
 recover-body = Scrptor closed unexpectedly with changes that were not saved in: { $names }.
 save-first-title = Save the document first
@@ -272,10 +274,10 @@ setup-number-place = Position of the numbers
 setup-header = Header
 setup-footer = Footer
 place-bottom-left = Bottom left
-place-bottom = Bottom centre
+place-bottom-center = Bottom centre
 place-bottom-right = Bottom right
 place-top-left = Top left
-place-top = Top centre
+place-top-center = Top centre
 place-top-right = Top right
 setup-language = Language
 setup-language-use = For hyphenation, quotes and automatic titles
@@ -313,6 +315,10 @@ link-apply = Apply
 link-remove = Remove
 link-none = There is no link here.
 link-failed = Cannot open the link
+link-ask-title = Open this address?
+link-ask-body = It is not a web page: it opens a file or another program of this computer.
+
+    { $address }
 
 ## Images
 

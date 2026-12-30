@@ -2745,6 +2745,22 @@ impl Editor {
             self.warn(&tr("link-none"));
             return;
         };
+        // The document can be of someone else: only web pages and mail open at once.
+        let known = glib::Uri::peek_scheme(&address)
+            .is_some_and(|s| ["http", "https", "mailto"].contains(&s.as_str()));
+        if !known {
+            let body = tr_with("link-ask-body", "address", &address);
+            let dialog = adw::AlertDialog::new(Some(&tr("link-ask-title")), Some(&body));
+            dialog.add_responses(&[
+                ("cancel", &tr("answer-cancel")),
+                ("open", &tr("answer-open")),
+            ]);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+            if dialog.choose_future(Some(&self.window)).await != "open" {
+                return;
+            }
+        }
         let launcher = gtk::UriLauncher::new(&address);
         if let Err(error) = launcher.launch_future(Some(&self.window)).await {
             self.alert(&tr("link-failed"), error.message());
@@ -3091,16 +3107,27 @@ impl Editor {
     }
 
     fn copy_for_safety(&self) {
-        if let Some(slot) = self.slot.borrow_mut().as_mut() {
-            let doc = self.document.borrow();
-            if doc.is_modified() {
-                let path = self.file.borrow().as_ref().and_then(gio::File::path);
-                if let Err(error) = slot.write(doc.text(), path.as_deref()) {
-                    glib::g_warning!("scrptor", "no safety copy: {error}");
-                }
-            } else {
+        let doc = self.document.borrow();
+        let mut slot = self.slot.borrow_mut();
+        if !doc.is_modified() {
+            if let Some(slot) = slot.as_mut() {
                 slot.clear();
             }
+            return;
+        }
+        let path = self.file.borrow().as_ref().and_then(gio::File::path);
+        let result = match slot.as_mut() {
+            Some(slot) => slot.write(doc.text(), path.as_deref()),
+            // It could not be made when the window was opened.
+            None => Slot::new(&recovery_folder())
+                .and_then(|new| slot.insert(new).write(doc.text(), path.as_deref())),
+        };
+        if let Err(error) = result {
+            glib::g_warning!("scrptor", "no safety copy: {error}");
+            // Who writes must know that only what is saved is safe.
+            let error = error.to_string();
+            self.status
+                .set_text(&tr_with("status-no-copy", "error", &error));
         }
     }
 
