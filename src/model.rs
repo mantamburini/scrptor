@@ -561,6 +561,25 @@ impl Document {
         self.set_caret(target, extend);
         if !extend {
             self.leave_format();
+            self.leave_link();
+        }
+    }
+
+    /// What is written after a link that was just pasted is not part of it.
+    fn leave_link(&mut self) {
+        let root = LinkedNode::new(self.source.root());
+        let (mut pos, mut out) = (self.caret, None);
+        while let Some(w) = wrappers_at(&root, pos)
+            .into_iter()
+            .find(|w| w.inner.end == pos && !w.inner.is_empty())
+        {
+            pos = w.outer.end;
+            if self.text()[w.outer.start..].starts_with("#link(") {
+                out = Some(pos);
+            }
+        }
+        if let Some(pos) = out {
+            (self.caret, self.anchor) = (pos, pos);
         }
     }
 
@@ -1392,8 +1411,6 @@ impl Document {
         }
     }
 
-    /// Gets ready to write at the caret: under a table a new paragraph starts, and an
-    /// empty line loses its mark.
     /// Whether what is written at the caret needs a paragraph of its own.
     fn is_after_block_or_rule(&self) -> bool {
         let root = LinkedNode::new(self.source.root());
@@ -1405,6 +1422,8 @@ impl Document {
         is_after_block(&root, self.caret) || rule().is_some()
     }
 
+    /// Gets ready to write at the caret: under a table a new paragraph starts, and an
+    /// empty line loses its mark.
     fn start_paragraph(&mut self) -> Outcome {
         self.pass_marker();
         if self.is_after_block_or_rule() {
@@ -1738,6 +1757,9 @@ impl Document {
         if let Some(outcome) = self.drop_empty_line(false) {
             return outcome;
         }
+        if let Some(outcome) = self.drop_empty_note() {
+            return outcome;
+        }
         let root = LinkedNode::new(self.source.root());
         let mut pos = self.caret;
         if in_code(&root, pos) {
@@ -1968,6 +1990,9 @@ impl Document {
         if let Some(outcome) = self.drop_empty_line(true) {
             return outcome;
         }
+        if let Some(outcome) = self.drop_empty_note() {
+            return outcome;
+        }
         let origin = self.caret;
         let next = self.neighbour(true);
         if next == origin {
@@ -2107,6 +2132,19 @@ impl Document {
             self.anchor = origin;
         }
         result
+    }
+
+    /// A note with nothing in it goes away as a whole, and the caret goes back to the text.
+    fn drop_empty_note(&mut self) -> Option<Outcome> {
+        let (note, content) = self.call_around("footnote")?;
+        if !self.text()[content]
+            .trim_matches(['~', ' ', '\n'])
+            .is_empty()
+        {
+            return None;
+        }
+        let start = note.start - usize::from(self.text()[..note.start].ends_with('#'));
+        Some(self.commit(vec![Edit::new(start..note.end, "")], Some(start), false))
     }
 
     /// Takes away the empty line that ends an aligned block, at the caret or before it:
@@ -2485,10 +2523,15 @@ impl Document {
             return outcome;
         }
         match typst {
-            Some(typst) => self.paste(&Copied {
-                plain: plain.to_owned(),
-                typst,
-            }),
+            Some(typst) => {
+                self.paste(&Copied {
+                    plain: plain.to_owned(),
+                    typst,
+                })?;
+                self.leave_link();
+                self.stay_at(self.caret);
+                Ok(())
+            }
             None => self.paste_plain(plain),
         }
     }
@@ -2512,6 +2555,22 @@ impl Document {
             && self.paste_cells(&rows).is_ok()
         {
             return Ok(());
+        }
+        // In a list every line is an item, as if Enter was pressed between them.
+        let lines: Vec<_> = text
+            .split(['\n', '\r', '\u{2029}'])
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        if lines.len() > 1 && self.list_kind().is_some() {
+            return self.as_one_step(|d| {
+                for (i, line) in lines.iter().enumerate() {
+                    if i > 0 {
+                        d.enter()?;
+                    }
+                    d.paste_plain(list_item(line).map_or(line.trim(), |(_, words)| words))?;
+                }
+                Ok(())
+            });
         }
         self.as_one_step(|d| {
             if d.selection().is_some() {
@@ -5583,6 +5642,18 @@ impl Document {
                     self.anchor = self.caret;
                     return Ok(());
                 }
+                let word = self.word_at(pos);
+                if !word.is_some_and(|word| word.start < pos && pos < word.end) {
+                    return self.part_style(style);
+                }
+            }
+            // It was turned off here, and is wanted back.
+            if let Some(left) = ending_at(&root, pos).filter(|w| w.style == Some(style))
+                && let Some(right) = starting_at(&root, pos).filter(|w| w.style == Some(style))
+            {
+                let caret = left.inner.end;
+                let edit = Edit::new(caret..right.inner.start, "");
+                return self.commit(vec![edit], Some(caret), false);
             }
             if let Some(word) = self.word_at(pos)
                 && word.start < pos
@@ -5611,6 +5682,43 @@ impl Document {
             return self.commit(vec![edit], Some(caret), false);
         };
         self.toggle_range(style, range)
+    }
+
+    /// Ends a style at the caret and starts it again right after, so that what is typed
+    /// between the two is without it. The other formats go on.
+    fn part_style(&mut self, style: Style) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let pos = self.caret;
+        if in_code(&root, pos) {
+            return Err(Refusal::Code);
+        }
+        let text = self.text();
+        let (mut close, mut open) = (String::new(), String::new());
+        let (mut close_others, mut open_others) = (String::new(), String::new());
+        let mut end = pos;
+        for w in wrappers_at(&root, pos) {
+            let (before, after) = (w.outer.start..w.inner.start, w.inner.end..w.outer.end);
+            // Nothing more to say after the caret: it is enough to go out.
+            let last = w.inner.end == end;
+            if last {
+                end = w.outer.end;
+            } else {
+                close.push_str(&text[after.clone()]);
+                open.insert_str(0, &text[before.clone()]);
+            }
+            if w.style == Some(style) {
+                let start = end + close.len() + open_others.len();
+                let new = format!("{close}{open_others}{close_others}{open}");
+                self.commit(vec![Edit::new(end..end, new.clone())], Some(start), false)?;
+                if self.text()[end..].starts_with(&new) {
+                    self.stay_at(start);
+                }
+                return Ok(());
+            }
+            close_others.push_str(&text[after]);
+            open_others.insert_str(0, &text[before]);
+        }
+        Err(Refusal::Nothing)
     }
 
     fn toggle_range(&mut self, style: Style, range: Range<usize>) -> Outcome {

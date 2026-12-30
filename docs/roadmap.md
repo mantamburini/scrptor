@@ -261,3 +261,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | A graphical test writes the document of Getting started from start to end. The place left to write under a table of contents or a page break goes away if nothing is written: the code has one empty line between the blocks. |
 | 2026-12-30 | 1.11 | Backspace and Delete between two paragraphs join them also when the first ends with a note, a formula, a reference or words of code: before, that was selected, and a second key deleted it. |
 | 2026-12-30 | 5.2 | Help menu with manual, shortcuts and version. Version 0.1.0, with a [changelog](../CHANGELOG.md). |
+| 2026-12-30 | 1.11 | Lines pasted in an item of a list become items. |
+| 2026-12-30 | 1.11 | Bold and the like, turned off in the middle of their text or inside another format, stop there. Backspace in an empty footnote takes it away. What is written after a pasted link, or after End, is not part of the link. |

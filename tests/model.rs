@@ -4686,3 +4686,52 @@ fn paragraphs_join_after_notes_and_formulas() {
         assert_eq!(doc.selection(), Some(0..alone.len()));
     }
 }
+
+#[test]
+fn lines_pasted_in_a_list_are_items() {
+    let paste = |text: &'static str| move |d: &mut Document| d.paste_plain(text).unwrap();
+    check("- a|b\n- c", paste("1\n2\n\n3"), "- a1\n- 2\n- 3|b\n- c");
+    check(
+        "+ |\n+ c",
+        paste("• one\r\n• two\r\n"),
+        "+ one\n+ two|\n+ c",
+    );
+    check("- a\n  - [[b]]", paste("x\ny"), "- a\n  - x\n  - y|");
+    check("- a|b", paste("one"), "- aone|b");
+}
+
+#[test]
+fn a_style_ends_where_it_is_turned_off() {
+    let off = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.insert("x").unwrap();
+    };
+    check("#strong[#emph[b|]]", off, "#strong[#emph[b]]#emph[x|]");
+    check("*ab | cd*", off, "*ab *x|* cd*");
+    check("*ab _c | d_ e*", off, "*ab _c _*_x|_*_ d_ e*");
+    let mut code = open("#strong[g`|`]");
+    code.toggle(Style::Bold).unwrap_err();
+    check("*ab _c|_ d*", off, "*ab _c_*_x|_* d*");
+    // Off and on again.
+    let twice = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.toggle(Style::Bold).unwrap();
+        d.insert("x").unwrap();
+    };
+    check("*ab | cd*", twice, "*ab x| cd*");
+}
+
+#[test]
+fn an_empty_note_goes_away() {
+    check("a#footnote[|] b", backspace, "a| b");
+    check("a#footnote[|] b", delete, "a| b");
+}
+
+#[test]
+fn after_a_pasted_link() {
+    let paste = |d: &mut Document| {
+        d.paste_html("<a href='https://x.org'>x</a>", "x").unwrap();
+        d.insert("!").unwrap();
+    };
+    check("see |", paste, "see #link(\"https://x.org\")[x]!|");
+}

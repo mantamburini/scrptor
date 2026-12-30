@@ -59,7 +59,7 @@ If the selection spans more cells of a table, the text is deleted and the cells 
 
 What is copied here is pasted in another program with its formats: headings, bold and the like, lists, links, tables, quotes. In the same way, what comes from a browser, from Word or from LibreOffice keeps them, written as Typst. Fonts, sizes, colours and images of the other program are left out: the text takes the look of the document. A table arrives in a figure, with its merged cells divided.
 
-**Edit > Paste Without Format** (Ctrl+Shift+V) takes only the words, also of what was copied here. When the other program gives only plain text it is the same: every line is a paragraph, the lines that start with `•` are a list and the cells of a spreadsheet are a table.
+**Edit > Paste Without Format** (Ctrl+Shift+V) takes only the words, also of what was copied here. When the other program gives only plain text it is the same: every line is a paragraph, or an item if the caret is in a list; the lines that start with `•` are a list and the cells of a spreadsheet are a table.
 
 Inside bold, a link or a cell, where several paragraphs or a table have no place, what is pasted arrives without format.
 
