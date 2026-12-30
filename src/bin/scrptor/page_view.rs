@@ -118,7 +118,16 @@ mod imp {
                 let shadow = gdk::RGBA::new(0.0, 0.0, 0.0, 0.18);
                 snapshot.append_outset_shadow(&outline, &shadow, 0.0, 3.0, 0.0, 14.0);
                 match textures.get(&page) {
-                    Some(texture) => snapshot.append_texture(texture, &rect),
+                    Some(texture) => {
+                        // Its own size, point by point: stretched by less than a pixel
+                        // the letters would be blurred.
+                        let scale = view.scale() as f32;
+                        let (w, h) = (texture.width() as f32, texture.height() as f32);
+                        let own = graphene::Rect::new(rect.x(), rect.y(), w / scale, h / scale);
+                        let same = (own.width() - rect.width()).abs() < 1.0
+                            && (own.height() - rect.height()).abs() < 1.0;
+                        snapshot.append_texture(texture, if same { &own } else { &rect });
+                    }
                     None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),
                 }
                 if let Some((_, [x, top, bottom])) = self.guide.get().filter(|g| g.0 == page) {
@@ -227,14 +236,23 @@ impl PageView {
         }
     }
 
+    /// The pixels of the screen for each one of the interface, also between two integers.
+    pub fn scale(&self) -> f64 {
+        let surface = self.native().and_then(|n| n.surface());
+        surface.map_or(f64::from(self.scale_factor()), |s| s.scale())
+    }
+
     fn page_rects(&self) -> Vec<graphene::Rect> {
         let width = self.width() as f32;
+        // The pages start on a whole pixel, or they would be blurred.
+        let scale = self.scale() as f32;
+        let whole = |v: f32| (v * scale).round() / scale;
         let mut y = MARGIN;
         self.page_sizes()
             .into_iter()
             .map(|(w, h)| {
-                let x = ((width - w) / 2.0).round().max(MARGIN);
-                let rect = graphene::Rect::new(x, y, w, h);
+                let x = whole((width - w) / 2.0).max(MARGIN);
+                let rect = graphene::Rect::new(x, whole(y), w, h);
                 y += h + MARGIN;
                 rect
             })
@@ -396,10 +414,7 @@ impl PageView {
         let pages = shown
             .first()
             .map_or(0..1, |first| *first..shown[shown.len() - 1] + 1);
-        (
-            pages,
-            self.imp().zoom.get() * f64::from(self.scale_factor()),
-        )
+        (pages, self.imp().zoom.get() * self.scale())
     }
 
     /// The page under a point (or the closest one) and the point on it, in points.

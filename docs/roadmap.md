@@ -48,7 +48,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 Leads to version 0.1: a simple text can be written from start to end without opening the code.
 
-- [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Still to be tried: high density screens. *Done when:* the reported defects are fixed, each with a test where possible.
+- [ ] **1.1 Trials and fixes.** The prototype is used on a real text; caret and selection defects are fixed. Tried also at double density and at 125%. *Done when:* the reported defects are fixed, each with a test where possible.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
@@ -265,3 +265,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Bold and the like, turned off in the middle of their text or inside another format, stop there. Backspace in an empty footnote takes it away. What is written after a pasted link, or after End, is not part of the link. |
 | 2026-12-30 | 1.11 | The arrows go in and out of a quote or of columns inside a cell: before, the caret could not leave to the left, and to the right it jumped out of the table. |
 | 2026-12-30 | 1.9 | File > Open Recent, and the window opens with the size of the last time. |
+| 2026-12-30 | 1.1 | Pages are drawn on whole pixels, also at densities between two integers: from the second page on the letters were a little blurred. Tried at double density and at 125%. |

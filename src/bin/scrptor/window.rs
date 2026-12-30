@@ -179,6 +179,15 @@ fn open_window(app: &adw::Application, file: Option<gio::File>, text: &str) {
     #[cfg(debug_assertions)]
     editor.connect_snapshot();
     editor.view.grab_focus();
+    if let Some(surface) = editor.window.surface() {
+        // The window goes to a screen with another density.
+        let editor = Rc::downgrade(&editor);
+        surface.connect_scale_notify(move |_| {
+            if let Some(editor) = editor.upgrade() {
+                editor.update_view();
+            }
+        });
+    }
     match file {
         Some(file) => editor.load(&file),
         None => editor.replace_document(text, None),
