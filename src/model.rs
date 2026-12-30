@@ -1287,6 +1287,16 @@ impl Document {
                 d.enter()
             });
         }
+        let slash = self.text()[pos..].starts_with('/');
+        let bold =
+            |w: &Wrapper| w.inner.start < pos && self.text()[w.outer.clone()].starts_with('*');
+        if slash && wrappers_at(&root, pos).iter().any(bold) {
+            // With the sign that opens it, it would end one.
+            return self.as_one_step(|d| {
+                d.commit(vec![Edit::new(pos..pos + 1, "\\/")], Some(pos), false)?;
+                d.enter()
+            });
+        }
         for w in wrappers_at(&root, self.caret) {
             // The alignment goes on in the new paragraph, inside the same command.
             let in_block = || {
@@ -4705,7 +4715,7 @@ impl Document {
             if error_count(candidate.root()) <= error_count(self.source.root()) {
                 break;
             }
-            let fixes = broken_addresses(&candidate, &edits);
+            let fixes = broken_addresses(&self.source, &candidate, &edits);
             for fix in fixes.iter().rev() {
                 let inside = |pos: usize| match pos {
                     _ if pos <= fix.range.start => pos,
@@ -5715,8 +5725,18 @@ fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
         }
-        // In the middle of a word they are letters: they stay so when the word is divided.
+        // The sign that opens the bold and a slash would end a comment.
         let begin = end - edit.text.len();
+        for at in [begin, end] {
+            if new.text()[..at].ends_with('*')
+                && new.text()[at..].starts_with('/')
+                && after(&root, at - 1).is_some_and(|l| l.kind() == SyntaxKind::Error)
+                && fixes.iter().all(|f: &Edit| f.range.start != at)
+            {
+                fixes.push(Edit::new(at..at, "\\"));
+            }
+        }
+        // In the middle of a word they are letters: they stay so when the word is divided.
         let near = [
             (begin.checked_sub(1), edit.range.start.checked_sub(1)),
             (Some(end), Some(edit.range.end)),
@@ -5920,13 +5940,18 @@ fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
 
 /// The addresses written in the text that an edit has left with a bracket too few or too
 /// many, as signs.
-fn broken_addresses(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn broken_addresses(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let old_root = LinkedNode::new(old.root());
     let root = LinkedNode::new(new.root());
     let mut fixes: Vec<Edit> = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
         let start = shift(edit.range.start, &edits[..i]);
         let line = new.text()[..start].rfind('\n').map_or(0, |at| at + 1);
         let end = start + edit.text.len();
+        // What was not in the address before, such as a command after it, is not text.
+        let known = before(&old_root, edit.range.start.max(1))
+            .filter(|l| l.kind() == SyntaxKind::Link && l.range().end > edit.range.end)
+            .map_or(end, |l| shift(l.range().end, edits));
         let mut leaf = after(&root, line);
         while let Some(l) = leaf.filter(|l| l.offset() <= end) {
             let words = l.leaf_text();
@@ -5935,9 +5960,10 @@ fn broken_addresses(new: &Source, edits: &[Edit]) -> Vec<Edit> {
             if l.kind() == SyntaxKind::Error
                 && near
                 && (address || words == "]")
-                && fixes.iter().all(|f| f.range != l.range())
+                && fixes.iter().all(|f| f.range.start != l.offset())
             {
-                fixes.push(Edit::new(l.range(), escape_all(words)));
+                let range = l.offset()..l.range().end.min(known.max(l.offset() + 1));
+                fixes.push(Edit::new(range.clone(), escape_all(&new.text()[range])));
             }
             leaf = after(&root, l.range().end.max(l.offset() + 1));
         }

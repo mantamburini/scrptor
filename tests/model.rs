@@ -3100,6 +3100,37 @@ fn an_address_that_loses_a_bracket_is_text() {
 }
 
 #[test]
+fn bold_words_divided_before_a_slash() {
+    check("*a|/b*", |d| d.enter().unwrap(), "*a*\n\n*|\\/b*");
+}
+
+#[test]
+fn a_command_after_a_broken_address_stays_a_command() {
+    let from = "http://a.b/c(d)|, o#text(red)[k]";
+    let mut doc = open(from);
+    doc.move_by(false, true);
+    doc.insert("x").unwrap();
+    assert!(doc.text().ends_with(", o#text(red)[k]"), "{}", doc.text());
+    let from = "http://a.b/c|( #text(fill: rgb(\"#ff0000\"))[k]";
+    let mut doc = open(from);
+    _ = doc.delete_forward();
+    assert!(
+        doc.text().contains("#text(fill: rgb(\"#ff0000\"))[k]"),
+        "{}",
+        doc.text()
+    );
+}
+
+#[test]
+fn bold_words_that_start_with_a_slash() {
+    let bold = |d: &mut Document| d.toggle(Style::Bold).unwrap();
+    check("[[/b]] c", bold, "*\\/b|* c");
+    check("a [[/]] b", bold, "a *\\/|* b");
+    check("*|b*", typed("/"), "*\\/|b*");
+    check("*|a/b*", delete, "#strong[|/b]");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

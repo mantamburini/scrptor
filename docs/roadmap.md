@@ -200,3 +200,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | The spelling check leaves out the words in another alphabet, such as Greek in an Italian text. |
 | 2026-12-30 | 1.9 | A word with `_` or `*` in it, such as the name of a file, can be divided and shortened: the sign stays a letter. Before, a space next to it was refused. |
 | 2026-12-30 | 1.9 | An address with brackets in it can be changed in any place: if one of the brackets goes away it becomes text. Sixteen signs and Backspace tried in every place of thirteen lines full of signs: the page always shows what was typed. |
+| 2026-12-30 | 1.9 | Bold words can start with a slash, such as a path: together with the sign of the bold it would be the end of a comment. |
