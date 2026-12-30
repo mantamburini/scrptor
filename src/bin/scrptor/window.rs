@@ -2220,7 +2220,7 @@ impl Editor {
     }
 
     async fn choose_citation(&self) {
-        let Some(document) = self.need_file().await else {
+        let Some(document) = self.need_file("citation-save-body").await else {
             return;
         };
         let known = self.document.borrow().bibliography();
@@ -2495,7 +2495,7 @@ impl Editor {
         if let (Some(code), Some(width)) = (clicked, width) {
             return self.resize_image(code, width).await;
         }
-        let Some(document) = self.need_file().await else {
+        let Some(document) = self.need_file("image-save-body").await else {
             return;
         };
         let filter = gtk::FileFilter::new();
@@ -2517,12 +2517,12 @@ impl Editor {
         }
     }
 
-    /// The path of the document. Images are relative to it: without one, it is asked.
-    async fn need_file(&self) -> Option<std::path::PathBuf> {
+    /// The path of the document. Images and bibliographies are relative to it: without
+    /// one, it is asked, and the label `why` says the reason.
+    async fn need_file(&self, why: &str) -> Option<std::path::PathBuf> {
         let path = |e: &Self| e.file.borrow().as_ref().and_then(gio::File::path);
         if path(self).is_none() {
-            let dialog =
-                adw::AlertDialog::new(Some(&tr("image-save-title")), Some(&tr("image-save-body")));
+            let dialog = adw::AlertDialog::new(Some(&tr("save-first-title")), Some(&tr(why)));
             dialog.add_responses(&[
                 ("cancel", &tr("answer-cancel")),
                 ("save", &tr("answer-save")),
@@ -2538,7 +2538,7 @@ impl Editor {
     }
 
     async fn insert_image(&self, image: &std::path::Path) {
-        let Some(document) = self.need_file().await else {
+        let Some(document) = self.need_file("image-save-body").await else {
             return;
         };
         let caption = adw::EntryRow::builder()
@@ -2556,7 +2556,7 @@ impl Editor {
 
     /// An image from the clipboard, for example a screenshot.
     async fn paste_image(&self, texture: gdk::Texture) {
-        let Some(document) = self.need_file().await else {
+        let Some(document) = self.need_file("image-save-body").await else {
             return;
         };
         match images::store(

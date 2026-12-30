@@ -1568,6 +1568,26 @@ def packages(session: Session) -> None:
         program.wait(5)
 
 
+def save_first(session: Session) -> None:
+    """A new document has no folder yet: images and bibliographies each say why they need it."""
+    program = session.start()
+    try:
+        for name, key in (("image", "i"), ("citation", "c")):
+            session.key("Control_L", "Alt_L", key)
+            time.sleep(0.8)
+            session.picture(program, f"98-save-first-{name}.png")
+            session.key("Escape")
+            time.sleep(0.6)
+        image, citation = (
+            GdkPixbuf.Pixbuf.new_from_file(str(OUT / f"98-save-first-{name}.png")).get_pixels()
+            for name in ("image", "citation")
+        )
+        assert image != citation, "the same reason for images and citations"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def references(session: Session) -> None:
     """Cross-reference, citation from a new bibliography and formula."""
     folder = OUT / "references-test"
@@ -2205,7 +2225,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

@@ -224,6 +224,7 @@ answer-delete = Delete
 answer-recover = Recover
 recover-title = Recover unsaved changes?
 recover-body = Scrptor closed unexpectedly with changes that were not saved in: { $names }.
+save-first-title = Save the document first
 unsaved-title = Save changes?
 unsaved-body = Changes that are not saved will be lost.
 changed-title = The file has changed on disk
@@ -321,7 +322,6 @@ image-type = Images
 image-caption = Caption
 image-width = Width (% of the text)
 image-failed = Cannot insert the image
-image-save-title = Save the document first
 image-save-body = Images are kept next to the document, so it needs a place.
 
 ## Tables
@@ -361,6 +361,7 @@ citation-title = Cite
 citation-file = Choose the Bibliography
 citation-type = Bibliographies (BibLaTeX, Hayagriva)
 citation-failed = Cannot read the bibliography
+citation-save-body = The bibliography is a file kept next to the document, so the document needs a place.
 
 ## Templates
 

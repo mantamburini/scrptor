@@ -25,7 +25,7 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 ## References, citations, formulas
 
 - **Insert > Cross-Reference** (Ctrl+Alt+R) lists headings, figures and tables: type part of the text and press Enter. Figures and tables are referred to by number, always up to date. Headings too, if they are numbered; otherwise by a link with their text, which does not follow later changes of the heading.
-- **Insert > Citation** (Ctrl+Alt+C) lists the entries of the bibliography by title, author, year and key. The first time it asks for the file, BibLaTeX (`.bib`) or Hayagriva (`.yml`), and adds the bibliography at the end of the document.
+- **Insert > Citation** (Ctrl+Alt+C) lists the entries of the bibliography by title, author, year and key. The first time it asks for the file, BibLaTeX (`.bib`) or Hayagriva (`.yml`), and adds the bibliography at the end of the document. The file is kept next to the document, which must have been saved once: if it was not, the program asks to do it.
 - **Insert > Formula** (Ctrl+Alt+M), or **Formula on Its Own Line**, adds a formula and opens it in the code panel: the page shows it while it is written. The buttons above the code add fractions, roots, sums, Greek letters and more. Formulas follow the [syntax of Typst](https://typst.app/docs/reference/math/). **Enter** or **Esc** goes back to the text, right after the formula, and **Shift+Enter** starts a new line in the code; a double click on a formula opens it again.
 
 ![A formula and the panel where it is written](../images/formula.png)
