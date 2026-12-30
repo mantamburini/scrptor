@@ -12,9 +12,10 @@ use crate::references::{self, Place, PlaceKind};
 use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
 use crate::spelling::{self, Speller};
+use crate::syntax;
 use crate::syntax::{
-    Style, Wrapper, after, before, body, call_name, closed_at, code_around, code_end, ending_at,
-    in_code, is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
+    Style, Wrapper, after, before, body, call_name, closed_at, code_end, ending_at, in_code,
+    is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
 use crate::tables::{self, TableChange, new_table};
@@ -1042,6 +1043,14 @@ impl Document {
             // Before another space it is needed: a word may be about to follow.
         }
 
+        // `…/Name_(place)`: with its pair, the bracket is a part of the address.
+        if ch == ')'
+            && let Some(sign) = bracket_in_address(&self.text()[..pos])
+        {
+            let edits = vec![Edit::new(sign..sign + 1, ""), Edit::new(pos..pos, ")")];
+            return self.commit(edits, Some(pos), true);
+        }
+
         let mut text = self.escaped(ch, pos, left.as_ref());
         if left
             .as_ref()
@@ -1131,9 +1140,16 @@ impl Document {
 
     fn escaped(&self, ch: char, pos: usize, left: Option<&LinkedNode>) -> String {
         // Letters written in the middle of `http://` undo the address.
-        let in_link = left.is_some_and(|l| {
+        let in_address = |l: &LinkedNode| {
             l.kind() == SyntaxKind::Link && self.text()[l.offset()..pos].contains("://")
-        });
+        };
+        // The comma at the end is not of the address, until something follows it.
+        let last_sign = |l: &LinkedNode| {
+            ends_address(l.leaf_text())
+                && l.prev_leaf()
+                    .is_some_and(|p| p.range().end == l.offset() && in_address(&p))
+        };
+        let in_link = left.is_some_and(|l| in_address(l) || last_sign(l));
         let after_code = left.is_some_and(|l| {
             !is_textual(l)
                 && l.kind() != SyntaxKind::RefMarker
@@ -1761,6 +1777,15 @@ impl Document {
         {
             range.start = marker.offset();
         }
+        // The label goes away with all the words of its heading.
+        if let Some(label) = label_of_heading(&root, range.end).filter(|l| l.start == range.end)
+            && let Some(heading) = before(&root, range.start)
+                .and_then(|l| marker_before(&root, &l))
+                .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
+            && skip_markers(&root, heading.offset()) == range.start
+        {
+            range.end = label.end;
+        }
         // Words joined to an empty line take its place.
         if let Some(line) = empty_line(&root, range.end)
             && self.text()[range.clone()].contains('\n')
@@ -1992,6 +2017,10 @@ impl Document {
             if d.selection().is_some() {
                 d.delete_selection()?;
             }
+            let copied = &Copied {
+                typst: d.without_known_labels(&copied.typst),
+                plain: String::new(),
+            };
             // On an empty line what is pasted has its own style.
             if copied.typst.contains('\n') {
                 d.drop_marker()?;
@@ -2091,9 +2120,17 @@ impl Document {
 
     /// Whole paragraphs pasted at the edge of an aligned one are not part of it.
     fn leave_alignment(&mut self, pasted: &str) {
-        let Some((call, content)) = self.align_call().filter(|(_, c)| !c.is_empty()) else {
+        let Some((call, content)) = self.align_call() else {
             return;
         };
+        // One with nothing in it, left by what was cut, has no use any more.
+        if content.is_empty() {
+            let alone = pasted.contains('\n') && self.text()[call.clone()].ends_with(']');
+            if alone {
+                _ = self.commit(vec![Edit::new(call.clone(), "")], Some(call.start), false);
+            }
+            return;
+        }
         if pasted.ends_with("\n\n") && self.caret == content.start {
             self.caret = call.start;
         } else if pasted.starts_with("\n\n") && self.caret == content.end {
@@ -2529,8 +2566,15 @@ impl Document {
                 if let Some(item) = item
                     && d.text()[item.start..item.end.max(d.caret)].trim().len() == 1
                 {
-                    let sign = Edit::new(item.start..item.end.max(d.caret), "");
-                    d.commit(vec![sign], Some(item.start), false)?;
+                    // Inside another item, what is inserted goes after that one.
+                    let head = &d.text()[..item.start];
+                    let line = head.trim_end_matches(' ');
+                    let start = match line.len() < head.len() && line.ends_with('\n') {
+                        true => line.trim_end().len(),
+                        false => item.start,
+                    };
+                    let sign = Edit::new(start..item.end.max(d.caret), "");
+                    d.commit(vec![sign], Some(start), false)?;
                 }
             }
             if code.starts_with("#outline") || code.starts_with("#pagebreak") {
@@ -3114,11 +3158,23 @@ impl Document {
         self.anchor = self.caret;
         self.commit(vec![Edit::new(pos..pos, new)], Some(after), false)?;
         // Outside of the code, whatever is typed next.
-        (self.caret, self.anchor) = (after, after);
-        if let Some(last) = self.undo.last_mut() {
-            last.after = (after, after);
-        }
+        self.stay_at(self.end_of(code, pos));
         Ok(())
+    }
+
+    /// Where `code`, just written at `pos`, ends: the sign of a format or an address
+    /// before it can have become longer.
+    fn end_of(&self, code: &str, pos: usize) -> usize {
+        let at = self.text()[pos..].find(code).unwrap_or(0);
+        pos + at + code.len()
+    }
+
+    /// Puts the caret exactly at `pos` after a command, also when it is done again.
+    fn stay_at(&mut self, pos: usize) {
+        (self.caret, self.anchor) = (pos, pos);
+        if let Some(last) = self.undo.last_mut() {
+            last.after = (pos, pos);
+        }
     }
 
     /// Refers to a place returned by [`Document::places`], giving it a label if it has
@@ -3138,6 +3194,7 @@ impl Document {
         let link = if place.kind == PlaceKind::Heading && !numbered {
             format!("#link({code})[{}]", escape_all(&place.text))
         } else if let Some(name) = code.strip_prefix('<').and_then(|c| c.strip_suffix('>'))
+            && !self.text()[pos..].starts_with(['-', '_'])
             && !self.text()[pos..]
                 .trim_start_matches(['.', ':', '-', '_'])
                 .starts_with(|c: char| c.is_alphanumeric() || c == '[')
@@ -3153,7 +3210,9 @@ impl Document {
             let length = d.text().len();
             d.insert_inline(&link)?;
             if place.label.is_none() {
-                let end = if pos < place.end {
+                // At the end of a heading, what was added is a part of it.
+                let heading = place.kind == PlaceKind::Heading;
+                let end = if pos < place.end || heading && pos == place.end {
                     place.end + d.text().len() - length
                 } else {
                     place.end
@@ -3229,7 +3288,9 @@ impl Document {
         if alone {
             let code = "$ x $";
             self.insert_block(code)?;
-            let start = self.caret - "\n\n".len() - code.len();
+            // The caret is after it, more or less near.
+            let head = &self.text()[..self.caret];
+            let start = head.rfind(code).ok_or(Refusal::Code)?;
             Ok(start..start + code.len())
         } else {
             let code = "$x$";
@@ -3329,13 +3390,10 @@ impl Document {
         let end = close_call(self.text(), pos);
         let new = format!("#link({target})[{shown}{end}");
         let after = pos + new.len();
-        self.commit(vec![Edit::new(pos..pos, new)], Some(after), false)?;
+        self.commit(vec![Edit::new(pos..pos, new.clone())], Some(after), false)?;
         // Outside of the link: what is typed next is not part of it.
-        self.caret = whole(&LinkedNode::new(self.source.root()), after);
-        self.anchor = self.caret;
-        if let Some(last) = self.undo.last_mut() {
-            last.after = (after, after);
-        }
+        let after = whole(&LinkedNode::new(self.source.root()), self.end_of(&new, pos));
+        self.stay_at(after);
         Ok(())
     }
 
@@ -3510,12 +3568,29 @@ impl Document {
         self.as_one_step(|d| d.replace_range(range, word))
     }
 
+    /// The code without the labels that the document already has: a copy of a table is
+    /// another table, and references go on pointing to the first.
+    fn without_known_labels(&self, code: &str) -> String {
+        let known = labels(&LinkedNode::new(self.source.root()));
+        let known: Vec<_> = known.into_iter().map(|r| &self.text()[r]).collect();
+        let source = Source::detached(code);
+        let mut code = code.to_owned();
+        for label in labels(&LinkedNode::new(source.root())).into_iter().rev() {
+            if known.contains(&&source.text()[label.clone()]) {
+                let start = code[..label.start].trim_end_matches(' ').len();
+                code.replace_range(start..label.end, "");
+            }
+        }
+        code
+    }
+
     /// Writes `new` in place of a visible text, with the format of its first letter.
     fn replace_range(&mut self, range: &Range<usize>, new: &str) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let leaves = text_leaves(&root, range);
         let first = leaves.first().ok_or(Refusal::Nothing)?;
         let written = range.start..range.end.min(first.end);
+        let old = self.text()[written.clone()].to_owned();
         self.as_one_step(|d| {
             if written.end < range.end || new.is_empty() {
                 // The rest first: it comes later in the text.
@@ -3530,6 +3605,13 @@ impl Document {
             if new.is_empty() {
                 return Ok(());
             }
+            // The signs of the format before the word can have become longer.
+            let written = if d.text().get(written.clone()) == Some(&*old) {
+                written
+            } else {
+                let start = d.text()[..d.caret].rfind(&old).ok_or(Refusal::Code)?;
+                start..start + old.len()
+            };
             let root = LinkedNode::new(d.source.root());
             let left = before(&root, written.start);
             let mut out = String::new();
@@ -4212,6 +4294,7 @@ impl Document {
         self.repair(&mut candidate, &edits, &mut caret, &mut anchor);
         if candidate.text() != old {
             for fixes in [
+                swallowed(&self.source, &candidate, &edits),
                 part_code(&self.source, &candidate, &edits),
                 grown_references(&self.source, &candidate, &edits),
                 label_last(&candidate, &edits),
@@ -4231,7 +4314,12 @@ impl Document {
                 caret = shift(caret, &joins);
                 anchor = shift(anchor, &joins);
             }
+            let previous = candidate.clone();
             apply(&mut candidate, &joins);
+            let fixes = part_code(&previous, &candidate, &joins);
+            caret = shift(caret, &fixes);
+            anchor = shift(anchor, &fixes);
+            apply(&mut candidate, &fixes);
         }
 
         if error_count(candidate.root()) > error_count(self.source.root()) {
@@ -4274,14 +4362,19 @@ impl Document {
         let mut found: Vec<(Range<usize>, usize)> = Vec::new();
         for (i, edit) in edits.iter().enumerate() {
             let at = edit.range.start;
+            // The comma at its end is of the text, until something follows it.
             let link = before(&root, at)
+                .map(|l| match l.prev_leaf() {
+                    Some(p) if p.range().end == l.offset() && ends_address(l.leaf_text()) => p,
+                    _ => l,
+                })
                 .filter(|l| {
                     l.kind() == SyntaxKind::Link && l.parent_kind() == Some(SyntaxKind::Markup)
                 })
                 .filter(|_| edit.text.starts_with(['*', '_', '#']) && edit.text != "#")
                 // The start of an address is not one.
                 .filter(|l| {
-                    let head = &self.text()[l.offset()..at];
+                    let head = &self.text()[l.range().start..l.range().end.min(at)];
                     head.split_once("://")
                         .is_some_and(|(_, host)| !host.is_empty())
                 });
@@ -4291,7 +4384,7 @@ impl Document {
                     .any(|e| link.offset() < e.range.end && e.range.start < at)
                 && !found.iter().any(|(l, _)| l.start == link.offset())
             {
-                found.push((link.offset()..at, i));
+                found.push((link.offset()..link.range().end.min(at), i));
             }
         }
         for (link, i) in found.into_iter().rev() {
@@ -5049,6 +5142,13 @@ fn blocks(text: &str, markup: &LinkedNode, range: &Range<usize>) -> Vec<Block> {
                 level,
                 marked: true,
             });
+        } else if child.kind() == SyntaxKind::Label
+            && let Some(tail) = label_of_heading(&root, r.start)
+            && let Some(heading) = all.last_mut()
+        {
+            // It goes where the heading goes.
+            heading.end = tail.end;
+            run = None;
         } else if child.kind() == SyntaxKind::Parbreak {
             close(&mut run, &mut all);
         } else if after_hash && is_statement(child.kind()) {
@@ -5107,6 +5207,49 @@ fn markup_around<'a>(root: &LinkedNode<'a>, pos: usize) -> LinkedNode<'a> {
     found
 }
 
+/// Whether `text` is only signs that are not of the address before them at its end.
+fn ends_address(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| "!,.:?'".contains(c))
+}
+
+/// An address goes on until the next space: the command or the format that comes next to
+/// one when what was in between goes away must not become a part of it.
+fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
+    let mut fixes = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let end = edit.range.end;
+        let sign = after(&old_root, end).is_some_and(|l| {
+            l.offset() == end
+                && matches!(
+                    l.kind(),
+                    SyntaxKind::Hash | SyntaxKind::Star | SyntaxKind::Underscore
+                )
+        });
+        if !sign || !edit.text.is_empty() {
+            continue;
+        }
+        let at = shift(edit.range.start, &edits[..i]);
+        let Some(link) = after(&root, at)
+            .filter(|l| matches!(l.kind(), SyntaxKind::Link | SyntaxKind::Error))
+            .filter(|l| l.offset() < at && l.leaf_text().starts_with("http"))
+            .map(|l| l.offset())
+        else {
+            continue;
+        };
+        let address = new.text()[link..at].trim_end_matches(['!', ',', '.', ':', '?', '\'']);
+        let close = link + address.len();
+        if address
+            .split_once("://")
+            .is_some_and(|(_, host)| !host.is_empty())
+        {
+            fixes.push(Edit::new(link..link, "#link(\""));
+            fixes.push(Edit::new(close..close, "\")"));
+        }
+    }
+    fixes
+}
+
 /// What is written right after a command must not become part of it, as letters after the
 /// name of a variable.
 fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
@@ -5114,16 +5257,37 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
         let at = edit.range.start;
+        // `#emph[a].` and then a word: a field of the command.
+        if old.text()[..at].ends_with('.')
+            && before(&old_root, at - 1)
+                .and_then(|l| syntax::code_around(&l))
+                .is_some_and(|c| c.end == at - 1 && old.text()[c].starts_with('#'))
+        {
+            let end = shift(at, &edits[..i]);
+            let word = |c: char| c.is_alphabetic() || c == '_';
+            if new.text()[..end].ends_with('.') && new.text()[end..].starts_with(word) {
+                fixes.push(Edit::new(end - 1..end - 1, "\\"));
+            }
+            continue;
+        }
         let Some(code) = before(&old_root, at)
-            .and_then(|l| code_around(&l))
+            .and_then(|l| syntax::code_around(&l))
             .filter(|c| c.end == at && old.text()[c.clone()].starts_with('#'))
         else {
             continue;
         };
         let (start, end) = (shift(code.start, &edits[..i]), shift(at, &edits[..i]));
         let grown = after(&root, start + 1)
-            .and_then(|l| code_around(&l))
+            .and_then(|l| syntax::code_around(&l))
             .is_some_and(|c| c.start == start && end < c.end);
+        // The sign that was in the text stays a sign.
+        if edit.text.is_empty()
+            && new.text()[end..].starts_with(';')
+            && after(&old_root, edit.range.end).is_some_and(|l| l.kind() == SyntaxKind::Text)
+        {
+            fixes.push(Edit::new(end..end, "\\"));
+            continue;
+        }
         // A command that is being changed is another matter.
         let changed = edits
             .iter()
@@ -5169,11 +5333,27 @@ fn label_last(new: &Source, edits: &[Edit]) -> Vec<Edit> {
         let Some(tail) = label_of_heading(&root, at).filter(|t| t.end == at) else {
             continue;
         };
-        let line = &new.text()[tail.end..];
+        // Up to the end of the command that the heading is in.
+        let limit = after(&root, tail.start)
+            .and_then(|l| l.parent().map(|p| p.range().end))
+            .filter(|end| *end >= tail.end)
+            .unwrap_or(new.text().len());
+        let line = &new.text()[tail.end..limit];
         let rest = &line[..line.find('\n').unwrap_or(line.len())];
         if !rest.trim().is_empty() && !fixes.iter().any(|f| f.range == tail) {
             let end = tail.end + rest.trim_end().len();
-            fixes.push(Edit::new(tail.clone(), ""));
+            // A name such as `@fig` does not go on with the word that comes after it now.
+            if let Some(name) = before(&root, tail.start)
+                .filter(|l| l.kind() == SyntaxKind::RefMarker && l.range().end == tail.start)
+                && rest.starts_with(|c: char| c.is_alphanumeric())
+            {
+                let code = format!("#ref(<{}>)", &name.leaf_text()[1..]);
+                fixes.push(Edit::new(name.range(), code));
+            }
+            // Nor does the sign of a format end it before a letter.
+            let format = new.text()[..tail.start].ends_with(['*', '_'])
+                && rest.starts_with(|c: char| c.is_alphanumeric());
+            fixes.push(Edit::new(tail.clone(), if format { " " } else { "" }));
             fixes.push(Edit::new(end..end, &new.text()[tail]));
         }
     }
@@ -5186,7 +5366,7 @@ fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
         .into_iter()
         .flatten()
         .find_map(|leaf| match leaf.kind() {
-            SyntaxKind::Label => Some(leaf),
+            SyntaxKind::Label if leaf.parent_kind() == Some(SyntaxKind::Markup) => Some(leaf),
             SyntaxKind::Space => {
                 after(root, leaf.range().end).filter(|l| l.kind() == SyntaxKind::Label)
             }
@@ -5448,6 +5628,18 @@ fn in_character_style(markup: &LinkedNode) -> bool {
     })
 }
 
+/// The `\\` before the open bracket in the address that ends `head`, if a closed one would
+/// make it a part of the address.
+fn bracket_in_address(head: &str) -> Option<usize> {
+    let start = head.rfind("https://").or_else(|| head.rfind("http://"))?;
+    let sign = start + head[start..].rfind("\\(")?;
+    let address = format!("{}{})", &head[start..sign], &head[sign + 1..]);
+    let source = Source::detached(address.as_str());
+    let mut parts = source.root().children();
+    let whole = parts.next()?.kind() == SyntaxKind::Link && parts.next().is_none();
+    whole.then_some(sign)
+}
+
 /// Writes a character so that Typst shows it as it is. `line` is what precedes it.
 fn escape(ch: char, line: &str, in_link: bool, after_code: bool) -> String {
     // Brackets in an address must be in pairs, and are written one at a time.
@@ -5526,9 +5718,17 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
             } else {
                 let lead = inner.len() - inner.trim_start().len();
                 out.push_str(&inner[..lead]);
-                out.push_str(&text[w.outer.start..w.inner.start]);
-                out.push_str(words);
-                out.push_str(&text[w.inner.end..w.outer.end]);
+                // A line break at the end would hide the sign that closes the format.
+                let signs = words.len() - words.trim_end_matches('\\').len();
+                let (own, end) = words.split_at(words.len() - signs % 2);
+                if !own.trim().is_empty() {
+                    out.push_str(&text[w.outer.start..w.inner.start]);
+                    out.push_str(own.trim_end());
+                    out.push_str(&text[w.inner.end..w.outer.end]);
+                }
+                if !end.is_empty() {
+                    out.push_str(if own.trim().is_empty() { end } else { " \\" });
+                }
                 out.push_str(&inner[lead + words.len()..]);
             }
         } else if is_marked_block(target.kind()) {
@@ -5903,6 +6103,50 @@ fn comments(root: &LinkedNode) -> Vec<usize> {
             SyntaxKind::LineComment | SyntaxKind::BlockComment
         ) {
             found.push(node.offset());
+        }
+        stack.extend(node.children().rev());
+    }
+    found
+}
+
+/// The code that `leaf` belongs to, with its label: the two go together.
+fn code_around(leaf: &LinkedNode) -> Option<Range<usize>> {
+    let code = syntax::code_around(leaf)?;
+    let mut root = leaf.clone();
+    while let Some(parent) = root.parent().cloned() {
+        root = parent;
+    }
+    let labelled = |code: &Range<usize>| {
+        if label_of_heading(&root, code.end).is_some() {
+            return None;
+        }
+        let mut next = after(&root, code.end).filter(|l| l.offset() == code.end)?;
+        if next.kind() == SyntaxKind::Space && !next.leaf_text().contains('\n') {
+            next = after(&root, next.range().end)?;
+        }
+        (next.kind() == SyntaxKind::Label && next.parent_kind() == Some(SyntaxKind::Markup))
+            .then(|| code.start..next.range().end)
+    };
+    if leaf.kind() != SyntaxKind::Label {
+        return Some(labelled(&code).unwrap_or(code));
+    }
+    // From the label to what it is the label of.
+    let mut previous = before(&root, code.start)?;
+    if previous.kind() == SyntaxKind::Space && !previous.leaf_text().contains('\n') {
+        previous = before(&root, previous.offset())?;
+    }
+    let owner = syntax::code_around(&previous).filter(|c| c.end == previous.range().end);
+    Some(owner.and_then(|owner| labelled(&owner)).unwrap_or(code))
+}
+
+/// Where the labels are, in order.
+fn labels(root: &LinkedNode) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        // In the arguments of a command it is a reference.
+        if node.kind() == SyntaxKind::Label && node.parent_kind() == Some(SyntaxKind::Markup) {
+            found.push(node.range());
         }
         stack.extend(node.children().rev());
     }

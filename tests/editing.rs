@@ -190,6 +190,32 @@ const COMMANDS: &[Command] = &[
     }),
     ("top of page", |d, _| _ = d.set_placement(None, "top")),
     ("no figure", |d, _| _ = d.leave_figure(None)),
+    ("formula", |d, _| {
+        if let Ok(range) = d.insert_formula(false) {
+            assert_eq!(&d.text()[range], "$x$");
+        }
+    }),
+    ("formula alone", |d, _| {
+        if let Ok(range) = d.insert_formula(true) {
+            assert_eq!(&d.text()[range], "$ x $");
+        }
+    }),
+    ("reference", |d, _| {
+        if let Some(place) = d.places().first() {
+            _ = d.insert_reference(place);
+        }
+    }),
+    ("font", |d, _| {
+        _ = d.set_look(&Look::Font(Some("Libertinus Serif".into())))
+    }),
+    ("no size", |d, _| _ = d.set_look(&Look::Size(None))),
+    ("cells", |d, _| _ = d.paste_plain("a*\t1\nb\t2\n")),
+    ("items", |d, _| _ = d.paste_plain("•\tone\no\ttwo\nthree")),
+    ("correct", |d, _| {
+        if let Some(range) = d.selection() {
+            _ = d.correct(&range, "right");
+        }
+    }),
     ("select all", |d, _| d.select_all()),
     ("select word", |d, _| d.select_word()),
     ("replace e", |d, _| {
@@ -272,11 +298,20 @@ fn judge(
         _ => Style::Superscript,
     });
     let source = Source::detached(old_text.clone());
+    let labels = |doc: &Document| doc.places().iter().filter(|p| p.label.is_some()).count();
+    let old_labels = labels(doc);
     let run = std::panic::AssertUnwindSafe(|| run(doc, before));
     if std::panic::catch_unwind(run).is_err() {
         return Err(format!("{name}: crashes"));
     }
-    let after = look(engine, doc).map_err(|e| format!("{name}: does not compile ({e})"))?;
+    let after = look(engine, doc).map_err(|e| {
+        let missing = |e: &str| e.starts_with("cannot reference") || e.starts_with("label `");
+        // The heading or the figure of a reference is gone: the writer wanted it.
+        if e.split("; ").all(missing) && labels(doc) < old_labels {
+            return String::new();
+        }
+        format!("{name}: does not compile ({e})")
+    })?;
     let new = letters(&after);
     let fail = |what: &str| Err(format!("{name}: {what}"));
 
@@ -512,6 +547,7 @@ fn attempt(
         }
         match judge(engine, &mut doc, &layout, &COMMANDS[command]) {
             Ok(after) => layout = after,
+            Err(problem) if problem.is_empty() => return None,
             Err(problem) => {
                 let show = |text: &str, caret: usize, other: usize| {
                     // Of a long document only what is around the changes.

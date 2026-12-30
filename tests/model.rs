@@ -2399,6 +2399,163 @@ fn a_caption_on_its_own_line() {
 }
 
 #[test]
+fn where_a_new_formula_is() {
+    for text in [
+        "a|b",
+        "#table(columns: 1, [a|b])",
+        "#align(center)[a|b]",
+        "a|\n\n#pagebreak()",
+        "|",
+    ] {
+        let mut doc = Document::new(&text.replace('|', ""));
+        doc.set_caret(text.find('|').unwrap(), false);
+        let range = doc.insert_formula(true).unwrap();
+        assert_eq!(&doc.text()[range], "$ x $", "in {text}");
+    }
+}
+
+#[test]
+fn a_label_goes_where_its_heading_goes() {
+    let center = |d: &mut Document| d.set_alignment(Alignment::Center).unwrap();
+    let left = |d: &mut Document| d.set_alignment(Alignment::Left).unwrap();
+    let quote = |d: &mut Document| d.toggle_quote().unwrap();
+    let contents = |d: &mut Document| d.insert_block("#outline()").unwrap();
+    check(
+        "= On|e <one>\n\na",
+        center,
+        "#align(center)[= On|e <one>]\n\na",
+    );
+    check(
+        "#align(center)[= On|e <one>]\n\na",
+        left,
+        "= On|e <one>\n\na",
+    );
+    check(
+        "= On|e <one>\n\na",
+        quote,
+        "#quote(block: true)[= On|e <one>]\n\na",
+    );
+    check(
+        "= On|e <one>\n\na",
+        contents,
+        "= One <one>\n\n#outline()\n\n|\n\na",
+    );
+
+    let mut doc = Document::new("= One\n\na");
+    doc.set_caret(5, false);
+    let place = doc.places().remove(0);
+    doc.insert_reference(&place).unwrap();
+    assert_eq!(doc.text(), "= One#link(<one>)[One] <one>\n\na");
+}
+
+#[test]
+fn a_copy_has_no_label_of_its_own() {
+    let mut doc = Document::new("= One <one>\n\n#figure([a]) <two>\n\nSee @two.");
+    doc.select_all();
+    let copied = doc.copy().unwrap();
+    doc.move_to_edge(true, false);
+    doc.enter().unwrap();
+    doc.paste(&copied).unwrap();
+    assert_eq!(doc.text().matches("<one>").count(), 1);
+    assert_eq!(doc.text().matches("<two>").count(), 1);
+    assert_eq!(doc.text().matches("@two").count(), 2);
+    // The names in the commands are references.
+    let mut doc = Document::new("= One <one>\n\nSee #ref(<one>)x.");
+    doc.set_caret(16, false);
+    doc.set_caret(doc.text().len(), true);
+    assert_eq!(doc.copy().unwrap().typst, " #ref(<one>)x.");
+    let copied = doc.copy().unwrap();
+    doc.set_caret(doc.text().len(), false);
+    doc.paste(&copied).unwrap();
+    assert_eq!(doc.text().matches("#ref(<one>)").count(), 2);
+
+    // What is moved keeps it.
+    let mut doc = Document::new("= One <one>\n\n#figure([a]) <two>\n\nSee @two.");
+    doc.select_all();
+    let cut = doc.cut().unwrap();
+    doc.paste(&cut).unwrap();
+    assert_eq!(doc.text().matches("<two>").count(), 1);
+}
+
+#[test]
+fn a_line_break_copied_at_the_end_of_a_format() {
+    let copied = |text: &str| {
+        let mut doc = Document::new(&text.replace("[[", "").replace("]]", ""));
+        doc.set_caret(text.find("[[").unwrap(), false);
+        doc.set_caret(text.find("]]").unwrap() - 2, true);
+        doc.copy().unwrap().typst
+    };
+    assert_eq!(copied("#text(red)[[[one \\\n]]two]"), "#text(red)[one] \\ ");
+    assert_eq!(copied("*[[one \\\n]]two*"), "*one* \\ ");
+}
+
+#[test]
+fn a_correction_across_formats() {
+    let mut doc = Document::new("a #strong[bc]d");
+    doc.correct(&(10..14), "x").unwrap();
+    assert_eq!(doc.text(), "a #strong[x]");
+    let mut doc = Document::new("a *bc* #emph[de]");
+    doc.correct(&(3..14), "x").unwrap();
+    assert_eq!(doc.text(), "a *x*#emph[e]");
+}
+
+#[test]
+fn brackets_in_an_address() {
+    check("|", typed("http://a.b/c_(d"), "http://a.b/c_\\(d|");
+    check("|", typed("http://a.b/c_(d) e"), "http://a.b/c_(d) e|");
+    check("|", typed("(http://a.b/c) e"), "(http://a.b/c) e|");
+    check("|", typed("http://a.b/c,(d) e"), "http://a.b/c,(d) e|");
+    check("|", typed("http://a.b/c (d) e"), "http://a.b/c (d) e|");
+}
+
+#[test]
+fn a_reference_in_an_empty_format() {
+    let mut doc = Document::new("**Above\n\n#figure([a], caption: [Legend])");
+    doc.set_caret(1, false);
+    let place = doc.places().remove(0);
+    doc.insert_reference(&place).unwrap();
+    let to = "#strong[@fig-legend]Above\n\n#figure([a], caption: [Legend]) <fig-legend>";
+    assert_eq!((doc.text(), doc.caret()), (to, 19));
+}
+
+#[test]
+fn what_comes_next_to_an_address_or_a_command() {
+    let bold = |d: &mut Document| d.toggle(Style::Bold).unwrap();
+    let delete = |d: &mut Document| d.delete_forward().unwrap();
+    check("http://a.b/c,|", bold, "#link(\"http://a.b/c\"),*|*");
+    check(
+        "http://a.b/c| *d*",
+        delete,
+        "#link(\"http://a.b/c\")#strong[|d]",
+    );
+    check(
+        "http://a.b/c,| #emph[d]",
+        delete,
+        "#link(\"http://a.b/c\"),|#emph[d]",
+    );
+    check("#text(red)[a].|\n\nb", delete, "#text(red)[a]\\.|b");
+    check("= _One_| <a>\n\nb", delete, "= _One_ |b <a>");
+    check("#text(red)[a]|b;c", delete, "#text(red)[a|]\\;c");
+    check(
+        "http://a.b/c,| #text(red)[d]",
+        delete,
+        "#link(\"http://a.b/c\"),|#text(red)[d]",
+    );
+    let back = |d: &mut Document| d.backspace().unwrap();
+    check(
+        "#text(red)[a].\n\n#align(center)[|b]",
+        back,
+        "#text(red)[a]\\.|b",
+    );
+    check("[[= One]] <a>\n\nb", back, "= |\n\nb");
+    let site = |d: &mut Document| d.set_link("x.org", "site").unwrap();
+    let link = "#link(\"http://a.b/c\"),#link(\"https://x.org\")[site]|";
+    check("http://a.b/c,|", site, link);
+    let page = |d: &mut Document| d.insert_block("#pagebreak()").unwrap();
+    check("- a\n  - |\n\nb", page, "- a\n\n#pagebreak()\n\n|\n\nb");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
