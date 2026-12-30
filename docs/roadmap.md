@@ -235,3 +235,9 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | A heading, a quote or an alignment on a paragraph no longer takes in the indented list under it. |
 | 2026-12-30 | 1.11 | Tables pasted from other programs keep their merged cells. |
 | 2026-12-30 | 1.11 | Formulas, links and tables start from the signs typed on the page. |
+| 2026-12-30 | 1.11 | The lines of a table and the colour of its cells are chosen from the menu. |
+| 2026-12-30 | 1.11 | Whole sections are moved and change level, from the menu or by dragging their heading in the outline. |
+| 2026-12-30 | 1.11 | Document Setup has the kind of numbers and the signs of the lists. |
+| 2026-12-30 | 1.11 | Empty cells are seen in a selection. |
+| 2026-12-30 | 1.1 | A `$` typed in a block of code no longer closes the program. |
+| 2026-12-30 | 1.11 | The first row of a table is made a header, or a normal row again, from the menu. |

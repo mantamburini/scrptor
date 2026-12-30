@@ -313,7 +313,7 @@ fn array(items: &[&str]) -> String {
     format!("({}{one})", items.join(", "))
 }
 
-fn node_at<'a>(root: &LinkedNode<'a>, range: &Range<usize>) -> Option<LinkedNode<'a>> {
+pub(super) fn node_at<'a>(root: &LinkedNode<'a>, range: &Range<usize>) -> Option<LinkedNode<'a>> {
     let mut node = root.clone();
     while node.range() != *range {
         node = node

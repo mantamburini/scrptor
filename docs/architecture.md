@@ -15,8 +15,16 @@
 | `src/files.rs` | mark and ends of line of a file, to write it back as it was |
 | `src/model/raw.rs` | code written on the page, which has rules of its own |
 | `src/model/moving.rs` | paragraphs moved, duplicated and deleted |
+| `src/model/sections.rs` | headings moved with all that is under them |
+| `src/model/typed.rs` | formulas, links and tables that start from the signs typed |
+| `src/model/marks.rs` | words pasted across the edge of a format, formats typed as signs or copied |
+| `src/model/letters.rs` | capitals, special characters, lines across the page |
+| `src/model/lists.rs` | number that a list starts from |
+| `src/model/cells.rs` | cells selected as a rectangle |
+| `src/model/dragging.rs` | words selected and carried with the mouse |
 | `src/html.rs` | formatted text of the clipboard, from HTML to Typst and back |
 | `src/tables.rs` | rows and columns of tables and grids, with the place of every cell |
+| `src/tables/shape.rs`, `src/tables/look.rs` | merged cells and widths; lines and colours |
 | `src/references.rs` | places to refer to, labels, bibliography |
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language |
 | `src/universe.rs` | list of Typst Universe, search, instructions of the packages |

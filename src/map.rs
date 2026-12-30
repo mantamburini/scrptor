@@ -582,7 +582,9 @@ impl PageMap {
     pub fn highlight(&self, page: usize, range: &Range<usize>) -> Vec<Cell> {
         let mut merged: Vec<Cell> = Vec::new();
         for cell in self.cells(page) {
-            let selected = cell.range.start < range.end && range.start < cell.range.end;
+            // A selected cell with nothing in it is seen as well.
+            let empty = range.is_empty() && cell.range == *range;
+            let selected = empty || cell.range.start < range.end && range.start < cell.range.end;
             if !selected || cell.copy || (!cell.editable && cell.range.end > range.end) {
                 continue;
             }

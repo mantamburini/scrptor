@@ -101,6 +101,34 @@ fn table(with_figure: bool) -> gio::Menu {
     columns.append(Some(&tr("menu-column-width")), Some("win.column-width"));
     columns.append_submenu(Some(&tr("menu-column-align")), &alignment);
     menu.append_section(None, &columns);
+    let lines = section(&[
+        ("menu-lines-all", "win.table-lines::all"),
+        ("menu-lines-rows", "win.table-lines::rows"),
+        ("menu-lines-none", "win.table-lines::none"),
+    ]);
+    let colors = gio::Menu::new();
+    colors.append_section(
+        None,
+        &section(&[
+            ("menu-cell-grey", "win.cell-color::#e8e8e8"),
+            ("menu-cell-yellow", "win.cell-color::#fff3c4"),
+            ("menu-cell-green", "win.cell-color::#dcf0d8"),
+            ("menu-cell-blue", "win.cell-color::#d8e8f8"),
+            ("menu-cell-red", "win.cell-color::#fadcd9"),
+        ]),
+    );
+    colors.append_section(
+        None,
+        &section(&[
+            ("menu-cell-other", "win.cell-color::other"),
+            ("menu-cell-none", "win.cell-color::none"),
+        ]),
+    );
+    let look = gio::Menu::new();
+    look.append(Some(&tr("menu-header-row")), Some("win.header-row"));
+    look.append_submenu(Some(&tr("menu-lines")), &lines);
+    look.append_submenu(Some(&tr("menu-cell-color")), &colors);
+    menu.append_section(None, &look);
     // Two menus with the same name cannot be in one: the right button has it elsewhere.
     if with_figure {
         menu.append_section(None, &figure());
@@ -122,6 +150,24 @@ fn figure() -> gio::Menu {
     let whole = gio::Menu::new();
     whole.append_submenu(Some(&tr("menu-figure")), &menu);
     whole
+}
+
+/// What can be done with a heading and all that is under it.
+pub fn sections() -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in [
+        [
+            ("menu-section-up", "win.section-up"),
+            ("menu-section-down", "win.section-down"),
+        ],
+        [
+            ("menu-section-deeper", "win.section-deeper"),
+            ("menu-section-back", "win.section-back"),
+        ],
+    ] {
+        menu.append_section(None, &section(&items));
+    }
+    menu
 }
 
 /// The menu bar.
@@ -154,6 +200,7 @@ pub fn bar() -> gio::Menu {
     ]);
     let whole = gio::Menu::new();
     whole.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
+    whole.append_submenu(Some(&tr("menu-section")), &sections());
     edit.append_section(None, &whole);
     let search = section(&[
         ("menu-find", "win.find"),

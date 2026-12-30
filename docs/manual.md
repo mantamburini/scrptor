@@ -94,6 +94,7 @@ The look of the headings depends on the document: the editor only writes the lev
 - **Margins**: in centimetres, one for each side;
 - **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
 - **Headings**: numbers, font, colour;
+- **Lists**: the kind of numbers (1., a), I.…) and the signs of the others, level by level;
 - **Header, Footer and Page Numbers**: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
 
 Every change is seen on the page at once. After closing the window, a single Undo cancels all of them.
@@ -171,6 +172,8 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 - **Merge Cells** makes one cell of the selected ones, with the words of all of them; **Split Cell** divides it again. The cells of the header are merged only among themselves.
 - **Column Width…** gives the column, or the selected ones, a share of the space left, the width of its words or a fixed one. **Align Column** puts its words to the **Left**, at the **Centre** or to the **Right**: useful for numbers.
 - With the **mouse**, the line at the right of a column is dragged to make the column wider or narrower; a double click on it makes the column as wide as its words. The table must have its vertical lines.
+- **First Row as Header** makes the first row a header (`table.header`), which Typst repeats at the top of every page, or makes it a row like the others again. The window that creates a table has the same choice, **Header row**.
+- **Lines** draws **All** of them, **Only Between Rows**, as in many books, or **None**. **Cell Colour** colours the selected cells, or the one with the caret: **Grey**, **Yellow**, **Green**, **Blue** and **Red** are light ones, **Other…** is any colour, and **None** takes it away.
 - A cell holds any text: formats, lists, more paragraphs, images.
 
 ### Figures
@@ -264,6 +267,8 @@ Code, formulas, abbreviations in capitals and words with digits are not checked.
 
 **View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
 
+A heading **dragged** to another place of the panel takes there its whole **section**: the text under it and the smaller headings. The right button on a heading has the same commands as **Edit > Section**, which work on the section with the caret: **Move Up** and **Move Down** (Alt+Page Up and Page Down) exchange it with the one beside it in the same chapter, **One Level Deeper** and **One Level Back** (Alt+Shift+Right and Left) change its headings and those inside of it.
+
 **View > Full Screen** (F11) leaves only the page: the bars come back when the pointer goes to the top, and Esc or F11 end it. **View > Typewriter Scrolling** keeps the line that is being written in the middle of the window.
 
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
@@ -315,6 +320,8 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Shift+T | new from template |
 | F7 | check spelling |
 | F9 | document outline |
+| Alt+Page Up, Page Down | section up, down |
+| Alt+Shift+Right, Left | section one level deeper, back |
 | F11 | full screen |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | align left, centre, right, justify |

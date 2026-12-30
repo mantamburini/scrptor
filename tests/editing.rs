@@ -152,6 +152,31 @@ const COMMANDS: &[Command] = &[
         d.move_word(true, false);
         _ = d.set_format(&format)
     }),
+    ("section up", |d, _| _ = d.move_section(false)),
+    ("section down", |d, _| _ = d.move_section(true)),
+    ("section deeper", |d, _| _ = d.shift_section(true)),
+    ("section back", |d, _| _ = d.shift_section(false)),
+    ("signs", |d, _| {
+        let group = d.start_group();
+        for key in "so $a^2$ *b* __c__ [d](x.org) `e` ==f== ".chars() {
+            let key = key.to_string();
+            if d.insert(&key).is_ok() {
+                d.read_signs(&key);
+            }
+        }
+        d.end_group(group);
+    }),
+    ("header row", |d, _| {
+        _ = d.set_table_header(!d.has_table_header())
+    }),
+    ("lines of rows", |d, _| {
+        _ = d.set_table_lines(scrptor::tables::Lines::Rows)
+    }),
+    ("all lines", |d, _| {
+        _ = d.set_table_lines(scrptor::tables::Lines::All)
+    }),
+    ("cell color", |d, _| _ = d.set_cell_color(Some("#e8e8e8"))),
+    ("no cell color", |d, _| _ = d.set_cell_color(None)),
     ("list from", |d, _| _ = d.set_list_start(4)),
     ("split", |d, _| _ = d.change_table(TableChange::Split)),
     ("column width", |d, _| _ = d.set_column_width("2cm")),

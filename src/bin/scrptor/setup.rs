@@ -7,7 +7,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use scrptor::engine::font_families;
 use scrptor::model::{Look, Looks};
-use scrptor::settings::{Margins, NUMBER_PLACES, Setting, Settings};
+use scrptor::settings::{self, Margins, NUMBER_PLACES, Setting, Settings};
 
 use crate::i18n::tr;
 
@@ -68,6 +68,23 @@ const HEADING_NUMBERINGS: [(&str, &str); 5] = [
     ("1.a", "1 · 1.a"),
     ("I.1", "I · I.1"),
     ("A.1", "A · A.1"),
+];
+
+const LIST_NUMBERINGS: [(&str, &str); 6] = [
+    ("1.", "1. · 1."),
+    ("1.a.i.", "1. · a. · i."),
+    ("1)a)i)", "1) · a) · i)"),
+    ("a)", "a) · a)"),
+    ("A.1.", "A. · 1."),
+    ("I.A.1.", "I. · A. · 1."),
+];
+
+const BULLETS: [(&str, &str); 5] = [
+    (settings::BULLETS, "• · ‣ · –"),
+    ("•", "•"),
+    ("–", "–"),
+    ("•◦", "• · ◦"),
+    ("■□", "■ · □"),
 ];
 
 /// A row with a line of text.
@@ -207,7 +224,7 @@ fn colour(title: &str, current: &str, change: impl Fn(String) + 'static) -> adw:
     row
 }
 
-fn hex(color: &gdk::RGBA) -> String {
+pub fn hex(color: &gdk::RGBA) -> String {
     let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!(
         "#{:02x}{:02x}{:02x}",
@@ -444,6 +461,18 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
         settings.heading_numbering.as_deref(),
         send(Setting::HeadingNumbering),
     );
+    let list_numbering = choice(
+        &tr("setup-list-numbering"),
+        pairs(&LIST_NUMBERINGS),
+        settings.list_numbering.as_deref(),
+        send(Setting::ListNumbering),
+    );
+    let bullets = choice(
+        &tr("setup-bullets"),
+        pairs(&BULLETS),
+        settings.bullets.as_deref(),
+        send(Setting::Bullets),
+    );
     let mut heading_fonts = vec![(String::new(), tr("setup-heading-same"))];
     heading_fonts.extend(fonts());
     let heading_font = choice(
@@ -491,6 +520,10 @@ pub fn dialog(settings: &Settings, apply: impl Fn(Setting) + 'static) -> adw::Pr
             heading_font.upcast_ref(),
             heading_color.upcast_ref(),
         ],
+    ));
+    page.add(&group(
+        &tr("setup-lists"),
+        &[list_numbering.upcast_ref(), bullets.upcast_ref()],
     ));
     let edges = group(
         &tr("setup-edges"),

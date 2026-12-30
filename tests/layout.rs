@@ -776,3 +776,18 @@ fn the_borders_of_the_columns_are_carried() {
     let number = carried("#table(columns: 2, [aaaa], [b])", 0, 72.0 / 2.54);
     assert!(number.starts_with("#table(columns: ("), "{number}");
 }
+
+#[test]
+fn empty_cells_are_seen_in_a_selection() {
+    let text = "#table(columns: 2, [a], [], [], [b])";
+    let mut doc = Document::new(text);
+    doc.set_caret(text.find("a]").unwrap(), false);
+    doc.set_caret(text.find("b]").unwrap() + 1, true);
+    let layout = Engine::new(None).layout(&doc).unwrap();
+    let ranges = doc.selected_ranges();
+    assert_eq!(ranges.len(), 4);
+    for range in &ranges {
+        let seen = layout.map.highlight(0, range);
+        assert!(seen.len() == 1 && seen[0].x1 > seen[0].x0, "{range:?}");
+    }
+}

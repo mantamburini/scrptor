@@ -54,6 +54,10 @@ pub struct Settings {
     pub heading_font: Option<String>,
     /// As `#rrggbb`.
     pub heading_color: Option<String>,
+    /// The numbering pattern of the lists, with a sign for each level.
+    pub list_numbering: Option<String>,
+    /// The signs of the lists without numbers, one for each level.
+    pub bullets: Option<String>,
 }
 
 /// A setting to change.
@@ -76,6 +80,8 @@ pub enum Setting {
     HeadingNumbering(String),
     HeadingFont(String),
     HeadingColor(String),
+    ListNumbering(String),
+    Bullets(String),
 }
 
 /// The places for page numbers that can be chosen.
@@ -87,6 +93,9 @@ pub const NUMBER_PLACES: [&str; 6] = [
     "center + top",
     "right + top",
 ];
+
+/// The signs of the lists when the document does not say.
+pub const BULLETS: &str = "•‣–";
 
 /// What `arguments` calls the rule `show heading: set text(…)`.
 const HEADING_TEXT: &str = "heading text";
@@ -261,6 +270,18 @@ fn round(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
+/// The signs of a list, if each is a single letter.
+fn signs(node: &LinkedNode) -> Option<String> {
+    if node.kind() == SyntaxKind::Array {
+        let items = node
+            .children()
+            .filter(|c| c.kind() == SyntaxKind::ContentBlock);
+        return items.map(|c| signs(&c)).collect();
+    }
+    let sign = plain(node)?;
+    (sign.chars().count() == 1).then_some(sign)
+}
+
 /// Reads the settings of a document.
 pub fn read(root: &LinkedNode) -> Settings {
     let preamble = preamble(root);
@@ -327,6 +348,10 @@ pub fn read(root: &LinkedNode) -> Settings {
             None => Some(String::new()),
         },
         heading_font: value(&heading_text, "font").map_or(Some(String::new()), |n| string(&n)),
+        list_numbering: value(&arguments(&preamble, "enum"), "numbering")
+            .map_or(Some("1.".into()), |n| string(&n)),
+        bullets: value(&arguments(&preamble, "list"), "marker")
+            .map_or(Some(BULLETS.into()), |n| signs(&n)),
         heading_color: value(&heading_text, "fill").map_or(Some("#000000".into()), |n| color(&n)),
     }
 }
@@ -411,6 +436,14 @@ pub(crate) fn change(root: &LinkedNode, setting: &Setting) -> Vec<Replacement> {
         Setting::HeadingNumbering(pattern) => ("heading", "numbering", quoted(pattern)),
         Setting::HeadingFont(font) => (HEADING_TEXT, "font", quoted(font)),
         Setting::HeadingColor(color) => (HEADING_TEXT, "fill", color_code(color)),
+        Setting::ListNumbering(pattern) => ("enum", "numbering", quoted(pattern)),
+        Setting::Bullets(signs) => ("list", "marker", {
+            let signs: Vec<_> = signs.chars().map(|c| format!("[{c}]")).collect();
+            match &signs[..] {
+                [one] => one.clone(),
+                _ => format!("({})", signs.join(", ")),
+            }
+        }),
         Setting::Leading(em) => ("par", "leading", format!("{}em", number(*em))),
     };
     let preamble = preamble(root);

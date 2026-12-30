@@ -1,11 +1,14 @@
 //! The panel with the headings of the document, to move around.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::{gdk, graphene};
 use scrptor::references::{Place, PlaceKind};
 
 use crate::i18n::tr;
+use crate::menus;
 
 pub struct Outline {
     pub root: gtk::Box,
@@ -34,6 +37,16 @@ impl Outline {
         let list = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();
+        let style = gtk::CssProvider::new();
+        style.load_from_string(
+            "row.goes-before { box-shadow: inset 0 2px @accent_color; }
+             row.goes-after { box-shadow: inset 0 -2px @accent_color; }",
+        );
+        gtk::style_context_add_provider_for_display(
+            &list.display(),
+            &style,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
         let empty = gtk::Label::builder()
             .label(tr("outline-empty"))
             .wrap(true)
@@ -89,6 +102,111 @@ impl Outline {
         let row = current.and_then(|index| self.list.row_at_index(index as i32));
         self.list.select_row(row.as_ref());
         self.headings.replace(places);
+    }
+
+    /// A heading dragged to another place takes its section there: `done` has the place
+    /// of the heading and that of the one it goes before, or none for the end.
+    pub fn connect_drag(self: &Rc<Self>, done: impl Fn(usize, Option<usize>) + 'static) {
+        let source = gtk::DragSource::new();
+        source.set_actions(gdk::DragAction::MOVE);
+        let list = self.list.clone();
+        source.connect_prepare(move |source, _, y| {
+            let row = list.row_at_y(y as i32)?;
+            let icon = gtk::WidgetPaintable::new(Some(&row));
+            source.set_icon(Some(&icon), 8, 8);
+            Some(gdk::ContentProvider::for_value(&row.index().to_value()))
+        });
+        self.list.add_controller(source);
+
+        let target = gtk::DropTarget::new(i32::static_type(), gdk::DragAction::MOVE);
+        let outline = Rc::downgrade(self);
+        target.connect_motion(move |_, _, y| {
+            if let Some(outline) = outline.upgrade() {
+                outline.mark_place(Some(outline.gap(y)));
+            }
+            gdk::DragAction::MOVE
+        });
+        let outline = Rc::downgrade(self);
+        target.connect_leave(move |_| {
+            if let Some(outline) = outline.upgrade() {
+                outline.mark_place(None);
+            }
+        });
+        let outline = Rc::downgrade(self);
+        target.connect_drop(move |_, value, _, y| {
+            let Some(outline) = outline.upgrade() else {
+                return false;
+            };
+            outline.mark_place(None);
+            let start = |index: usize| outline.headings.borrow().get(index).map(|p| p.start);
+            let from = value.get::<i32>().ok().and_then(|i| start(i as usize));
+            let before = start(outline.gap(y));
+            if let Some(from) = from {
+                done(from, before);
+            }
+            from.is_some()
+        });
+        self.list.add_controller(target);
+    }
+
+    /// The row that something dropped at a height goes before.
+    fn gap(&self, y: f64) -> usize {
+        let count = self.headings.borrow().len();
+        let Some(row) = self.list.row_at_y(y as i32) else {
+            // The space above the first one, or under the last.
+            return if y < 12.0 { 0 } else { count };
+        };
+        let middle = row
+            .compute_bounds(&self.list)
+            .map_or(0.0, |b| b.y() + b.height() / 2.0);
+        row.index() as usize + usize::from(y as f32 > middle)
+    }
+
+    /// A line where the dragged heading would go.
+    fn mark_place(&self, gap: Option<usize>) {
+        let count = self.headings.borrow().len();
+        for i in 0..count {
+            let Some(row) = self.list.row_at_index(i as i32) else {
+                continue;
+            };
+            let end = gap == Some(count) && i + 1 == count;
+            for (class, on) in [("goes-before", gap == Some(i)), ("goes-after", end)] {
+                if on {
+                    row.add_css_class(class);
+                } else {
+                    row.remove_css_class(class);
+                }
+            }
+        }
+    }
+
+    /// The right button chooses a heading, with the commands for its section.
+    pub fn connect_menu(self: &Rc<Self>, choose: impl Fn(usize) + 'static) {
+        let menu = gtk::PopoverMenu::from_model(Some(&menus::sections()));
+        menu.set_has_arrow(false);
+        menu.set_parent(&self.root);
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        let outline = Rc::downgrade(self);
+        click.connect_pressed(move |_, _, x, y| {
+            let Some(outline) = outline.upgrade() else {
+                return;
+            };
+            let place = outline
+                .list
+                .row_at_y(y as i32)
+                .and_then(|row| outline.place(&row));
+            if let Some(place) = place {
+                choose(place);
+                let point = graphene::Point::new(x as f32, y as f32);
+                let point = outline.list.compute_point(&outline.root, &point);
+                let (x, y) = point.map_or((0, 0), |p| (p.x() as i32, p.y() as i32));
+                menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
+                menu.popup();
+            }
+        });
+        self.list.add_controller(click);
     }
 
     /// Where the heading of a row starts.

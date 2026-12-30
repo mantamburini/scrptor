@@ -4,7 +4,7 @@
 use scrptor::model::{Alignment, Copied, Document, ListKind, Look, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
-use scrptor::tables::TableChange;
+use scrptor::tables::{Lines, TableChange};
 
 fn open(marked: &str) -> Document {
     if let Some(a) = marked.find("[[") {
@@ -3942,10 +3942,131 @@ fn formulas_links_and_tables_are_typed() {
         let d = page(keys);
         assert!(d.text().contains(expected), "from {keys:?}: {}", d.text());
     }
+    // In the code they are letters.
+    let mut d = open("```\na|b\n```");
+    for sign in ["$", ")", "*", "`"] {
+        d.insert(sign).unwrap();
+        d.read_signs(sign);
+    }
+    assert_eq!(show(&d), "```\na$)*`|b\n```");
     // One Undo brings the signs back.
     let mut d = page("$x$");
     d.undo();
     assert_eq!(d.text(), "\\$x\\$");
+}
+
+#[test]
+fn lines_and_colours_of_a_table() {
+    let mut d = open("#table(\n  columns: 2,\n  [a|], [b],\n)");
+    assert_eq!(d.table_lines(), Some(Lines::All));
+    d.set_table_lines(Lines::Rows).unwrap();
+    assert_eq!(
+        show(&d),
+        "#table(\n  columns: 2, stroke: (x: none),\n  [a|], [b],\n)"
+    );
+    assert_eq!(d.table_lines(), Some(Lines::Rows));
+    d.set_table_lines(Lines::None).unwrap();
+    assert!(d.text().contains("stroke: none"));
+    d.set_table_lines(Lines::All).unwrap();
+    assert_eq!(show(&d), "#table(\n  columns: 2,\n  [a|], [b],\n)");
+    let mut d = open("#grid(columns: 2, [a|], [b])");
+    assert_eq!(d.table_lines(), Some(Lines::None));
+    d.set_table_lines(Lines::All).unwrap();
+    assert_eq!(d.text(), "#grid(columns: 2, stroke: 1pt, [a], [b])");
+
+    let text = "#table(columns: 2, [«a], [b], table.cell(colspan: 2)[c»])";
+    let mut d = chosen(text);
+    d.set_cell_color(Some("#e8e8e8")).unwrap();
+    assert_eq!(
+        d.text(),
+        "#table(columns: 2, table.cell(fill: rgb(\"#e8e8e8\"))[a], \
+         table.cell(fill: rgb(\"#e8e8e8\"))[b], \
+         table.cell(fill: rgb(\"#e8e8e8\"), colspan: 2)[c])"
+    );
+    assert_eq!(d.cell_color().as_deref(), Some("rgb(\"#e8e8e8\")"));
+    d.set_cell_color(None).unwrap();
+    assert_eq!(
+        d.text(),
+        "#table(columns: 2, [a], [b], table.cell(colspan: 2)[c])"
+    );
+    assert!(d.set_cell_color(None).is_err());
+}
+
+#[test]
+fn a_comment_stays_hidden_next_to_a_format() {
+    let mut d = open("a\n\n|// note\nb");
+    d.toggle(Style::Bold).unwrap();
+    d.insert("x").unwrap();
+    assert_eq!(d.text(), "a\n\n*x* // note\nb");
+}
+
+#[test]
+fn whole_sections_are_moved() {
+    let text = "Start\n\n= One <a>\n\nx\n\n== In\n\n= Two\n\ny|\n\n= Three\n\nz\n";
+    let mut d = open(text);
+    d.move_section(false).unwrap();
+    let moved = "Start\n\n= Two\n\ny|\n\n= One <a>\n\nx\n\n== In\n\n= Three\n\nz\n";
+    assert_eq!(show(&d), moved);
+    assert!(d.move_section(false).is_err());
+    d.move_section(true).unwrap();
+    assert_eq!(show(&d), text);
+    d.move_section(true).unwrap();
+    let last = "Start\n\n= One <a>\n\nx\n\n== In\n\n= Three\n\nz\n\n= Two\n\ny|\n";
+    assert_eq!(show(&d), last);
+    assert!(d.move_section(true).is_err());
+    d.move_section(false).unwrap();
+    assert_eq!(show(&d), text);
+
+    // Only among those of its chapter.
+    let mut d = open("= A\n\n== B|\n\n= C\n\n== D");
+    assert!(d.move_section(true).is_err());
+    assert!(d.move_section(false).is_err());
+    // By hand, anywhere but in itself.
+    let place = |d: &Document, word: &str| d.text().find(word).unwrap();
+    let (b, c) = (place(&d, "B"), place(&d, "D"));
+    d.carry_section(b, Some(c)).unwrap();
+    assert_eq!(d.text(), "= A\n\n= C\n\n== B\n\n== D");
+    let (from, into) = (place(&d, "C"), place(&d, "B"));
+    assert!(d.carry_section(from, Some(into)).is_err());
+    let from = place(&d, "A");
+    d.carry_section(from, None).unwrap();
+    assert_eq!(d.text(), "= C\n\n== B\n\n== D\n\n= A");
+
+    let mut d = open("= A|\n\n== B\n\n= C");
+    d.shift_section(true).unwrap();
+    assert_eq!(show(&d), "== A|\n\n=== B\n\n= C");
+    d.shift_section(false).unwrap();
+    assert_eq!(show(&d), "= A|\n\n== B\n\n= C");
+    assert!(d.shift_section(false).is_err());
+}
+
+#[test]
+fn the_first_row_becomes_a_header() {
+    let plain = "#table(\n  columns: 2,\n  [a], [b],\n  [c|], [d],\n)";
+    let mut d = open(plain);
+    assert!(!d.has_table_header());
+    d.set_table_header(true).unwrap();
+    let headed = "#table(\n  columns: 2,\n  table.header([a], [b]),\n  [c|], [d],\n)";
+    assert_eq!(show(&d), headed);
+    assert!(d.has_table_header());
+    d.set_table_header(false).unwrap();
+    assert_eq!(show(&d), plain);
+    // The caret in the row itself, and other ways to write it.
+    let mut d = open("#table(columns: 2, table.header(repeat: false, [a|], [b]), [c], [d])");
+    d.set_table_header(false).unwrap();
+    assert_eq!(show(&d), "#table(columns: 2, [a|], [b], [c], [d])");
+    d.set_table_header(true).unwrap();
+    assert_eq!(
+        show(&d),
+        "#table(columns: 2, table.header([a|], [b]), [c], [d])"
+    );
+    let mut d = open("#table(columns: 2, table.header[a|][b], [c], [d])");
+    d.set_table_header(false).unwrap();
+    assert_eq!(show(&d), "#table(columns: 2, [a|], [b], [c], [d])");
+    // A merged cell takes the rows it goes over.
+    let mut d = open("#table(columns: 2, table.cell(rowspan: 2)[a|], [b], [c], [d], [e])");
+    d.set_table_header(true).unwrap();
+    assert!(d.text().contains("[a], [b], [c]), [d]"), "{}", d.text());
 }
 
 #[test]

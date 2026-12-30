@@ -2,6 +2,7 @@
 //! headers, lines and merged cells, but without cells made by code or with a place of
 //! their own. All the others are left alone.
 
+mod look;
 mod shape;
 
 use std::ops::Range;
@@ -10,6 +11,9 @@ use typst::syntax::{LinkedNode, SyntaxKind};
 
 use crate::settings::{Replacement, named, without_comma};
 use crate::syntax::call_name;
+
+pub use look::Lines;
+use shape::node_at;
 
 /// A table that can be changed.
 #[derive(Debug, Clone)]
@@ -375,13 +379,7 @@ pub(crate) fn at(root: &LinkedNode, pos: usize) -> Option<(Table, usize)> {
 
 /// The table that is exactly at this place.
 pub(crate) fn exactly(root: &LinkedNode, range: &Range<usize>) -> Option<Table> {
-    let mut node = root.clone();
-    while node.range() != *range {
-        node = node
-            .children()
-            .find(|c| c.offset() <= range.start && range.end <= c.range().end)?;
-    }
-    read(&node)
+    read(&node_at(root, range)?)
 }
 
 /// Where the text of the empty cells of all the tables would be, in order.

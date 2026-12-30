@@ -158,6 +158,8 @@ fn everything_compiles_and_reads_back() {
         Setting::HeadingNumbering("1.a".into()),
         Setting::HeadingFont("Libertinus Serif".into()),
         Setting::HeadingColor("#336699".into()),
+        Setting::ListNumbering("1)a)i)".into()),
+        Setting::Bullets("•◦".into()),
     ];
     let group = doc.start_group();
     for change in &changes {
@@ -165,6 +167,9 @@ fn everything_compiles_and_reads_back() {
     }
     doc.end_group(group);
     let s = doc.settings();
+    assert_eq!(s.list_numbering.as_deref(), Some("1)a)i)"));
+    assert_eq!(s.bullets.as_deref(), Some("•◦"));
+    assert!(doc.text().contains("#set list(marker: ([•], [◦]))"));
     assert_eq!(s.font, Some(font));
     assert_eq!(
         (s.size, s.leading, s.margins),

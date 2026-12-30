@@ -18,7 +18,7 @@ use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
-use scrptor::tables::TableChange;
+use scrptor::tables::{Lines, TableChange};
 use scrptor::templates::{Template, from_universe};
 use scrptor::universe::obtain;
 
@@ -61,6 +61,13 @@ const SAFETY_COPY_SECONDS: u32 = 5;
 /// The formatted text of the clipboard.
 const HTML: &str = "text/html";
 
+/// The lines of a table, as the menu calls them.
+const LINES: [(&str, Lines); 3] = [
+    ("all", Lines::All),
+    ("rows", Lines::Rows),
+    ("none", Lines::None),
+];
+
 thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
@@ -85,7 +92,7 @@ struct Editor {
     /// How large the page is shown, between the buttons that change it.
     zoom_label: gtk::Button,
     counting: Cell<bool>,
-    outline: Outline,
+    outline: Rc<Outline>,
     spelling: Cell<bool>,
     /// The dictionary in use with its language; without one, none was found.
     speller: RefCell<(String, Option<Rc<Speller>>)>,
@@ -482,7 +489,7 @@ impl Editor {
             .shrink_start_child(false)
             .shrink_end_child(false)
             .build();
-        let outline = Outline::new();
+        let outline = Rc::new(Outline::new());
         let sides = gtk::Paned::builder()
             .start_child(&outline.root)
             .end_child(&sides)
@@ -567,6 +574,18 @@ impl Editor {
             {
                 editor.navigate(|d| d.set_caret(place, false));
                 editor.view.grab_focus();
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.outline.connect_drag(move |from, before| {
+            if let Some(editor) = weak.upgrade() {
+                editor.edit(|d| d.carry_section(from, before));
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.outline.connect_menu(move |place| {
+            if let Some(editor) = weak.upgrade() {
+                editor.navigate(|d| d.set_caret(place, false));
             }
         });
         editor.connect_keyboard();
@@ -702,6 +721,22 @@ impl Editor {
         });
         self.updating.set(false);
         self.show_size(&doc);
+        if let Some(header) = self
+            .window
+            .lookup_action("header-row")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            header.set_state(&doc.has_table_header().to_variant());
+        }
+        if let Some(lines) = self
+            .window
+            .lookup_action("table-lines")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            let now = doc.table_lines();
+            let name = LINES.iter().find(|(_, lines)| Some(*lines) == now);
+            lines.set_state(&name.map_or("", |(name, _)| name).to_variant());
+        }
         if let Some(placement) = self
             .window
             .lookup_action("placement")
@@ -1496,6 +1531,45 @@ impl Editor {
             }
         });
         self.window.add_action(&columns);
+        let header = gio::SimpleAction::new_stateful("header-row", None, &false.to_variant());
+        let editor = Rc::downgrade(self);
+        header.connect_activate(move |_, _| {
+            if let Some(editor) = editor.upgrade() {
+                editor.in_table(|d| d.set_table_header(!d.has_table_header()));
+            }
+        });
+        self.window.add_action(&header);
+        let lines = gio::SimpleAction::new_stateful(
+            "table-lines",
+            Some(glib::VariantTy::STRING),
+            &"".to_variant(),
+        );
+        let editor = Rc::downgrade(self);
+        lines.connect_activate(move |_, lines| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(lines) = lines.and_then(|a| a.str())
+                && let Some((_, lines)) = LINES.iter().find(|(name, _)| *name == lines)
+            {
+                editor.in_table(|d| d.set_table_lines(*lines));
+            }
+        });
+        self.window.add_action(&lines);
+        let color = gio::SimpleAction::new("cell-color", Some(glib::VariantTy::STRING));
+        let editor = Rc::downgrade(self);
+        color.connect_activate(move |_, color| {
+            if let Some(editor) = editor.upgrade()
+                && let Some(color) = color.and_then(|a| a.str())
+            {
+                match color {
+                    "none" => editor.in_table(|d| d.set_cell_color(None)),
+                    "other" => {
+                        glib::spawn_future_local(async move { editor.choose_cell_color().await });
+                    }
+                    _ => editor.in_table(|d| d.set_cell_color(Some(color))),
+                }
+            }
+        });
+        self.window.add_action(&color);
         add("delete-table", |e| e.change_table(TableChange::DeleteTable));
         add("image", |e| {
             let editor = e.clone();
@@ -1695,6 +1769,10 @@ impl Editor {
         });
         add("left", |e| e.edit(|d| d.set_alignment(Alignment::Left)));
         add("center", |e| e.edit(|d| d.set_alignment(Alignment::Center)));
+        add("section-up", |e| e.edit(|d| d.move_section(false)));
+        add("section-down", |e| e.edit(|d| d.move_section(true)));
+        add("section-deeper", |e| e.edit(|d| d.shift_section(true)));
+        add("section-back", |e| e.edit(|d| d.shift_section(false)));
         add("move-up", |e| e.edit(|d| d.move_block(false)));
         add("move-down", |e| e.edit(|d| d.move_block(true)));
         add("duplicate-block", |e| e.edit(Document::duplicate_block));
@@ -2064,6 +2142,24 @@ impl Editor {
         if dialog.choose_future(Some(&self.window)).await == "apply" {
             number.update();
             self.edit(|d| d.set_list_start(number.value() as usize));
+        }
+        self.view.grab_focus();
+    }
+
+    async fn choose_cell_color(&self) {
+        if !self.document.borrow().in_table() {
+            self.status.set_text(&tr("table-none"));
+            return;
+        }
+        let now = self.document.borrow().cell_color();
+        let now = now.and_then(|code| {
+            let color = code.strip_prefix("rgb(\"")?.strip_suffix("\")")?;
+            gdk::RGBA::parse(color).ok()
+        });
+        let dialog = gtk::ColorDialog::builder().with_alpha(false).build();
+        let choice = dialog.choose_rgba_future(Some(&self.window), now.as_ref());
+        if let Ok(color) = choice.await {
+            self.edit(|d| d.set_cell_color(Some(&setup::hex(&color))));
         }
         self.view.grab_focus();
     }

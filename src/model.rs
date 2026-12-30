@@ -11,6 +11,7 @@ mod marks;
 pub use marks::Format;
 mod moving;
 mod raw;
+mod sections;
 mod typed;
 
 use std::ops::Range;
@@ -30,7 +31,7 @@ use crate::syntax::{
     is_after_block, is_block_call, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
-use crate::tables::{self, TableChange, new_table};
+use crate::tables::{self, Lines, TableChange, new_table};
 
 /// Stands in for "nothing" where the caret sits but Typst would draw no glyph.
 /// It only exists in the text sent to the compiler, never in the document.
@@ -3818,6 +3819,51 @@ impl Document {
         self.replace_in_table(table.set_width(&columns, width))
     }
 
+    /// The lines of the table with the caret, if they are of a kind that is known.
+    pub fn table_lines(&self) -> Option<Lines> {
+        let root = LinkedNode::new(self.source.root());
+        tables::at(&root, self.caret)?.0.lines(&root)
+    }
+
+    pub fn set_table_lines(&mut self, lines: Lines) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, _) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let edits = table.set_lines(&root, lines).ok_or(Refusal::Code)?;
+        self.replace_in_table(edits)
+    }
+
+    /// Whether the table with the caret has a header.
+    pub fn has_table_header(&self) -> bool {
+        let root = LinkedNode::new(self.source.root());
+        tables::at(&root, self.caret).is_some_and(|(table, _)| table.has_header(&root))
+    }
+
+    /// Makes the first row of the table a header, repeated on every page, or takes it back.
+    pub fn set_table_header(&mut self, on: bool) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (table, _) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let edits = table.set_header(&root, on).ok_or(Refusal::Code)?;
+        self.replace_in_table(edits)
+    }
+
+    /// The colour behind the cell of the caret, as it is written.
+    pub fn cell_color(&self) -> Option<String> {
+        let root = LinkedNode::new(self.source.root());
+        let (table, cell) = tables::at(&root, self.caret)?;
+        table.color(&root, cell)
+    }
+
+    /// Gives the colour `#rrggbb` to the selected cells or to that of the caret; none
+    /// takes it away.
+    pub fn set_cell_color(&mut self, color: Option<&str>) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let (first, last) = self.selected_cells(&root).ok_or(Refusal::Nothing)?;
+        let (table, _) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        let code = color.map(|c| format!("rgb(\"{c}\")"));
+        let edits = table.set_color(&root, &table.inside(first, last), code.as_deref());
+        self.replace_in_table(edits.ok_or(Refusal::Code)?)
+    }
+
     /// Moves the border of a column by some points.
     pub fn carry_border(&mut self, border: &Border, by: f32) -> Outcome {
         let table = self.bordered_table(border).ok_or(Refusal::Nothing)?;
@@ -6784,7 +6830,10 @@ fn made_sign(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
                 && comment(at - 1)
                 && fixes.iter().all(|f: &Edit| f.range.start != at)
             {
-                fixes.push(Edit::new(at..at, "\\"));
+                // A comment that was there already stays one.
+                let kept = after(&old_root, edit.range.end)
+                    .is_some_and(|l| is_comment(l.kind()) && l.offset() == edit.range.end);
+                fixes.push(Edit::new(at..at, if kept { " " } else { "\\" }));
             }
         }
         // In the middle of a word they are letters: they stay so when the word is divided.

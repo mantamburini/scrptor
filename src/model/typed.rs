@@ -50,7 +50,7 @@ impl Document {
     pub(super) fn close_formula(&mut self) -> Outcome {
         let end = self.caret;
         let signs = self.signs_before()?;
-        let close = signs.len() - 1;
+        let close = signs.len().checked_sub(1).ok_or(Refusal::Nothing)?;
         let open = signs[..close].iter().rposition(|(c, _)| *c == '$');
         let open = open.ok_or(Refusal::Nothing)?;
         let code: String = signs[open + 1..close].iter().map(|(c, _)| c).collect();
@@ -104,7 +104,9 @@ impl Document {
         let middle = middle.ok_or(Refusal::Nothing)?;
         let open = text[..middle].iter().rposition(|c| *c == '[');
         let open = open.ok_or(Refusal::Nothing)?;
-        let address: String = text[middle + 2..text.len() - 1].iter().collect();
+        let address: String = text[middle + 2..].iter().collect();
+        // The last bracket is the one just typed.
+        let address = address.strip_suffix(')').ok_or(Refusal::Nothing)?;
         let words = signs[open].1.end..signs[middle].1.start;
         // With the sign before it, it would be an image.
         let image = open > 0 && text[open - 1] == '!';
@@ -114,7 +116,7 @@ impl Document {
         }
         let start = signs[open].1.start;
         let words = &self.text()[words];
-        let link = format!("#link(\"{}\")[{words}]", complete_address(&address));
+        let link = format!("#link(\"{}\")[{words}]", complete_address(address));
         let caret = start + link.len();
         self.commit(vec![Edit::new(start..end, link)], Some(caret), false)?;
         // What follows is not of the link.

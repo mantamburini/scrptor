@@ -355,7 +355,7 @@ def settings(session: Session) -> None:
         # The header, near the end of the window.
         session.key("Control_L", "Shift_L", "p")
         time.sleep(1)
-        for _ in range(19):
+        for _ in range(21):
             session.key("Tab")
         session.type("My header")
         time.sleep(0.5)
@@ -897,6 +897,51 @@ def columns_by_mouse(session: Session) -> None:
         session.picture(program, "65-column-fitted.png")
         text = saved()
         assert "columns: (auto, 0." in text, repr(text)
+        # The lines and the colour of the cells, from the menu.
+        session.click(265, 217)
+        for keys in ["f", "nr", "oy"]:
+            session.hold("Alt_L", "t")
+            time.sleep(0.5)
+            session.key(keys[0])
+            time.sleep(0.6)
+            session.picture(program, f"66-table-menu-{keys}.png")
+            if keys[1:]:
+                session.key(keys[1])
+            time.sleep(0.8)
+        session.picture(program, "67-table-look.png")
+        text = saved()
+        assert "table.header(" in text, repr(text)
+        assert "stroke: (x: none)" in text and "table.cell(fill: rgb(" in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def sections(session: Session) -> None:
+    """Sections moved with the keyboard, then by dragging a heading in the outline."""
+    document = OUT / "sections.typ"
+    document.write_text("= One\n\nfirst\n\n= Two\n\nsecond\n\n== Inside\n\n= Three\n\nthird\n")
+    program = session.start(document)
+
+    def order() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        lines = document.read_text().splitlines()
+        return " ".join(line for line in lines if line.startswith("="))
+
+    try:
+        session.key("Control_L", "Home")
+        session.hold("Alt_L", "Page_Down")
+        time.sleep(0.6)
+        assert order() == "= Two == Inside = One = Three", order()
+        session.key("F9")
+        time.sleep(0.8)
+        session.picture(program, "68-sections.png")
+        # The last heading above the first one.
+        session.drag((60, 272), (60, 142), hold=0.5)
+        time.sleep(0.8)
+        session.picture(program, "69-section-dragged.png")
+        assert order() == "= Three = Two == Inside = One", order()
     finally:
         program.terminate()
         program.wait(5)
@@ -908,11 +953,13 @@ def whole_screen(session: Session) -> None:
     document.write_text("+ first\n+ second\n" + "\nmore\n" * 60)
     program = session.start(document)
     try:
+        # The pointer would open one of the menus under it.
+        session.click(1000, 800)
         session.key("Control_L", "Home")
         session.hold("Alt_L", "o")
         time.sleep(0.5)
         session.key("f")
-        time.sleep(0.8)
+        time.sleep(1.5)
         session.key("Control_L", "a")
         session.type("5")
         session.key("Return")
@@ -1604,7 +1651,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
