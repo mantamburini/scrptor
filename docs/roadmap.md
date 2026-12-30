@@ -37,7 +37,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 ## Status
 
 - **Current phase:** 1 again, for the editor; 4.3 and 5.3 are still open
-- **Next item:** 1.11
+- **Next item:** 1.12, then the rest of 1.11
 - **Version:** 0.0.1, prototype, local commits only; the Codeberg repository exists and is empty
 
 ## Phase 0: prototype
@@ -60,6 +60,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 - [x] **1.10 English project, external labels.** Code, tests and documentation in English; labels in `i18n/`, with the Italian translation. *Done when:* a new language needs one new file and one line of code.
 
 - [ ] **1.11 Editing like in other editors.** What a writer finds in Word, MarkText or TyX and misses here: whole paragraphs moved, duplicated and deleted; formatted text pasted from other programs; raw text written on the page; titles, quotes and code started by typing; highlighting, change of case, special characters. *Done when:* each of them has a command, a test and a place in the manual.
+- [ ] **1.12 Code that follows the page.** The panel with the code of the document has colours for the syntax, gives a grey background to the paragraph or block being edited, and scrolls to keep it in view while the caret moves on the page. *Done when:* wherever the caret goes, with keys or mouse, its code is seen and marked in the panel, in light and dark theme, and writing in a long document is not slower.
 
 ## Phase 2: content
 
