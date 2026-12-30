@@ -50,7 +50,8 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph, title or list item.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
-- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three hyphens and Enter:** a line across the page. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code. Undo works in the same way.
+- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three hyphens and Enter:** a line across the page. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code.
+- **`*bold*`** or `**bold**`, **`_italic_`**, `~~strikethrough~~` and `==highlight==`: the words between the signs take the format when the last one is typed. Undo works in the same way.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.

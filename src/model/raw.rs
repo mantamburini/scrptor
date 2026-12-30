@@ -529,7 +529,7 @@ impl Document {
 
     /// Makes code of the words between two backticks, when the second has been typed. Undo
     /// leaves them as they are.
-    pub fn close_raw(&mut self) -> Outcome {
+    pub(super) fn close_raw(&mut self) -> Outcome {
         const SIGN: &str = "\\`";
         let end = self.caret;
         let root = LinkedNode::new(self.source.root());
@@ -623,7 +623,7 @@ impl Document {
     }
 }
 
-fn leaves<'a>(node: &LinkedNode<'a>, range: &Range<usize>) -> Vec<LinkedNode<'a>> {
+pub(super) fn leaves<'a>(node: &LinkedNode<'a>, range: &Range<usize>) -> Vec<LinkedNode<'a>> {
     let within = |c: &LinkedNode| c.range().end > range.start && c.offset() < range.end;
     let mut found = Vec::new();
     for child in node.children().filter(within) {

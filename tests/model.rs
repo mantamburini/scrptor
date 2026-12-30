@@ -3495,11 +3495,7 @@ fn signs_typed_at_the_start_or_around_words() {
             }
             d.insert(&c.to_string()).unwrap();
             // As the window does.
-            if c == ' ' {
-                _ = d.start_block();
-            } else if c == '`' {
-                _ = d.close_raw();
-            }
+            d.read_signs(&c.to_string());
         }
         let mut text = d.text().to_owned();
         text.insert(d.caret(), '|');
@@ -3515,6 +3511,22 @@ fn signs_typed_at_the_start_or_around_words() {
         "```rust\nf\n  g\n\n\nb",
         "```rust\nf\n  g\n```\n\nb|\n\nz",
     );
+    typed("|", "see *a b* c", "see *a b* c|");
+    typed("|", "**a** _b_ __c__", "*a* _b_ *c*|");
+    typed("|", "~~a~~ and ==b==.", "#strike[a] and #highlight[b].|");
+    typed("- |", "*a*: b", "- *a*: b|");
+    typed("|", "(_a_)", "(_a_)|");
+    typed("|", "2 * 3 * 4", "2 \\* 3 \\* 4|");
+    typed("|", "2*3*4 a_b_c", "2\\*3\\*4 a\\_b\\_c|");
+    typed("|", "a == b == c", "a == b == c|");
+    typed("|", "*** **", "\\*\\*\\* \\*\\*|");
+    let mut d = open("|");
+    for c in ["*", "a", "*"] {
+        d.insert(c).unwrap();
+        d.read_signs(c);
+    }
+    d.undo();
+    assert_eq!(d.text(), "\\*a\\*", "one step back there are the signs");
     // Among the words they are only signs.
     typed("a|", " # b", "a \\# b|");
 }

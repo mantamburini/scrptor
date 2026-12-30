@@ -1,9 +1,12 @@
 //! Formatted words that come in others with a format of their own.
 
-use typst::syntax::{LinkedNode, Source};
+use std::ops::Range;
 
-use super::{Edit, close_call, keep_marks};
-use crate::syntax::{Wrapper, after, before, wrapper, wrappers_at};
+use typst::syntax::{LinkedNode, Source, SyntaxKind};
+
+use super::raw::leaves;
+use super::{Document, Edit, Outcome, Refusal, blocks, close_call, keep_marks};
+use crate::syntax::{Style, Wrapper, after, before, is_textual, wrapper, wrappers_at};
 
 /// Whether two formats of two texts are the same.
 fn alike(a: (&str, &Wrapper), b: (&str, &Wrapper)) -> bool {
@@ -125,5 +128,92 @@ fn format(text: &str, w: &Wrapper, words: &str, before: Option<char>, next: &str
         }
         _ if open.starts_with('#') => format!("{open}{words}{}", close_call(next, 0)),
         _ => format!("{open}{words}{}", &text[w.inner.end..w.outer.end]),
+    }
+}
+
+impl Document {
+    /// What the signs just typed mean, as in the editors of Markdown: a heading, a list,
+    /// a quote, code, or the format of the words between them. Undo leaves the signs.
+    pub fn read_signs(&mut self, typed: &str) {
+        let _ = match typed {
+            " " => self.start_block(),
+            "`" => self.close_raw(),
+            "*" | "_" | "~" | "=" => self.close_marks(typed.chars().next().unwrap_or_default()),
+            _ => Ok(()),
+        };
+    }
+
+    /// `*bold*`, `_italic_`, `**bold**`, `~~strike~~` and `==highlight==`, when the last
+    /// sign has been typed.
+    fn close_marks(&mut self, sign: char) -> Outcome {
+        let end = self.caret;
+        let root = LinkedNode::new(self.source.root());
+        let markup = self.enclosing_markup(&root);
+        let block = blocks(self.text(), &markup, &(end..end));
+        let start = block.first().ok_or(Refusal::Nothing)?.body.min(end);
+        let mut signs: Vec<(char, Range<usize>)> = Vec::new();
+        for leaf in leaves(&markup, &(start..end)) {
+            let range = leaf.range();
+            match leaf.kind() {
+                SyntaxKind::Escape => {
+                    let c = leaf.leaf_text().chars().nth(1).unwrap_or_default();
+                    signs.push((c, range));
+                }
+                SyntaxKind::Space => signs.push((' ', range)),
+                _ if is_textual(&leaf) => {
+                    let text = &self.text()[range.start..range.end.min(end)];
+                    let chars = text.char_indices();
+                    signs.extend(chars.map(|(i, c)| {
+                        let at = range.start + i;
+                        (c, at..at + c.len_utf8())
+                    }));
+                }
+                // Only words: what else there is could be in the way.
+                _ => signs.clear(),
+            }
+        }
+        let run = |to: usize| {
+            let signs = signs[..to].iter().rev();
+            signs.take_while(|(c, _)| *c == sign).count()
+        };
+        let size = run(signs.len());
+        let style = match (sign, size) {
+            ('*', 1 | 2) | ('_', 2) => Style::Bold,
+            ('_', 1) => Style::Italic,
+            ('~', 2) => Style::Strike,
+            ('=', 2) => Style::Highlight,
+            _ => return Err(Refusal::Nothing),
+        };
+        let close = signs.len() - size;
+        let open = signs[..close].iter().rposition(|(c, _)| *c == sign);
+        let open = open.ok_or(Refusal::Nothing)? + 1;
+        let words = &signs[open..close];
+        let blank = |c: Option<&(char, Range<usize>)>| c.is_none_or(|(c, _)| c.is_whitespace());
+        let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let before = open.checked_sub(size + 1).map(|i| signs[i].0);
+        if run(open) != size
+            || blank(words.first())
+            || blank(words.last())
+            || !words.iter().any(|(c, _)| c.is_alphanumeric())
+            || wordy(before)
+            || wordy(self.text()[end..].chars().next())
+        {
+            return Err(Refusal::Nothing);
+        }
+        let (first, last) = (signs[open - size].1.start, signs[open - 1].1.end);
+        let from = signs[close].1.start;
+        let (left, right) = match style.mark() {
+            Some(mark) => (mark.to_owned(), mark),
+            None => (
+                format!("#{}[", style.function()),
+                close_call(self.text(), end),
+            ),
+        };
+        let caret = end - (last - first) - (end - from) + left.len() + right.len();
+        let edits = vec![Edit::new(first..last, left), Edit::new(from..end, right)];
+        self.commit(edits, Some(caret), false)?;
+        // What follows does not have the format.
+        (self.caret, self.anchor) = (caret, caret);
+        Ok(())
     }
 }

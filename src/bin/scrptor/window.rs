@@ -1156,12 +1156,7 @@ impl Editor {
             if let Some(editor) = editor.upgrade() {
                 editor.edit(|d| {
                     d.insert(text)?;
-                    if text == " " {
-                        // It is not a sign of a list most of the times.
-                        let _ = d.start_block();
-                    } else if text == "`" {
-                        let _ = d.close_raw();
-                    }
+                    d.read_signs(text);
                     Ok(())
                 });
             }
