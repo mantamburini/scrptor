@@ -706,8 +706,9 @@ impl Document {
                 };
             }
             // The spaces at the start of a line are one thing with the break before.
-            if leaf.kind() == SyntaxKind::Parbreak
+            if matches!(leaf.kind(), SyntaxKind::Parbreak | SyntaxKind::Space)
                 && pos > leaf.offset()
+                && self.text()[leaf.offset()..pos].contains('\n')
                 && self.text()[pos..end].chars().all(|c| c == ' ')
                 && after(&root, end).is_some()
             {
@@ -4635,7 +4636,7 @@ impl Document {
         if candidate.text() != old {
             for fixes in [
                 swallowed(&self.source, &candidate, &edits),
-                made_sign(&candidate, &edits),
+                made_sign(&self.source, &candidate, &edits),
                 part_code(&self.source, &candidate, &edits),
                 grown_references(&self.source, &candidate, &edits),
                 label_last(&candidate, &edits),
@@ -5652,7 +5653,8 @@ fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 }
 
 /// A number written before a full stop is not that of an item: the sign was there.
-fn made_sign(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let old_root = LinkedNode::new(old.root());
     let root = LinkedNode::new(new.root());
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
@@ -5661,10 +5663,31 @@ fn made_sign(new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
         }
-        if edit.text.is_empty() {
-            continue;
+        // A sign that was a letter of the text stays one on a line left alone. A space is
+        // how a list is started, but a term needs more.
+        let start = end - edit.text.len();
+        if let Some(sign) = before(&root, start)
+            && is_marker(sign.kind())
+            && sign.range().end == start
+            && match edit.text.as_str() {
+                "" => is_broken_term(&sign),
+                " " => is_broken_term(&sign) && !new.text()[start..].trim().is_empty(),
+                text => text.starts_with(char::is_whitespace),
+            }
+            && before(&old_root, edit.range.start).is_some_and(|l| {
+                l.kind() == SyntaxKind::Text
+                    && l.range().end >= edit.range.start
+                    && old.text()[..edit.range.start].ends_with(sign.leaf_text().as_str())
+            })
+        {
+            let at = match sign.kind() {
+                SyntaxKind::EnumMarker if sign.len() > 1 => start - 1,
+                _ => sign.offset(),
+            };
+            fixes.push(Edit::new(at..at, "\\"));
         }
-        if let Some(sign) = after(&root, end)
+        if !edit.text.is_empty()
+            && let Some(sign) = after(&root, end)
             && is_marker(sign.kind())
             && sign.offset() < end
             && end < sign.range().end
@@ -5673,6 +5696,14 @@ fn made_sign(new: &Source, edits: &[Edit]) -> Vec<Edit> {
         }
     }
     fixes
+}
+
+/// Whether it is the sign of a term that has no description.
+fn is_broken_term(sign: &LinkedNode) -> bool {
+    sign.kind() == SyntaxKind::TermMarker
+        && sign
+            .parent()
+            .is_some_and(|item| error_count(item.get()) > 0)
 }
 
 /// What is written right after a command must not become part of it, as letters after the

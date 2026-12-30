@@ -2996,6 +2996,25 @@ fn a_question_mark_after_a_hyphen() {
 }
 
 #[test]
+fn a_sign_left_alone_on_its_line() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    check("-|b", enter, "\\-\n\n|b");
+    check("1.|b", enter, "1\\.\n\n|b");
+    check("/|b", enter, "\\/\n\n|b");
+    check("a\n\n/|\\/b", enter, "a\n\n\\/\n\n|\\/b");
+    check("/|b", typed(" "), "\\/ |b");
+    check("/|b\n\nc", delete, "\\/|\n\nc");
+    check("-|b", typed(" "), "- |b");
+    check("-|b", |d| d.line_break().unwrap(), "\\- \\\n|b");
+    check("/|b", |d| d.line_break().unwrap(), "\\/ \\\n|b");
+}
+
+#[test]
+fn delete_before_a_space_at_the_start_of_a_command() {
+    check("#note[\n  | it.\n]", delete, "#note[\n   |t.\n]");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
