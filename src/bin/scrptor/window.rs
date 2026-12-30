@@ -97,6 +97,32 @@ const LINES: [(&str, Lines); 3] = [
     ("none", Lines::None),
 ];
 
+/// The commands for who is in a table.
+const TABLE_COMMANDS: [&str; 14] = [
+    "row-above",
+    "row-below",
+    "column-before",
+    "column-after",
+    "merge",
+    "split",
+    "delete-row",
+    "delete-column",
+    "delete-table",
+    "column-width",
+    "align-column",
+    "header-row",
+    "table-lines",
+    "cell-color",
+];
+
+/// The commands for who has a book in more files. Adding a chapter starts one.
+const CHAPTER_COMMANDS: [&str; 4] = [
+    "chapter-up",
+    "chapter-down",
+    "chapter-rename",
+    "chapter-away",
+];
+
 thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
@@ -966,19 +992,25 @@ impl Editor {
             .and_downcast::<gio::SimpleAction>()
         {
             let place = doc.placement(self.clicked_code.borrow().clone());
+            self.allow(&["caption", "placement", "no-figure"], place.is_some());
             placement.set_state(&place.unwrap_or_default().to_variant());
         }
-        for name in ["cut", "copy"] {
-            if let Some(action) = self
-                .window
-                .lookup_action(name)
-                .and_downcast::<gio::SimpleAction>()
-            {
-                action.set_enabled(doc.selection().is_some());
-            }
-        }
+        let selected = doc.selection().is_some();
+        self.allow(&["cut", "copy"], selected);
+        self.allow(&TABLE_COMMANDS, doc.in_table());
+        self.allow(&["open-link", "remove-link"], doc.link().is_some());
         drop(doc);
         self.show_title();
+    }
+
+    /// Commands that would do nothing here are grey in the menus.
+    fn allow(&self, commands: &[&str], possible: bool) {
+        for name in commands {
+            let action = self.window.lookup_action(name);
+            if let Some(action) = action.and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(possible);
+            }
+        }
     }
 
     /// The size at the caret, unless another one is being typed.

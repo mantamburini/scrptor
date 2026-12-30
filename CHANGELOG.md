@@ -9,6 +9,7 @@
 - References, citations and spelling go through the files of a book.
 - Format > Columns > Across the Page: the title of an article over the columns of the document.
 - Hyphenation in the Document Settings: in justified text, always or never.
+- The menus in the order a writer expects, with a new one, Document: its settings, chapters and spelling. Commands that can do nothing where the caret is are grey.
 
 ## 0.1.0 (30 December 2026)
 

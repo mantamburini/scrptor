@@ -22,7 +22,7 @@ The **button of the tables** in the toolbar opens some squares: the pointer, or 
 
 ### Figures
 
-**Format > Figure**, also in the **Table** menu and under the right button, works on the table with the caret and on the image just clicked.
+**Format > Figure**, also under the right button, works on the table with the caret and on the image just clicked.
 
 - **Caption** moves to the caption, to write it on the page; if there is none it is added, and a table or an image that was not in a figure is put in one. **Enter** at the end of the caption goes on under the figure.
 - **Position on the Page** is where the figure goes: **Here in the Text**, where it is written; **Top of the Page** or **Bottom of the Page**; **Automatic, Top or Bottom**, whichever is closer. Outside of the text a figure must fit in one page.

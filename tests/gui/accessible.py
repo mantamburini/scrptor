@@ -329,10 +329,10 @@ def screen_reader(session) -> None:
             # A refusal is said, also twice.
             session.key("Right")
             for _ in range(2):
-                session.hold("Alt_L", "t")
+                session.hold("Alt_L", "i")
                 time.sleep(0.4)
-                session.key("a")
-                assert "The caret is not in a simple table." in reader.told("announcement")
+                session.key("u")
+                assert "There are no columns here: choose how many in Format > Columns." in reader.told("announcement")
                 session.key("Right")
 
             # Whatever takes the keyboard has a name; not what only holds other things.

@@ -16,7 +16,7 @@ New here? Start with [Getting started](../getting-started.md).
 
 ## In every page
 
-- Names in **bold** are commands: **Insert > Link** is the entry Link of the menu Insert. Every command is in a menu.
+- Names in **bold** are commands: **Insert > Link** is the entry Link of the menu Insert. Every command is in a menu, and is grey when there is nothing it can do: those of the tables out of a table, those of the chapters without a book.
 - Commands on characters act on the selection or, without one, on the word with the caret. Commands on paragraphs act on the one with the caret, or on all the selected ones.
 - Everything can be undone with **Ctrl+Z**. A command is one step, however much it changes.
 - When a command cannot be done, the reason is at the bottom left, on a coloured background.

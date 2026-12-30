@@ -40,14 +40,14 @@ The rest is in [Tables and images](manual/tables-and-images.md).
 ![A cover, followed by the table of contents](images/cover.png)
 
 1. Press **Ctrl+Home**, then Enter: there is an empty line at the top.
-2. On that line, **Insert > Table of Contents**. It collects the headings by itself.
+2. On that line, **Insert > Contents and Lists > Table of Contents**. It collects the headings by itself.
 3. Press **Ctrl+Home** again and write the title. Select it with a triple click, give it a bigger **size** from the toolbar and centre it with Ctrl+E.
 4. **Format > Alignment > Middle of the Page** puts it halfway down the page.
 5. At the end of the title, **Ctrl+Enter** starts a new page: the contents go there.
 
 ## The look of the document
 
-**File > Document Settings** has paper, margins, font, language, numbers of the headings and of the pages. Each change is seen on the page at once, and a single Undo takes all of them back.
+**Document > Document Settings** has paper, margins, font, language, numbers of the headings and of the pages. Each change is seen on the page at once, and a single Undo takes all of them back.
 
 To start from something already set up, use **File > New from Template**.
 

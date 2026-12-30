@@ -17,7 +17,7 @@ To begin a new one, **File > New from Template** has a [book](files.md#templates
 
 Open the main file or any chapter: in both cases the window shows the whole book, and with a chapter the caret is in it. The main file is looked for in the folder of the chapter and in the three above it.
 
-If the chapter is part of more than one book, the window asks once which one to open, and remembers the answer for that file. **File > Open This File Alone** shows only the active file, without the look and the numbers that come from the main one; the same command, now with a tick, goes back to the book. This choice is remembered too.
+If the chapter is part of more than one book, the window asks once which one to open, and remembers the answer for that file. **Document > Open This File Alone** shows only the active file, without the look and the numbers that come from the main one; the same command, now with a tick, goes back to the book. This choice is remembered too.
 
 The title has the name of the main file; under it there are the folder and, if it is not the main one, the file where the caret is.
 
@@ -34,7 +34,7 @@ A click on the text of another file, or the arrows from the end of one to the ne
 
 **View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. When the panel opens, and when the caret goes to another file, it scrolls to that file. A file that is not there, or that includes itself, has a warning sign.
 
-The commands are in **Edit > Chapter**, at the bottom of the panel and in the menu of the right button. In the panel they are about the chosen file, elsewhere about the one with the caret.
+The commands are in **Document > Chapter**, at the bottom of the panel and in the menu of the right button. In the panel they are about the chosen file, elsewhere about the one with the caret.
 
 | Command | Key in the panel | What it does |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ At the bottom right there are the words of the file with the caret and those of 
 
 ## Settings
 
-**File > Document Settings** are of the whole book: they are written in the main file, also when the caret is in a chapter, and the window says so.
+**Document > Document Settings** are of the whole book: they are written in the main file, also when the caret is in a chapter, and the window says so.
 
 ## PDF
 
