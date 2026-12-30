@@ -3156,6 +3156,17 @@ fn a_format_on_a_part_of_an_address_is_for_all_of_it() {
 }
 
 #[test]
+fn a_sign_that_comes_to_the_start_of_a_line() {
+    check("|a - b", delete, "| \\- b");
+    check("a| - b", backspace, "| \\- b");
+    check("x\n\n|a 1. b", delete, "x\n\n| 1\\. b");
+    check("= |a = b", delete, "= | = b");
+    check("#table([|a / b: c])", delete, "#table([| \\/ b: c])");
+    // Those that were signs stay signs.
+    check("x|\n- b", backspace, "|\n- b");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

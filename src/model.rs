@@ -5728,15 +5728,20 @@ fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
         }
-        // A command that starts with a sign of the text would have a list in it.
-        if edit.text.ends_with('[')
-            && let Some(sign) = after(&root, end).filter(|l| l.offset() == end)
+        // Nor is a sign that was in the middle of a line, and now starts it or a command.
+        let next = skip_spaces(new.text(), end);
+        if let Some(sign) = after(&root, next).filter(|l| l.offset() == next)
             && is_marker(sign.kind())
-            && after(&old_root, edit.range.end).is_some_and(|l| l.kind() == SyntaxKind::Text)
+            // Not one that this same change writes.
+            && !edits[i + 1..]
+                .iter()
+                .any(|e| e.range.start <= edit.range.end + next - end)
+            && after(&old_root, edit.range.end + next - end)
+                .is_some_and(|l| l.kind() == SyntaxKind::Text)
         {
             let at = match sign.kind() {
                 SyntaxKind::EnumMarker if sign.len() > 1 => sign.range().end - 1,
-                _ => end,
+                _ => next,
             };
             fixes.push(Edit::new(at..at, "\\"));
         }

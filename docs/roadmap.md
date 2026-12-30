@@ -202,3 +202,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | An address with brackets in it can be changed in any place: if one of the brackets goes away it becomes text. Sixteen signs and Backspace tried in every place of thirteen lines full of signs: the page always shows what was typed. |
 | 2026-12-30 | 1.9 | Bold words can start with a slash, such as a path: together with the sign of the bold it would be the end of a comment. |
 | 2026-12-30 | 1.9 | A format on a part of an address is for the whole address; one that starts with a hyphen, a slash or a number with a full stop does not make a list inside it. Fourteen commands tried on every selection of fifteen lines full of signs: the words on the page never change. |
+| 2026-12-30 | 1.9 | A hyphen, an equals sign or a number with a full stop in the middle of a line stays text when the words before it are deleted. |
