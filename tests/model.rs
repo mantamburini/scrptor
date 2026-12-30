@@ -2598,6 +2598,23 @@ fn the_caret_stays_in_the_paragraph_that_is_aligned() {
 }
 
 #[test]
+fn a_table_pasted_back_in_its_block() {
+    let from = "a\n\n#block(width: 90%)[\n  #grid(\n    columns: 2,\n    [a], [b],\n  )\n]\n";
+    let mut doc = Document::new(from);
+    doc.move_to_edge(true, false);
+    doc.backspace().unwrap();
+    let cut = doc.cut().unwrap();
+    assert!(!doc.text().contains("#grid"));
+    doc.paste(&cut).unwrap();
+    assert!(
+        doc.text()
+            .contains("  #grid(\n    columns: 2,\n    [a], [b],\n  )"),
+        "{}",
+        doc.text()
+    );
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

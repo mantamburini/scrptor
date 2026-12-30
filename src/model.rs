@@ -2116,11 +2116,7 @@ impl Document {
             }
             let source = Source::detached(text.as_str());
             let fragment = LinkedNode::new(source.root());
-            let within = |w: &Wrapper| {
-                w.inner.start < pos
-                    && pos < w.inner.end
-                    && !d.text()[w.outer.start..].starts_with("#align(")
-            };
+            let within = |w: &Wrapper| w.inner.start < pos && pos < w.inner.end && d.is_format(w);
             if text.contains('\n') && wrappers_at(&root, pos).iter().any(within) {
                 return Err(Refusal::Invalid);
             }
@@ -5767,6 +5763,14 @@ fn collect_fragment(text: &str, node: &LinkedNode, range: &Range<usize>, out: &m
         } else if let Some(w) = wrapper(target) {
             let mut inner = String::new();
             collect_fragment(text, target, range, &mut inner);
+            // What is all in a box does not take the box with it.
+            let boxed = ["block", "box", "pad", "rect"]
+                .iter()
+                .any(|name| call_name_is(target, name));
+            if boxed && w.inner.start <= range.start && range.end <= w.inner.end {
+                out.push_str(&inner);
+                continue;
+            }
             // Typst wants no spaces next to the delimiters.
             let words = inner.trim();
             if words.is_empty() {
