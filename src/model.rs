@@ -244,10 +244,17 @@ impl Document {
         else {
             return target;
         };
-        let edit = Edit::new(w.outer.clone(), "");
-        let moved = shift(target, std::slice::from_ref(&edit));
-        let _ = self.commit(vec![edit], Some(w.outer.start), false);
-        moved
+        // What is around can change too: the place goes along with it.
+        let (caret, anchor) = (self.caret, self.anchor);
+        (self.caret, self.anchor) = (target, target);
+        if self
+            .commit(vec![Edit::new(w.outer, "")], None, false)
+            .is_ok()
+        {
+            return self.caret;
+        }
+        (self.caret, self.anchor) = (caret, anchor);
+        target
     }
 
     /// Takes away a format that was turned on at the caret and not used.
@@ -1912,6 +1919,14 @@ impl Document {
                 false => Edit::new(self.with_delimiters(r), ""),
             })
             .collect();
+        // The commands that go away with all of their words can include what comes next.
+        edits.dedup_by(|b, a| {
+            let inside = b.range.start < a.range.end;
+            if inside {
+                a.range.end = a.range.end.max(b.range.end);
+            }
+            inside
+        });
         // In the format that stays, not before it; and after the rules that stay, which
         // are for what is written next.
         let start = match keep && one {
@@ -2240,15 +2255,15 @@ impl Document {
             } else if line_start && text.starts_with(' ') {
                 text = text.trim_start().to_owned();
             }
-            if text.ends_with([')', ']']) {
-                // What follows must not look like a part of the code.
-                text.push_str(&close_call(d.text(), pos)[1..]);
-            }
-            let text = keep_marks(
+            let mut text = keep_marks(
                 &text,
                 head.chars().next_back(),
                 d.text()[pos..].chars().next(),
             );
+            if text.ends_with([')', ']']) {
+                // What follows must not look like a part of the code.
+                text.push_str(&close_call(d.text(), pos)[1..]);
+            }
             let caret = pos + text.len();
             let apart = opens_block(&root, pos) && !text.ends_with('\n');
             let text = text + if apart { "\n\n" } else { "" };
@@ -4756,8 +4771,8 @@ impl Document {
                 }
             }
             // A line break needs a space after its sign.
-            for edit in edits {
-                let at = shift_after(edit.range.end, edits) - edit.text.len();
+            for (i, edit) in edits.iter().enumerate() {
+                let at = shift(edit.range.start, &edits[..i]);
                 if before(&old_root, edit.range.start)
                     .is_some_and(|l| l.kind() == SyntaxKind::Linebreak)
                     && new.text()[..at].ends_with('\\')
@@ -5615,8 +5630,11 @@ fn label_last(new: &Source, edits: &[Edit]) -> Vec<Edit> {
                 fixes.push(Edit::new(name.range(), code));
             }
             // Nor does the sign of a format end it before a letter.
-            let format = new.text()[..tail.start].ends_with(['*', '_'])
-                && rest.starts_with(|c: char| c.is_alphanumeric());
+            let broken = before(&root, tail.start)
+                .is_some_and(|l| l.kind() == SyntaxKind::Linebreak && l.range().end == tail.start);
+            let format = broken && !rest.starts_with(' ')
+                || new.text()[..tail.start].ends_with(['*', '_'])
+                    && rest.starts_with(|c: char| c.is_alphanumeric());
             fixes.push(Edit::new(tail.clone(), if format { " " } else { "" }));
             fixes.push(Edit::new(end..end, &new.text()[tail]));
         }

@@ -2816,6 +2816,42 @@ fn delete_at_the_end_of_a_quote() {
 }
 
 #[test]
+fn the_caret_after_a_format_that_was_not_used() {
+    let right = |d: &mut Document| d.move_by(true, false);
+    let mut doc = open("One*|**bold* and");
+    right(&mut doc);
+    assert_eq!(show(&doc), "One#strong[b|old] and");
+}
+
+#[test]
+fn cut_from_a_link_to_the_label() {
+    let mut doc = open("#text(red)[#link(\"x\")[[[One];] <on]]e>\n\nSee");
+    _ = doc.cut();
+}
+
+#[test]
+fn a_size_after_a_line_break_before_the_label() {
+    let size = |d: &mut Document| d.set_look(&Look::Size(Some(20.0))).unwrap();
+    check("= a \\ <l>|", size, "= a \\ #text(size: 20pt)[|]<l>");
+}
+
+#[test]
+fn bold_letters_pasted_before_a_bracket() {
+    let mut doc = open("*a[[b]](c)*");
+    let copied = doc.copy().unwrap();
+    doc.set_caret(3, false);
+    doc.paste(&copied).unwrap();
+    assert!(!doc.text().contains("](c"), "{}", doc.text());
+}
+
+#[test]
+fn a_table_of_contents_does_not_join_a_heading() {
+    let mut doc = open("= a\n\n|#outline()\n\nb");
+    _ = doc.backspace();
+    assert!(doc.text().contains("\n\n#outline()"), "{}", doc.text());
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
