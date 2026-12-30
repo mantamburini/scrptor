@@ -71,6 +71,26 @@ fn the_words_of_a_heading_are_not_in_the_table_of_contents() {
 }
 
 #[test]
+fn a_formula_is_an_object() {
+    let mut engine = Engine::new(None);
+    let text = "a $x^2 + 1/3$ b";
+    let map = engine.layout(&Document::new(text)).unwrap().map;
+    let code = 2..13;
+    let [x0, top, x1, bottom] = map.object(0, &code).unwrap();
+    let mut x = x0;
+    while x < x1 {
+        let hit = map.hit(text, 0, x, (top + bottom) / 2.0);
+        assert_eq!(hit, Some(Hit::Code(code.clone())), "at {x}");
+        x += 0.5;
+    }
+    assert!(matches!(
+        map.hit(text, 0, x1 + 4.0, bottom - 3.0),
+        Some(Hit::Text(_))
+    ));
+    assert_eq!(map.object(0, &(0..1)), None);
+}
+
+#[test]
 fn every_character_can_be_clicked() {
     let mut engine = Engine::new(None);
     let doc = Document::new(

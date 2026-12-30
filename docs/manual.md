@@ -160,7 +160,7 @@ Other tables, with merged cells or filled by code, can be written in but not cha
 
 Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
 
-A click selects an image: Delete takes it away with its caption, cut and paste move it. A **double click** changes its width. The caption is edited on the page like any other text; the number is added by Typst.
+A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. A **double click** changes its width. The caption is edited on the page like any other text; the number is added by Typst.
 
 ## Notes, page breaks, contents
 

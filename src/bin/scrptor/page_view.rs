@@ -108,7 +108,21 @@ mod imp {
                     Some(texture) => snapshot.append_texture(texture, &rect),
                     None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),
                 }
+                let mut object = false;
                 if let (Some(range), Some(layout)) = (&*selection, &*layout) {
+                    // An object has a frame, which is seen on any colour, and no caret.
+                    if let Some([x0, top, x1, bottom]) = layout.map.object(page, range) {
+                        object = true;
+                        let area = graphene::Rect::new(
+                            rect.x() + x0 * zoom - 3.0,
+                            rect.y() + top * zoom - 3.0,
+                            (x1 - x0) * zoom + 6.0,
+                            (bottom - top) * zoom + 6.0,
+                        );
+                        let blue = gdk::RGBA::new(0.21, 0.52, 0.89, 1.0);
+                        let frame = gsk::RoundedRect::from_rect(area, 2.0);
+                        snapshot.append_border(&frame, &[2.0; 4], &[blue; 4]);
+                    }
                     let color = gdk::RGBA::new(0.21, 0.52, 0.89, 0.30);
                     for cell in layout.map.highlight(page, range) {
                         let area = graphene::Rect::new(
@@ -136,6 +150,7 @@ mod imp {
                 if let Some(spot) = self.caret.get()
                     && spot.page == page
                     && self.caret_on.get()
+                    && !object
                     && view.has_focus()
                 {
                     snapshot.append_color(&gdk::RGBA::BLACK, &view.spot_rect(rect, spot));

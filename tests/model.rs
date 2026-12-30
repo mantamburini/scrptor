@@ -165,6 +165,12 @@ fn code_is_never_damaged() {
         assert_eq!(selected, !text.starts_with("#set"), "{text}");
         assert_eq!(format!("{}|a", doc.text().trim_end_matches('a')), text);
     }
+    check("|\n\n#align(center)[b]", delete, "#align(center)[|b]");
+    check(
+        "a|#footnote[n]",
+        |d| d.move_by(true, false),
+        "a#footnote[n]|",
+    );
     check("a|#footnote[n] b", delete, "a#footnote[n]| b");
     check(
         "a[[b\n\n#set text(red)\n\nc]]d",

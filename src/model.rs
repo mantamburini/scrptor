@@ -719,7 +719,11 @@ impl Document {
                             return pos;
                         }
                         if rest.trim().is_empty() {
-                            return self.after_last_block().unwrap_or(from);
+                            let end = match self.is_statement_at(&code) {
+                                true => from,
+                                false => pos,
+                            };
+                            return self.after_last_block().unwrap_or(end);
                         }
                     }
                     Some(code) => match self.next_stop(&root, origin, true) {
@@ -1536,11 +1540,11 @@ impl Document {
         }
         // An empty paragraph: only the space it takes goes.
         let between = &self.text()[origin..next];
-        if between.trim().is_empty()
-            && between.contains('\n')
-            && self.text()[..origin].ends_with("\n\n")
+        let blank = origin + between.len() - between.trim_start().len();
+        if self.text()[origin..blank].contains('\n')
+            && (origin == 0 || self.text()[..origin].ends_with("\n\n"))
         {
-            return self.commit(vec![Edit::new(origin..next, "")], Some(origin), false);
+            return self.commit(vec![Edit::new(origin..blank, "")], Some(origin), false);
         }
         // Stepping over code is fine, deleting it by accident is not.
         let mut leaf = after(&root, origin);

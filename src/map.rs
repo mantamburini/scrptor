@@ -230,6 +230,28 @@ impl PageMap {
         {
             return Some(Hit::Code(cell.range.clone()));
         }
+        // Between the signs of a formula, it is still the formula.
+        let formula = |c: &&Cell| {
+            !c.editable
+                && text
+                    .get(c.range.clone())
+                    .is_some_and(|t| t.starts_with('$'))
+                && self
+                    .object(page, &c.range)
+                    .is_some_and(|[x0, top, x1, bottom]| {
+                        x0 <= x && x < x1 && top <= y && y < bottom
+                    })
+        };
+        if !cells.iter().filter(|c| c.editable).any(|c| inside(&c)) {
+            // Its signs are one after the other: one try each is enough.
+            let mut firsts = cells
+                .iter()
+                .enumerate()
+                .filter(|(i, c)| *i == 0 || cells[i - 1].range != c.range);
+            if let Some((_, cell)) = firsts.find(|(_, c)| formula(c)) {
+                return Some(Hit::Code(cell.range.clone()));
+            }
+        }
         let distance = |c: &Cell| {
             let dy = (c.top - y).max(y - c.bottom).max(0.0);
             // On the same line the text on the left wins: in a table it is the one of
@@ -350,6 +372,22 @@ impl PageMap {
                 .get(after)
                 .is_some_and(|place| place.start < cell.range.end)
         })
+    }
+
+    /// Where an image, a formula or another object made by exactly this code is.
+    pub fn object(&self, page: usize, code: &Range<usize>) -> Option<[f32; 4]> {
+        self.cells(page)
+            .iter()
+            .filter(|c| !c.editable && c.range == *code)
+            .map(|c| [c.x0, c.top, c.x1, c.bottom])
+            .reduce(|a, b| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            })
     }
 
     /// The rectangles that highlight a range on a page.
