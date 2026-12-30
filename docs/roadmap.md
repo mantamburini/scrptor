@@ -180,3 +180,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | If Typst stops for a mistake of its own, the page stays as it was and the status bar says so: before, the page was not updated any more. |
 | 2026-12-30 | 2.3 | Settings, captions and widths added to a call written on more lines get a line of their own, and comments stay where they are; margins in brackets are read. |
 | 2026-12-30 | 1.9, 2.6 | A heading or a figure and its label are one thing: aligned, moved and deleted together; a copy has no label of its own, so references stay right. Brackets can be typed in an address; commands next to an address are not taken in by it. The random tests also use formulas, references, fonts, pasted cells and corrections. |
+| 2026-12-30 | 1.9 | Enter before a sign such as `=` or `-` in a coloured text or in a list does not start a heading or a deeper list; a heading joined to the paragraph below keeps its label. |

@@ -2556,6 +2556,48 @@ fn what_comes_next_to_an_address_or_a_command() {
 }
 
 #[test]
+fn signs_at_the_start_of_the_new_line() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    check(
+        "#text(red)[a|= b]",
+        enter,
+        "#text(red)[a]\n\n#text(red)[|\\= b]",
+    );
+    check(
+        "#text(red)[a|1. b]",
+        enter,
+        "#text(red)[a]\n\n#text(red)[|1\\. b]",
+    );
+    check("- a|- b", enter, "- a\n- |\\- b");
+    check("a|= b", enter, "a\n\n|\\= b");
+    check("a|-b", enter, "a\n\n|-b");
+}
+
+#[test]
+fn a_heading_joined_to_a_paragraph_keeps_its_label() {
+    let delete = |d: &mut Document| d.backspace().unwrap();
+    check("= On[[e <a>\n\nTw]]o\n\nb", delete, "= On|o <a>\n\nb");
+    check("= On[[e <a>\n\nTwo]]\n\nb", delete, "= On| <a>\n\nb");
+    check("[[= One <a>\n\nTw]]o\n\nb", delete, "= |o\n\nb");
+}
+
+#[test]
+fn a_formula_at_the_end_of_a_heading() {
+    let mut doc = Document::new("= a $x$ <l>\n\nb");
+    doc.set_caret(11, false);
+    let range = doc.insert_formula(false).unwrap();
+    assert_eq!(doc.text(), "= a $x$$x$ <l>\n\nb");
+    assert_eq!(range, 7..10);
+}
+
+#[test]
+fn the_caret_stays_in_the_paragraph_that_is_aligned() {
+    let center = |d: &mut Document| d.set_alignment(Alignment::Center).unwrap();
+    let to = "#align(center)[a|]\n\n#align(right)[b]";
+    check("#align(right)[a |\n\nb]", center, to);
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

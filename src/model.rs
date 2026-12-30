@@ -1356,7 +1356,20 @@ impl Document {
         let rest = &self.text()[pos..];
         let spaces = rest.len() - rest.trim_start_matches(' ').len();
         let caret = pos + lead.len();
-        self.commit(vec![Edit::new(pos..pos + spaces, lead)], Some(caret), false)
+        let start = pos + spaces;
+        // What would start a heading or a list on the new line was only a sign.
+        let root = LinkedNode::new(self.source.root());
+        let text = after(&root, start).filter(|l| l.kind() == SyntaxKind::Text);
+        let line = self.text()[start..].split('\n').next().unwrap_or_default();
+        let source = Source::detached(line);
+        let sign = after(&LinkedNode::new(source.root()), 0)
+            .filter(|l| text.is_some() && is_marker(l.kind()))
+            .map_or("", |l| &line[..l.len()]);
+        let last = sign.len().saturating_sub(1);
+        let slash = if sign.is_empty() { "" } else { "\\" };
+        let new = format!("{lead}{}{slash}{}", &sign[..last], &sign[last..]);
+        let edit = Edit::new(pos..start + sign.len(), new);
+        self.commit(vec![edit], Some(caret), false)
     }
 
     /// Shift+Enter: line break inside the paragraph.
@@ -1786,6 +1799,8 @@ impl Document {
         {
             range.end = label.end;
         }
+        // If the heading stays, with the words that follow, its label stays too.
+        let label = self.label_to_keep(&root, &range);
         // Words joined to an empty line take its place.
         if let Some(line) = empty_line(&root, range.end)
             && self.text()[range.clone()].contains('\n')
@@ -1798,7 +1813,7 @@ impl Document {
             return Err(Refusal::Code);
         }
         let one = ranges.len() == 1;
-        let edits: Vec<_> = ranges
+        let mut edits: Vec<_> = ranges
             .into_iter()
             .map(|r| match keep && one {
                 true => Edit::new(r, ""),
@@ -1812,7 +1827,30 @@ impl Document {
             false => self.after_rules(&root, &range).unwrap_or(range.start),
         };
         let caret = shift(start, &edits);
+        if let Some((at, label)) = label {
+            edits.push(Edit::new(at..at, format!(" {label}")));
+        }
         self.commit(edits, Some(caret), false)
+    }
+
+    /// The label of a heading that a deletion divides from the start of its words, and
+    /// where it goes: at the end of the words that take the place of the others.
+    fn label_to_keep(&self, root: &LinkedNode, range: &Range<usize>) -> Option<(usize, String)> {
+        let heading = ancestor(&before(root, range.start)?, |k| k == SyntaxKind::Heading)?;
+        if skip_markers(root, heading.offset()) >= range.start {
+            return None;
+        }
+        let tail = label_of_heading(root, heading.range().end)?;
+        if range.end <= tail.end || tail.start < range.start {
+            return None;
+        }
+        // Only the words of a paragraph or of another heading join it.
+        let markup = heading.parent()?.range();
+        let next = blocks(self.text(), heading.parent()?, &(range.end..range.end));
+        let end = next.first().filter(|b| b.level == 0 && !b.marked)?.end;
+        let words = &self.text()[range.end..end];
+        (end <= markup.end && !words.contains(['\n', '#']))
+            .then(|| (end, self.text()[tail].trim_start().to_owned()))
     }
 
     /// Where the last of the rules in `range` ends, if whole paragraphs are selected.
@@ -2381,6 +2419,16 @@ impl Document {
         let open = format!("#align({})[", alignment.code());
         if let Some((call, content)) = self.align_call() {
             if let Some(edits) = self.split_alignment(alignment, &call, &content) {
+                // The spaces at the end of the paragraph go away: the caret stays in it.
+                if self.selection().is_none()
+                    && let Some(gap) = edits
+                        .iter()
+                        .map(|e| &e.range)
+                        .find(|r| r.start < self.caret && self.caret < r.end)
+                {
+                    self.caret = gap.start;
+                    self.anchor = gap.start;
+                }
                 return self.commit_blocks(edits);
             }
             let edits = if alignment == Alignment::Left {
@@ -3163,10 +3211,14 @@ impl Document {
     }
 
     /// Where `code`, just written at `pos`, ends: the sign of a format or an address
-    /// before it can have become longer.
+    /// before it can have become longer, and the label of a heading goes after it.
     fn end_of(&self, code: &str, pos: usize) -> usize {
-        let at = self.text()[pos..].find(code).unwrap_or(0);
-        pos + at + code.len()
+        let text = self.text();
+        let after = text[pos..].find(code).map(|at| pos + at);
+        let near = after.filter(|at| at - pos < code.len() + "#strong[".len());
+        let head = &text[..text.floor_char_boundary(pos + code.len())];
+        let at = near.or_else(|| head.rfind(code)).or(after).unwrap_or(pos);
+        (at + code.len()).min(text.len())
     }
 
     /// Puts the caret exactly at `pos` after a command, also when it is done again.
@@ -4316,10 +4368,14 @@ impl Document {
             }
             let previous = candidate.clone();
             apply(&mut candidate, &joins);
-            let fixes = part_code(&previous, &candidate, &joins);
-            caret = shift(caret, &fixes);
-            anchor = shift(anchor, &fixes);
-            apply(&mut candidate, &fixes);
+            for fixes in [
+                part_code(&previous, &candidate, &joins),
+                grown_references(&previous, &candidate, &joins),
+            ] {
+                caret = shift(caret, &fixes);
+                anchor = shift(anchor, &fixes);
+                apply(&mut candidate, &fixes);
+            }
         }
 
         if error_count(candidate.root()) > error_count(self.source.root()) {
