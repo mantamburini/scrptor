@@ -44,18 +44,18 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 ## Version 0.2.0
 
-Easier to install, and safe to use every day with more documents. In this order:
+Books and theses: a project made of more files, written as one document. In this order:
 
 | Step | Item | What |
 | --- | --- | --- |
 | 1 | 1.1 | The defects that are known and still open, those of recovery and saving first |
-| 2 | 4.6 | More documents in one window, in tabs |
-| 3 | 5.4 | AUR package, then Flatpak with the description for the software centres |
-| 4 | 4.3 | Text of included files edited on the page |
+| 2 | 4.3 | Text of included files edited on the page |
+| 3 | 4.6 | Projects: main file, chapters, bibliography |
+| 4 | 5.4 | AUR package, then Flatpak with the description for the software centres |
 | 5 | 5.3 | Use from the keyboard alone and with a screen reader |
 | 6 | 1.11 | What is left of editing like in other editors |
 
-What people report on Codeberg comes before all of this. If the version takes too long, it is published after step 3, and the rest goes to 0.3.0. *Done when:* the steps are finished, all the tests pass, and it has been tried with a real printer and with text pasted from Word and LibreOffice.
+What people report on Codeberg comes before all of this. If the version takes too long, it is published after step 4, and the rest goes to 0.3.0. *Done when:* the steps are finished, all the tests pass, and it has been tried with a real printer and with text pasted from Word and LibreOffice.
 
 ## Phase 0: prototype
 
@@ -123,7 +123,14 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 - [ ] **4.3 Documents in more files.** Editing on the page also the text of files included with `#include`. Done: a double click opens the file in its own window, and its changes show up when coming back.
 - [x] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
 - [x] **4.5 Word count and current page** in the status bar.
-- [ ] **4.6 More documents in one window.** Today each document has its own window. Tabs, for those who work on a letter and its attachments or on the chapters of a book: a file opens in a new tab, a tab can be dragged out to become a window and back, formatted text is copied from one to the other, closing the window asks about all that is not saved. With one document nothing changes: the tabs are not shown. *Done when:* ten documents are open together, each with its own undo, zoom and safety copy, writing is not slower, and all of them are recovered after a crash.
+- [ ] **4.6 Projects of more files.** A book has a main file, with the rules, the cover, the table of contents and the bibliography, and a file for each chapter. A chapter opened alone today loses the look, the numbers and the citations that come from the main file. *Done when*, on an invented book with a main file, a cover, six chapters and three bibliographies:
+
+  - opening a chapter, the program finds the main file, or asks for it once and remembers it, and shows the chapter as it is in the book;
+  - a side panel lists the files of the project, in the order of the book, with their headings; a click goes there, and a chapter can be added, renamed and moved, which changes the `#include` lines;
+  - every change is written in the file it belongs to, Save saves all those changed, and Undo and the safety copy work across them;
+  - find and replace, spelling, word count, cross-references and citations work on the whole project or on one chapter;
+  - the PDF is always of the whole book, or of one chapter if asked;
+  - writing in a chapter of a long book is not slower than in a document of the same length.
 
 ## Phase 5: publication
 
@@ -310,4 +317,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.2 | Documentation read again against the program, and history, licences and metadata checked before publication: a dozen sentences corrected. |
 | 2026-12-30 | 1.1 | From a trial of long sequences: some words copied from an aligned paragraph took the alignment along and divided the line they were pasted in; a quote on more cells did not go away; Ctrl+Home skipped an empty heading; Enter at the start of an indented block did nothing. |
 | 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |
-| 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with more documents in one window. |
+| 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with projects of more files. |
