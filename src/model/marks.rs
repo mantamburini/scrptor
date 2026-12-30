@@ -84,7 +84,7 @@ pub(super) fn paste(
         }
         new += &middle;
         let last = format(text, w, &right, new.chars().next_back(), rest);
-        let opened = last.find(&*right).filter(|_| pasted > 0).unwrap_or(0);
+        let opened = last.rfind(&*right).filter(|_| pasted > 0).unwrap_or(0);
         let caret = w.outer.start + new.len() + opened + pasted;
         new += &last;
         return Some((Edit::new(w.outer.clone(), new), caret));

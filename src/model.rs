@@ -1154,6 +1154,7 @@ impl Document {
             return Ok(());
         }
         self.pass_marker();
+        self.pass_comment();
         if self.is_after_block_or_rule() {
             return self.as_one_step(|d| {
                 d.start_paragraph()?;
@@ -1181,6 +1182,18 @@ impl Document {
             }
         }
         result
+    }
+
+    /// What is written right after a comment would be a part of it: the caret goes on the
+    /// next line.
+    fn pass_comment(&mut self) {
+        let root = LinkedNode::new(self.source.root());
+        if self.text()[self.caret..].starts_with('\n')
+            && before(&root, self.caret).is_some_and(|l| l.kind() == SyntaxKind::LineComment)
+        {
+            self.caret += 1;
+            self.anchor = self.caret;
+        }
     }
 
     fn insert_char(&mut self, ch: char) -> Outcome {
@@ -1242,7 +1255,16 @@ impl Document {
         let edits = match self.empty_line_after(&root, &outer) {
             Some(line) if line.start == pos => vec![Edit::new(line, text.clone())],
             Some(line) => vec![Edit::new(pos..pos, text.clone()), Edit::new(line, "")],
+            None if needless_escape(&self.text()[..pos], ch) => vec![
+                Edit::new(pos - 2..pos - 1, ""),
+                Edit::new(pos..pos, text.clone()),
+            ],
             None => vec![Edit::new(pos..pos, text.clone())],
+        };
+        let caret = if edits.len() == 2 && edits[0].text.is_empty() {
+            caret - 1
+        } else {
+            caret
         };
         let result = self.commit(edits, Some(caret), true);
         // What ends an address in the middle leaves the rest of it as simple text.
@@ -2514,6 +2536,7 @@ impl Document {
                 d.drop_marker()?;
             }
             d.leave_alignment(&copied.typst);
+            d.pass_comment();
             // Page breaks and lists of contents do not work inside other things.
             let inner = d
                 .enclosing_markup(&LinkedNode::new(d.source.root()))
@@ -6640,6 +6663,22 @@ fn swallowed(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     fixes
 }
 
+/// Whether the last sign of `head` is only a letter once `next` follows it: `1.5` at the
+/// start of a line is not an item of a list, nor `_` a format in the middle of a name.
+fn needless_escape(head: &str, next: char) -> bool {
+    let mut before = head.chars().rev();
+    let (sign, slash, previous) = (before.next(), before.next(), before.next());
+    let letter = |c: char| c.is_alphanumeric() && c < '\u{2e80}';
+    slash == Some('\\')
+        && previous != Some('\\')
+        && match sign {
+            Some('*' | '_') => letter(next) && previous.is_some_and(letter),
+            Some('.') => letter(next) && previous.is_some_and(|c| c.is_ascii_digit()),
+            Some('=' | '+') => letter(next),
+            _ => false,
+        }
+}
+
 /// A number written before a full stop is not that of an item: the sign was there.
 fn made_sign(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let old_root = LinkedNode::new(old.root());
@@ -6708,12 +6747,12 @@ fn made_sign(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
             && is_marker(sign.kind())
             && sign.range().end == start
             && match edit.text.as_str() {
-                "" => is_broken_term(&sign),
+                "" => true,
                 " " => is_broken_term(&sign) && !new.text()[start..].trim().is_empty(),
                 text => text.starts_with(char::is_whitespace),
             }
             && before(&old_root, edit.range.start).is_some_and(|l| {
-                l.kind() == SyntaxKind::Text
+                matches!(l.kind(), SyntaxKind::Text | SyntaxKind::Shorthand)
                     && l.range().end >= edit.range.start
                     && old.text()[..edit.range.start].ends_with(sign.leaf_text().as_str())
             })

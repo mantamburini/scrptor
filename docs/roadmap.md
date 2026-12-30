@@ -226,3 +226,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Formats are given by typing signs around the words: `*bold*`, `_italic_`, `~~strikethrough~~`, `==highlight==`. |
 | 2026-12-30 | 1.11 | Copy Format and Paste Format. The width of an image is changed by dragging its corners. |
 | 2026-12-30 | 1.1 | A selection that starts out of a table and ends inside, or in the caption, has the whole of it. |
+| 2026-12-30 | 1.1 | Signs are escaped only where they need it: `1.5` and `a_b` are written as they are. Deleting the 5 of `1.5` no longer makes a list. |
+| 2026-12-30 | 1.1 | A line typed in place of the one after a comment no longer ends in the comment. |

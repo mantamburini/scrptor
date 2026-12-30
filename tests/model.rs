@@ -3517,7 +3517,7 @@ fn signs_typed_at_the_start_or_around_words() {
     typed("- |", "*a*: b", "- *a*: b|");
     typed("|", "(_a_)", "(_a_)|");
     typed("|", "2 * 3 * 4", "2 \\* 3 \\* 4|");
-    typed("|", "2*3*4 a_b_c", "2\\*3\\*4 a\\_b\\_c|");
+    typed("|", "2*3*4 a_b_c", "2*3*4 a_b_c|");
     typed("|", "a == b == c", "a == b == c|");
     typed("|", "*** **", "\\*\\*\\* \\*\\*|");
     let mut d = open("|");
@@ -3770,6 +3770,50 @@ fn the_format_of_some_words_is_given_to_others() {
     let look = "#text(fill: rgb(\"#ff0000\"), size: 14pt)[re|d]";
     let text = given(look, "x [[y]] z");
     assert!(text.contains("14pt") && text.contains("ff0000"), "{text}");
+}
+
+#[test]
+fn signs_are_escaped_only_where_they_need_it() {
+    let typed = |keys: &str, expected: &str| {
+        let mut d = Document::new("");
+        for c in keys.chars() {
+            d.insert(&c.to_string()).unwrap();
+        }
+        assert_eq!(d.text(), expected);
+        assert_eq!(d.plain(&(0..d.text().len())), keys);
+    };
+    typed("1.5 and a_b*c", "1.5 and a_b*c");
+    typed("+39 =x", "+39 =x");
+    typed("a_ b", "a\\_ b");
+    typed("_b", "\\_b");
+    // They come back when what followed is deleted.
+    for (marked, expected) in [
+        ("1.5| x", "1\\. x"),
+        ("a_b| x", "a\\_ x"),
+        ("=x| y", "\\= y"),
+        ("-5| y", "\\- y"),
+    ] {
+        let mut d = open(marked);
+        d.backspace().unwrap();
+        assert_eq!(d.text(), expected);
+    }
+}
+
+#[test]
+fn words_typed_after_a_comment_are_seen() {
+    let mut d = open("#align(center)[A\n\n// note\n[[End.]]]");
+    d.insert("x").unwrap();
+    assert_eq!(d.text(), "#align(center)[A\n\n// note\nx]");
+    // The caret is after the words pasted, not in the name of their function.
+    let mut d = open("[[w#strong[g]]]One");
+    let copied = d.copy().unwrap();
+    d.set_caret(copied.typst.len(), false);
+    d.paste(&copied).unwrap();
+    assert!(
+        d.text()[d.caret()..]
+            .trim_start_matches(']')
+            .starts_with("One")
+    );
 }
 
 #[test]
