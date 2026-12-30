@@ -375,3 +375,18 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
 | 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
 | 2026-12-30 | 1.11 | The menus in the order a writer expects: a new menu Document with settings, chapters and spelling; the lists in a submenu of Insert; figures and links in Format. Commands of tables, figures, links and chapters are grey where they can do nothing. |
+| 2026-12-30 | 1.4 | After a space at the end of an item Enter gives the next one, Tab moves it in and the button of the list stays on: before, that space was out of the list, and Enter ended it. Tab before a table starts a paragraph, as a letter does. A hard space alone in a caption is deleted like a letter. |
+| 2026-12-30 | 1.11 | An empty item left above is reached by the arrows and by a click: before, they jumped over it. |
+| 2026-12-30 | 1.11 | What is typed right after the title across the page, or after columns, is a paragraph of its own, not a line stuck to their code. |
+| 2026-12-30 | 1.11 | Bold, italic, size, colour and font go on in the next paragraph after Enter, as in word processors, also if they were chosen and nothing was typed yet; after a heading there is normal text. Before, they ended there, and a format not used left its signs in the file. |
+| 2026-12-30 | 1.11 | A word written right before or after a bold one no longer leaves `#strong[…]` in the file: when a space comes between them the stars are back. |
+| 2026-12-30 | 1.11 | After Undo of Ctrl+Backspace, Ctrl+Delete and Delete the caret is where it was and nothing is selected: before, the next letter took the place of the word that had just come back. |
+| 2026-12-30 | 1.11 | Shift+Enter and then Backspace give back the same words: before, a space was left between them. Delete at the end of a broken line joins the next one at once. |
+| 2026-12-30 | 1.11 | Enter on an empty line goes on in the columns also when the paragraph of the title is centred, as the authors are, and after a quote with justified lines. |
+| 2026-12-30 | 1.11 | Backspace on an inner item leaves no blanks in the code. |
+| 2026-12-30 | 3.2 | Size, colour, font and Clear Formatting given at the end of a word are for what is typed next, as bold already was: before, they changed the word just written. |
+| 2026-12-30 | 1.11 | Backspace at the start of the paragraph under a quote joins it to the quote, as Delete does from its end; under a title across the page, or under columns, it goes to the end of their text. Before, the whole block was selected, and Backspace pressed again took it away. |
+| 2026-12-30 | 1.11 | Letters deleted one after the other with Backspace or Delete come back with one Undo, a word at a time, as typed ones go: before, one Undo for each letter. |
+| 2026-12-30 | 1.4 | With more paragraphs selected the bar, Tab and the quote look at them, not at the line where the selection stops: before, Tab put a space in the selected items and the quote was put in another. |
+| 2026-12-30 | 1.4 | Items made titles have an empty line between them in the code. |
+| 2026-12-30 | 1.11 | Bold turned on right before bold words joins them, and turned off at their start leaves what is typed before them: no `**` next to other signs in the code. An address is one word for size and colour, also at its slashes. |
