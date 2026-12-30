@@ -346,3 +346,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.3 | The page is a text field for screen readers: words, lines, caret, selection, changes. Tried in the tests through the bus of the screen readers, not yet with Orca. |
 | 2026-12-30 | 5.3 | Names for what had none, and the messages at the bottom are said by screen readers. |
 | 2026-12-30 | 5.3 | F10 opens the menus in full screen: with the bars out of sight nothing was seen. |
+| 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |

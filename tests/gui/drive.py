@@ -1499,6 +1499,37 @@ def columns_by_mouse(session: Session) -> None:
         program.wait(5)
 
 
+def sorting(session: Session) -> None:
+    """Edit > Paragraph sorts a list and joins paragraphs."""
+    document = OUT / "sorting.typ"
+    document.write_text("- pears\n- apples\n- figs\n")
+    program = session.start(document)
+
+    def command(letters: str) -> str:
+        session.key("Alt_L", "e")
+        time.sleep(0.5)
+        for letter in letters:
+            session.key(letter)
+            time.sleep(0.4)
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.key("Alt_L", "e")
+        time.sleep(0.6)
+        session.picture(program, "95-edit-menu.png")
+        session.key("Escape")
+        session.key("Escape")
+        text = command("gs")
+        assert text == "- apples\n- figs\n- pears\n", repr(text)
+        text = command("gz")
+        assert text == "- pears\n- figs\n- apples\n", repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def sections(session: Session) -> None:
     """Sections moved with the keyboard, then by dragging a heading in the outline."""
     document = OUT / "sections.typ"
@@ -2470,7 +2501,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

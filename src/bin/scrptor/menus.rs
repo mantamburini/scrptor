@@ -300,6 +300,9 @@ pub fn bar(recent: &gio::Menu) -> gio::Menu {
         ("menu-move-down", "win.move-down"),
         ("menu-duplicate-block", "win.duplicate-block"),
         ("menu-delete-block", "win.delete-block"),
+        ("menu-join-paragraphs", "win.join-paragraphs"),
+        ("menu-sort", "win.sort"),
+        ("menu-sort-down", "win.sort-down"),
     ]);
     let whole = gio::Menu::new();
     whole.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
