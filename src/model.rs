@@ -1844,6 +1844,11 @@ impl Document {
             return outcome;
         }
         let root = LinkedNode::new(self.source.root());
+        // The colon of a term is not on the page: from the description to the term.
+        if let Some(colon) = self.colon_beside(&root, false) {
+            self.set_caret(colon, false);
+            return Ok(());
+        }
         let mut pos = self.caret;
         if in_code(&root, pos) {
             return Err(Refusal::Code);
@@ -2076,6 +2081,11 @@ impl Document {
         if let Some(outcome) = self.drop_empty_note() {
             return outcome;
         }
+        let colon = self.colon_beside(&LinkedNode::new(self.source.root()), true);
+        if let Some(colon) = colon {
+            self.set_caret(skip_spaces(self.text(), colon + 1), false);
+            return Ok(());
+        }
         let origin = self.caret;
         let next = self.neighbour(true);
         if next == origin {
@@ -2215,6 +2225,27 @@ impl Document {
             self.anchor = origin;
         }
         result
+    }
+
+    /// The colon between a term and its description, if the caret is right next to it on
+    /// one side and there are words on the other.
+    fn colon_beside(&self, root: &LinkedNode, ahead: bool) -> Option<usize> {
+        let mut pos = self.caret;
+        if ahead {
+            while let Some(w) = closed_at(root, pos).filter(|w| w.outer.end > pos) {
+                pos = w.outer.end;
+            }
+            let colon = after(root, pos).filter(|l| l.offset() == pos && is_term_colon(l))?;
+            let rest = self.text()[colon.range().end..].trim_start_matches(' ');
+            return (!rest.is_empty() && !rest.starts_with('\n')).then_some(pos);
+        }
+        while let Some(w) = opened_at(root, pos).filter(|w| w.outer.start < pos) {
+            pos = w.outer.start;
+        }
+        let head = self.text()[..pos].trim_end_matches(' ');
+        before(root, head.len())
+            .filter(|l| l.range().end == head.len() && is_term_colon(l))
+            .map(|l| l.offset())
     }
 
     /// A note with nothing in it goes away as a whole, and the caret goes back to the text.

@@ -5337,3 +5337,13 @@ fn the_colour_of_a_cell_with_a_table_inside() {
         doc.set_cell_color(Some("#e8e8e8")).unwrap();
     }
 }
+
+#[test]
+fn deleting_between_a_term_and_its_description() {
+    check("/ Te: |ab", backspace, "/ Te|: ab");
+    check("/ Te: #text(red)[|ab]", backspace, "/ Te|: #text(red)[ab]");
+    check("/ Te|: ab", delete, "/ Te: |ab");
+    check("/ *Te|*: ab", delete, "/ *Te*: |ab");
+    check("/ Te|: ab", backspace, "/ T|: ab");
+    check("/ Te: a|b", backspace, "/ Te: |b");
+}
