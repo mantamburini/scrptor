@@ -484,6 +484,39 @@ impl Editor {
         Ok(())
     }
 
+    /// The same for a file that no other one brings in: it may be the main one here.
+    pub(super) fn move_main(&self, from: &Path, to: &Path) -> Result<(), String> {
+        self.move_file(from, to)?;
+        if self.main().as_deref() == Some(from) {
+            self.book.main.replace(Some(to.to_owned()));
+            self.jobs.send(Job::Open {
+                main: self.main(),
+                active: self.part(),
+            });
+            self.send_waiting();
+            self.read_project(|_| ());
+            self.refresh();
+        }
+        remembered::forget_file(&data_folder(), from);
+        self.remember_file(&gio::File::for_path(to));
+        self.update_state();
+        Ok(())
+    }
+
+    /// A file that is not there any more is not one of those to save or to go back to.
+    pub(super) fn drop_file(&self, path: &Path) {
+        let gone = |file: Option<PathBuf>| file.as_deref() == Some(path);
+        let mut waiting = self.book.waiting.borrow_mut();
+        for one in waiting.iter_mut().filter(|w| gone(w.disk.path())) {
+            one.disk.close();
+        }
+        waiting.retain(|w| !gone(w.disk.path()));
+        drop(waiting);
+        let mut history = self.book.history.borrow_mut();
+        history.done.retain(|run| run.file != path);
+        history.undone.retain(|run| run.file != path);
+    }
+
     /// The same for Undo and Redo, that then write the file `parent` where it is included.
     fn move_back(&self, from: &Path, to: &Path, parent: &Path) -> bool {
         if let Err(error) = self.move_file(from, to) {
@@ -735,6 +768,7 @@ impl Editor {
     }
 
     fn load_in(&self, file: &gio::File, main: Option<PathBuf>) {
+        self.leave_file();
         let opened = self.disk.borrow_mut().open(file);
         match opened {
             Ok(text) => {
@@ -743,6 +777,7 @@ impl Editor {
                 self.replace_document(&text);
                 self.remember_file(recent.as_ref().unwrap_or(file));
                 self.look_at_file();
+                self.enter_file();
             }
             Err(error) => {
                 if let Some(path) = file.path() {
@@ -755,6 +790,12 @@ impl Editor {
                 self.alert(&tr("open-failed"), &error);
             }
         }
+    }
+
+    /// No book, for a document that is not in a file.
+    pub(super) fn forget_book(&self) {
+        self.book.main.take();
+        self.book.mains.take();
     }
 
     /// What is only of the project shown until now goes away.
@@ -1142,5 +1183,6 @@ impl Editor {
             .map_or(0, |p| p.parts().len());
         self.allow(&CHAPTER_COMMANDS, parts > 1);
         self.find_bar.here.set_visible(self.is_book());
+        self.show_files();
     }
 }

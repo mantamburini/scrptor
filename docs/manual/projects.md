@@ -2,6 +2,7 @@
 
 A long document can be in more files: a main one, with the settings, the cover and the table of contents, and one for each chapter. The main file brings in the others with lines such as `#include "chapters/01-river.typ"`. Scrptor shows the whole book and writes each change in the file it belongs to.
 
+- [A folder in the window](#a-folder-in-the-window)
 - [Opening](#opening)
 - [Writing](#writing)
 - [Files and chapters](#files-and-chapters)
@@ -10,6 +11,27 @@ A long document can be in more files: a main one, with the settings, the cover a
 - [References and citations](#references-and-citations)
 - [Settings](#settings)
 - [PDF](#pdf)
+
+## A folder in the window
+
+**File > Open Folder** (Ctrl+Shift+O), or `scrptor FOLDER` from the terminal, puts the files of a folder beside the page. The panel (F9) then has two parts, **Files** over **Outline**; the line between them can be moved, and a click on the name of one folds it.
+
+The first time the main text of the folder opens, if it is clear which it is: `main.typ`, the only text, or the only one that brings in others. If the document in the window is of that folder already, it stays. The next time the folder comes back as it was left: the last file, the place of the caret, the folders that were open in the panel. **File > Open Recent** has the folders too, with a `/` after the name. **File > Close Folder** goes on with the document alone. Files opened in other ways do not change the folder. Nothing of Scrptor is written in it.
+
+In the tree the folders come first, then the files, with 2 before 10. Hidden files are not there, nor the PDF made from a text beside it, nor folders that programs make for themselves. The file with the caret is in another colour, the main file of the book has a star, and a dot marks the files with changes that are not saved. What other programs add, rename or take away appears by itself.
+
+A click, or **Enter**, opens a text in this window, inside its book if it has one, with the caret where it was; if something else is not saved, the window asks first. Images, bibliographies and the rest open with their own program. An image can be dragged to the page.
+
+| Command of the right button | Key in the tree | What it does |
+| --- | --- | --- |
+| **New File**, **New Folder** | | in the folder that is selected, or beside the file; without an extension it is a `.typ` |
+| **Rename** | F2 | the name is written in its place: Enter gives it, Esc leaves the old one |
+| **Move to Trash** | Delete | asks, and uses the trash of the system: nothing is deleted |
+| **Copy Path**, **Show in Files** | | the whole path, the folder in the file manager |
+
+A text with another name is changed also in the `#include` of its book, open or not. An image, a bibliography or a folder is renamed only on disk: if some text still has the old name, the bar at the bottom says which. A chapter that goes to the trash is taken away from the open book. A folder with files of the document that is open can be neither renamed nor thrown away. In the tree the right and left arrows open and close a folder.
+
+**File > Go to File** (Ctrl+Alt+O) finds a file by some letters of its name or of its folders, in any order. The files used last come first: Enter at once goes back to the one before.
 
 ## Opening
 
@@ -32,7 +54,7 @@ A click on the text of another file, or the arrows from the end of one to the ne
 
 ## Files and chapters
 
-**View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. When the panel opens, and when the caret goes to another file, it scrolls to that file. A file that is not there, or that includes itself, has a warning sign.
+**View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings; with a folder open, this is the lower part of the panel. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. When the panel opens, and when the caret goes to another file, it scrolls to that file. A file that is not there, or that includes itself, has a warning sign.
 
 The commands are in **Document > Chapter**, at the bottom of the panel and in the menu of the right button. In the panel they are about the chosen file, elsewhere about the one with the caret.
 

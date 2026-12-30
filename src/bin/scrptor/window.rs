@@ -1,6 +1,7 @@
 //! The main window: commands, keyboard, mouse and files.
 
 mod chapters;
+mod folder;
 mod keyboard;
 mod mouse;
 mod project;
@@ -41,6 +42,7 @@ use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::project_panel::ProjectPanel;
 use crate::setup;
+use crate::small_menus::Menus;
 use crate::symbols;
 use crate::table_grid;
 use crate::universe;
@@ -123,6 +125,9 @@ const CHAPTER_COMMANDS: [&str; 4] = [
     "chapter-away",
 ];
 
+/// The commands that need a folder.
+const FOLDER_COMMANDS: [&str; 2] = ["close-folder", "go-to-file"];
+
 thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
@@ -155,7 +160,7 @@ struct Editor {
     view: PageView,
     /// The bars above and below, which go away with the whole screen.
     bars: adw::ToolbarView,
-    menus: gtk::PopoverMenuBar,
+    menus: Menus,
     /// In full screen the menus were opened with the keys: the pointer does not hide them.
     in_menus: Cell<bool>,
     /// The line of the caret stays in the middle of the window.
@@ -172,6 +177,8 @@ struct Editor {
     outline: Rc<Outline>,
     /// In its place, the files of a project.
     chapters: Rc<ProjectPanel>,
+    /// Over them, the folder that is open.
+    folder: folder::Folder,
     spelling: Cell<bool>,
     /// The dictionary in use with its language; without one, none was found.
     speller: RefCell<(String, Option<Rc<Speller>>)>,
@@ -254,6 +261,11 @@ fn open_window(app: &adw::Application, file: Option<gio::File>, text: &str) {
         });
     }
     match file {
+        Some(file) if file.path().is_some_and(|path| path.is_dir()) => {
+            editor.replace_document(text);
+            let folder = file.path().unwrap_or_default();
+            glib::spawn_future_local(async move { editor.open_folder(&folder).await });
+        }
         Some(file) => editor.load(&file),
         None => editor.replace_document(text),
     }
@@ -501,9 +513,12 @@ impl Editor {
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         let recent = gio::Menu::new();
-        let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar(&recent)));
+        let model = menus::bar(&recent);
+        let bar = gtk::PopoverMenuBar::from_model(Some(&model));
         menus::give_back_focus(&bar);
+        let all_menus = Menus::new(&bar, &model, give_back.clone());
         header.pack_start(&bar);
+        header.pack_start(all_menus.button());
         let tools = gtk::Box::builder()
             .css_classes(["toolbar", "tools"])
             .build();
@@ -671,15 +686,20 @@ impl Editor {
             .width_request(360)
             .height_request(300)
             .build();
-        let narrow = adw::BreakpointCondition::new_length(
-            adw::BreakpointConditionLengthType::MaxWidth,
-            1080.0,
-            adw::LengthUnit::Sp,
-        );
-        let narrow = adw::Breakpoint::new(narrow);
-        for on in [true, false] {
+        let narrower = |width: f64, unit| {
+            let most = adw::BreakpointConditionLengthType::MaxWidth;
+            adw::Breakpoint::new(adw::BreakpointCondition::new_length(most, width, unit))
+        };
+        // Only the last that applies does: the second has what the first does too.
+        let narrow = narrower(1080.0, adw::LengthUnit::Sp);
+        let small = narrower(f64::from(all_menus.width()), adw::LengthUnit::Px);
+        for (point, on) in [&narrow, &small]
+            .into_iter()
+            .flat_map(|p| [(p, true), (p, false)])
+        {
             let place = [below.clone(), tools.clone()];
             let (more, fold, row) = (more.clone(), fold.clone(), below_scroller.clone());
+            let menus = (point == &small).then(|| all_menus.clone());
             let change = move |_: &adw::Breakpoint| {
                 let [from, to] = match on {
                     true => [&place[1], &place[0]],
@@ -689,14 +709,21 @@ impl Editor {
                 to.append(&more);
                 fold.set_visible(!on);
                 row.set_visible(on);
+                if let Some(menus) = &menus {
+                    menus.fold(on);
+                }
             };
             match on {
-                true => narrow.connect_apply(change),
-                false => narrow.connect_unapply(change),
+                true => point.connect_apply(change),
+                false => point.connect_unapply(change),
             };
         }
         window.add_breakpoint(narrow);
+        window.add_breakpoint(small);
+        all_menus.connect_letters(&window);
 
+        let chapters = Rc::new(ProjectPanel::new());
+        let folder = folder::Folder::new(&outline, &chapters);
         let (jobs, answers) = worker::start();
         let editor = Rc::new_cyclic(|this| Self {
             this: this.clone(),
@@ -704,7 +731,7 @@ impl Editor {
             title,
             view,
             bars,
-            menus: bar,
+            menus: all_menus,
             in_menus: Cell::new(false),
             typewriter: Cell::new(false),
             scroller,
@@ -714,7 +741,8 @@ impl Editor {
             zoom_label,
             counting: Cell::new(false),
             outline,
-            chapters: Rc::new(ProjectPanel::new()),
+            chapters,
+            folder,
             spelling: Cell::new(true),
             speller: RefCell::default(),
             misspelled: RefCell::default(),
@@ -816,6 +844,7 @@ impl Editor {
             }
         });
         editor.connect_chapters();
+        editor.connect_folder();
         editor.connect_contrast();
         editor.connect_words();
         editor.connect_leaving([&bottom, &toolbar, &below]);
@@ -1634,6 +1663,7 @@ impl Editor {
             gdk::Key::Menu => self.open_menu_at_caret(),
             gdk::Key::F10 if extend => self.open_menu_at_caret(),
             // Not to the button that closes the panel, which comes first.
+            gdk::Key::F6 if !extend && self.folder.focus() => {}
             gdk::Key::F6 if !extend && (self.chapters.focus() || self.outline.focus()) => {}
             gdk::Key::F10 if self.window.is_fullscreen() => self.show_menus(),
             gdk::Key::BackSpace if ctrl => self.edit(|d| d.delete_word(false)),
@@ -1887,6 +1917,15 @@ impl Editor {
         add("open", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_and_open().await });
+        });
+        add("open-folder", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_folder().await });
+        });
+        add("close-folder", |e| e.close_folder());
+        add("go-to-file", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.go_to_file().await });
         });
         let recent = gio::SimpleAction::new("open-recent", Some(glib::VariantTy::STRING));
         let editor = Rc::downgrade(self);
@@ -2812,7 +2851,11 @@ impl Editor {
         let Some(width) = self.ask_width("image-new", 80.0, Some(&caption)).await else {
             return;
         };
-        match images::link(&document, image, images::FOLDER) {
+        let main = self.main();
+        let book = main.as_deref().and_then(Path::parent);
+        let known = book.and_then(|book| images::in_book(book, &document, image));
+        let path = known.map_or_else(|| images::link(&document, image, images::FOLDER), Ok);
+        match path {
             Ok(path) => self.edit(|d| d.insert_image(&path, width, &caption.text())),
             Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
         }
@@ -3381,6 +3424,7 @@ impl Editor {
             // The panel waits for a pause before giving what is written there.
             editor.apply_code();
             if sure.get() || !editor.is_unsaved() {
+                editor.remember_folder();
                 editor.close_files();
                 editor.remember_size();
                 return glib::Propagation::Proceed;
@@ -3401,6 +3445,7 @@ impl Editor {
         glib::timeout_add_seconds_local(SAFETY_COPY_SECONDS, move || match editor.upgrade() {
             Some(editor) => {
                 editor.copy_for_safety();
+                editor.remember_folder();
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -3496,10 +3541,13 @@ impl Editor {
         filter.add_pattern("*.typ");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
-        gtk::FileDialog::builder()
+        let dialog = gtk::FileDialog::builder()
             .title(title)
             .filters(&filters)
-            .build()
+            .build();
+        let folder = self.folder.path().map(gio::File::for_path);
+        dialog.set_initial_folder(folder.as_ref());
+        dialog
     }
 
     /// Shows the window with a file that it has.
@@ -3540,6 +3588,9 @@ impl Editor {
     }
 
     async fn open_recent(&self, path: String) {
+        if Path::new(&path).is_dir() {
+            return self.open_folder(Path::new(&path)).await;
+        }
         let file = gio::File::for_path(path);
         if !self.is_elsewhere(&file) && self.confirm_discard().await {
             self.load(&file);
@@ -3550,6 +3601,10 @@ impl Editor {
     fn remember_file(&self, file: &gio::File) {
         if let Some(path) = file.path() {
             remembered::add_file(&data_folder(), &path);
+            // Its files do not push it down the list.
+            if let Some(folder) = self.folder.path() {
+                remembered::add_file(&data_folder(), &folder);
+            }
             self.show_recent();
         }
     }
@@ -3557,7 +3612,7 @@ impl Editor {
     /// Writes the last files in the menu, if they are not the ones already there.
     fn show_recent(&self) {
         let mut files = remembered::files(&data_folder());
-        let open = [self.active(), self.main()];
+        let open = [self.active(), self.main(), self.folder.path()];
         files.retain(|file| !open.iter().flatten().any(|open| open == file));
         if *self.recent_files.borrow() != files {
             menus::fill_recent(&self.recent, &files);
@@ -3636,6 +3691,7 @@ impl Editor {
     fn near(&self) -> PathBuf {
         let folder = self.disk.borrow().parent();
         folder
+            .or_else(|| self.folder.path())
             .or_else(|| glib::user_special_dir(glib::UserDirectory::Documents))
             .unwrap_or_else(glib::home_dir)
     }
