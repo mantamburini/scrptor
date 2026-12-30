@@ -353,3 +353,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |
 | 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
 | 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
+| 2026-12-30 | 4.6 | The panel of a book scrolls to the file being written, when it opens and when that changes. |

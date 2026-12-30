@@ -38,6 +38,7 @@ const KEYS: [(gdk::Key, bool, &str); 5] = [
 pub struct ProjectPanel {
     pub root: gtk::Box,
     pub list: gtk::ListBox,
+    scroller: gtk::ScrolledWindow,
     lines: RefCell<Vec<Line>>,
     /// The file being written, as it is marked.
     active: RefCell<PathBuf>,
@@ -172,6 +173,7 @@ impl ProjectPanel {
         Self {
             root,
             list,
+            scroller,
             lines: RefCell::default(),
             active: RefCell::default(),
             updating: Cell::new(false),
@@ -206,7 +208,8 @@ impl ProjectPanel {
                 self.list.append(&shown);
             }
         }
-        if !same || *self.active.borrow() != active {
+        let moved = *self.active.borrow() != active;
+        if !same || moved {
             for (index, line) in new.iter().enumerate() {
                 let Some(row) = self.list.row_at_index(index as i32) else {
                     continue;
@@ -237,6 +240,43 @@ impl ProjectPanel {
             row.grab_focus();
         }
         self.updating.set(false);
+        if moved {
+            self.show_active();
+        }
+    }
+
+    /// Scrolls to the file being written, if it is out of sight, once the rows have a place.
+    fn show_active(&self) {
+        let (scroller, waited) = (self.scroller.clone(), Cell::new(0));
+        self.list.add_tick_callback(move |list, _| {
+            waited.set(waited.get() + 1);
+            let mut row = list.first_child();
+            while let Some(other) = row.take_if(|r| !r.has_css_class("active-file")) {
+                row = other.next_sibling();
+            }
+            let current = list.selected_row();
+            let (first, last) = match (&row, &current) {
+                (Some(row), Some(last)) => (row, last.upcast_ref()),
+                (Some(row), None) => (row, row),
+                _ => return glib::ControlFlow::Break,
+            };
+            let place = |row: &gtk::Widget| row.compute_bounds(list).filter(|b| b.height() > 0.0);
+            // New rows are given a place after the first time.
+            let (Some(first), Some(last), 2..) = (place(first), place(last), waited.get()) else {
+                return match waited.get() {
+                    ..60 => glib::ControlFlow::Continue,
+                    _ => glib::ControlFlow::Break,
+                };
+            };
+            let sight = scroller.vadjustment();
+            let (start, height) = (sight.value(), sight.page_size());
+            let (top, bottom) = (f64::from(first.y()), f64::from(last.y() + last.height()));
+            if top < start || bottom > start + height {
+                // With something of what is before; a long chapter is where the caret is.
+                sight.set_value((top - height / 4.0).max(bottom - height));
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     /// Whether the keyboard is in the list.
@@ -284,6 +324,12 @@ impl ProjectPanel {
 
     /// The right button and the keys give commands for the file of a row.
     pub fn connect_commands(self: &Rc<Self>) {
+        let panel = Rc::downgrade(self);
+        self.list.connect_map(move |_| {
+            if let Some(panel) = panel.upgrade() {
+                panel.show_active();
+            }
+        });
         let menu = gtk::PopoverMenu::from_model(Some(&menus::chapters()));
         menu.set_has_arrow(false);
         menu.set_parent(&self.root);

@@ -86,6 +86,14 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
+    def wheel(self, x: float, y: float, steps: int) -> None:
+        for dx, dy in [(-5000, -5000), (x, y)]:
+            self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
+            time.sleep(0.1)
+        for _ in range(abs(steps)):
+            self.remote("NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, 1 if steps > 0 else -1)))
+            time.sleep(0.05)
+
     def double_click(self, x: float, y: float, times: int = 2, drag_to=None) -> None:
         for dx, dy in [(-5000, -5000), (x, y)]:
             self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
@@ -2657,6 +2665,50 @@ def references_in_book(session: Session) -> None:
         program.wait(5)
 
 
+def panel_follows(session: Session) -> None:
+    """The panel of a book shows the file being written, when it opens and afterwards."""
+    book = small_book("panel-follows-test")
+    names = [f"chapters/{n:02}-part.typ" for n in range(1, 31)]
+    for n, name in enumerate(names, 1):
+        (book / name).write_text(f"= Part {n}\n\nSome words.\n\n== Inside {n}\n\nOthers.\n")
+    (book / "book.typ").write_text("The Valley\n\n" + "\n".join(f'#include "{n}"' for n in names) + "\n")
+
+    def marked(name: str) -> list[int]:
+        """The heights in the panel where there is text in the colour of the active file."""
+        session.picture(program, name)
+        image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+        data, row, size = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+        found = []
+        for y in range(120, image.get_height() - 90):
+            line = [data[y * row + x * size:y * row + x * size + 3] for x in range(20, 200)]
+            if any(p[2] > p[0] + 90 for p in line):
+                found.append(y)
+        return found
+
+    program = session.start(book / names[24])
+    try:
+        session.key("F9")
+        time.sleep(1)
+        assert marked("66-panel-opened.png"), "the panel opens somewhere else"
+        session.key("Control_L", "Home")
+        time.sleep(1.2)
+        assert marked("66-panel-first.png"), "the panel stays on the chapter of before"
+        session.key("Control_L", "End")
+        time.sleep(1.2)
+        assert marked("66-panel-last.png"), "the panel does not go to the last chapter"
+        # Whoever looks elsewhere in the panel is left there while writing goes on.
+        session.key("Control_L", "Home")
+        time.sleep(1.2)
+        session.wheel(110, 400, 20)
+        assert not marked("66-panel-away.png")
+        session.type("word ")
+        time.sleep(1.2)
+        assert not marked("66-panel-typed.png"), "the panel moves while writing"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def export_of_a_chapter(session: Session) -> None:
     """The PDF of the book, and that of the pages of one file."""
     book = small_book("export-book-test")
@@ -2926,7 +2978,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

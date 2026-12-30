@@ -30,7 +30,7 @@ A click on the text of another file, or the arrows from the end of one to the ne
 
 ## Files and chapters
 
-**View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. A file that is not there, or that includes itself, has a warning sign.
+**View > Document Outline** (F9) shows, for a book, its files in the order they are read in, each with its headings. The file with the caret is in another colour. A click leads to a heading or to the start of a file, also of an empty one. When the panel opens, and when the caret goes to another file, it scrolls to that file. A file that is not there, or that includes itself, has a warning sign.
 
 The commands are in **Edit > Chapter**, at the bottom of the panel and in the menu of the right button. In the panel they are about the chosen file, elsewhere about the one with the caret.
 
