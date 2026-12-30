@@ -191,13 +191,19 @@ struct Span {
     look: Look,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Kind {
     Text,
     Heading(usize),
-    Item { level: usize, numbered: bool },
-    Code,
+    Item {
+        level: usize,
+        numbered: bool,
+    },
+    /// With its language, if it is known.
+    Code(String),
     Rule,
+    /// A term, in so many spans, and its description.
+    Term(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +257,10 @@ struct Reader {
     item: Option<(usize, bool)>,
     /// The signs of the lists of Word.
     sign: Option<String>,
+    /// The element that has the sign, when no condition is around it.
+    sign_in: Option<usize>,
+    /// The language of the block of code being read.
+    language: String,
 }
 
 const BLOCKS: [&str; 26] = [
@@ -302,11 +312,27 @@ impl Reader {
         });
         let item = self.item.take();
         let kind = match (heading, item) {
-            _ if code => Kind::Code,
+            _ if code => Kind::Code(std::mem::take(&mut self.language)),
             (Some(heading), _) if self.table.is_none() => heading,
             (_, Some((level, numbered))) => Kind::Item { level, numbered },
+            _ if self.inside("dt") => Kind::Term(spans.len()),
             _ => Kind::Text,
         };
+        if kind == Kind::Text
+            && self.inside("dd")
+            && let Some(Piece::Paragraph {
+                kind: Kind::Term(of_term),
+                spans: words,
+                ..
+            }) = self.pieces.last_mut()
+        {
+            if words.len() > *of_term {
+                let (text, look) = ("\n".to_owned(), Look::default());
+                words.push(Span { text, look });
+            }
+            words.append(&mut spans);
+            return;
+        }
         // The other paragraphs of an item go on in it.
         if kind == Kind::Text
             && self.inside("li")
@@ -410,6 +436,26 @@ impl Reader {
             "td" | "th" => self.end_paragraph(),
             _ => {}
         }
+        if matches!(name, "pre" | "code") && (name == "pre" || self.inside("pre")) {
+            let mut classes = get("class").split_whitespace();
+            let language = classes.find_map(|c| {
+                c.strip_prefix("language-")
+                    .or_else(|| c.strip_prefix("lang-"))
+            });
+            let wordy = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+');
+            match language {
+                Some(language) if language.chars().all(wordy) => {
+                    language.clone_into(&mut self.language);
+                }
+                _ if name == "pre" => self.language.clear(),
+                _ => {}
+            }
+        }
+        // Also without the condition around it.
+        if self.sign.is_none() && get("style").replace(' ', "").contains("mso-list:Ignore") {
+            self.sign = Some(String::new());
+            self.sign_in = Some(self.open.len());
+        }
         self.read_style(name, get("style"));
         self.open.push(Open {
             name: name.to_owned(),
@@ -473,8 +519,21 @@ impl Reader {
             "li" => self.item = None,
             _ => {}
         }
+        if self.sign_in.is_some_and(|sign| at <= sign) {
+            self.end_sign();
+        }
         self.look = self.open[at].look.clone();
         self.open.truncate(at);
+    }
+
+    /// The sign of an item of Word says whether the list has numbers.
+    fn end_sign(&mut self) {
+        self.sign_in = None;
+        if let (Some(sign), Some((_, numbered))) = (self.sign.take(), &mut self.item) {
+            let sign = sign.trim();
+            *numbered =
+                sign.ends_with(['.', ')']) && sign.starts_with(|c: char| c.is_alphanumeric());
+        }
     }
 
     fn end_cell(&mut self) {
@@ -644,13 +703,7 @@ pub fn to_typst(html: &str) -> Option<String> {
             Token::Condition(text) if text.starts_with("if !supportLists") => {
                 reader.sign = Some(String::new());
             }
-            Token::Condition(_) => {
-                if let (Some(sign), Some((_, numbered))) = (reader.sign.take(), &mut reader.item) {
-                    let sign = sign.trim();
-                    *numbered = sign.ends_with(['.', ')'])
-                        && sign.starts_with(|c: char| c.is_alphanumeric());
-                }
-            }
+            Token::Condition(_) => reader.end_sign(),
             Token::Text(text) => match &mut reader.sign {
                 Some(sign) => sign.push_str(&text),
                 None => reader.text(&text, false),
@@ -694,7 +747,7 @@ fn write_pieces(pieces: &[Piece]) -> String {
         matches!(
             p,
             Piece::Paragraph {
-                kind: Kind::Item { .. },
+                kind: Kind::Item { .. } | Kind::Term(_),
                 ..
             }
         )
@@ -748,16 +801,25 @@ fn write_piece(piece: &Piece, out: &mut String) {
                 let sign = if *numbered { '+' } else { '-' };
                 let _ = write!(out, "{indent}{sign} {}", write_spans(spans, true));
             }
-            Kind::Code => {
+            Kind::Code(language) => {
                 let text: String = spans.iter().map(|s| s.text.as_str()).collect();
                 let text = text.trim_matches('\n');
                 let mut fence = "```".to_owned();
                 while text.contains(&fence) {
                     fence.push('`');
                 }
-                let _ = write!(out, "{fence}\n{text}\n{fence}");
+                let _ = write!(out, "{fence}{language}\n{text}\n{fence}");
             }
             Kind::Rule => out.push_str("#line(length: 100%)"),
+            Kind::Term(of_term) => {
+                let (term, words) = spans.split_at(*of_term);
+                let mut term = write_spans(term, true);
+                // The first colon ends the term.
+                if term.contains(':') {
+                    term = format!("#[{term}]");
+                }
+                let _ = write!(out, "/ {term}: {}", write_spans(words, true));
+            }
         },
         Piece::Table {
             columns,

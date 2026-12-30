@@ -48,6 +48,39 @@ fn text_of_a_word_processor() {
 }
 
 #[test]
+fn lists_of_word_without_conditions() {
+    let item = |sign: &str, words: &str| {
+        format!(
+            "<p style='mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span style='mso-list: Ignore'>             {sign}<span>&nbsp;&nbsp; </span></span><!--[endif]-->{words}</p>"
+        )
+    };
+    read(
+        &(item("1.", "Alpha") + &item("2.", "Beta")),
+        "+ Alpha\n+ Beta",
+    );
+    read(&(item("·", "Alpha") + "<p>End</p>"), "- Alpha\n\nEnd");
+}
+
+#[test]
+fn code_with_its_language() {
+    read(
+        "<pre><code class=\"hljs language-python\">a = 1</code></pre><pre>b</pre>",
+        "```python\na = 1\n```\n\n```\nb\n```",
+    );
+    read("<pre class=lang-c++>a</pre>", "```c++\na\n```");
+    // Not a name.
+    read("<pre class='language-a`b'>a</pre>", "```\na\n```");
+}
+
+#[test]
+fn terms() {
+    read(
+        "<dl><dt>Resin</dt><dd>It <b>glows</b>.</dd><dt>a: b</dt><dd><p>x</p><p>y</p></dd></dl><p>End</p>",
+        "/ Resin: It *glows*.\n/ #[a: b]: x \\ y\n\nEnd",
+    );
+}
+
+#[test]
 fn tables() {
     read(
         "<table><tr><th>A</th><th>B</th></tr><tr><td colspan=2>x</td></tr></table>",

@@ -268,3 +268,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Pages are drawn on whole pixels, also at densities between two integers: from the second page on the letters were a little blurred. Tried at double density and at 125%. |
 | 2026-12-30 | 3.6 | In a narrow window the buttons that do not fit go on a second row: before, they were hidden. |
 | 2026-12-30 | 2.2 | A link on words that are bold only in part is one link: before, it was two side by side. |
+| 2026-12-30 | 1.2 | Pasting from web pages: blocks of code keep their language, lists of definitions become terms, numbered lists of Word that went through a browser keep their numbers. |
