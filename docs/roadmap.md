@@ -125,6 +125,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 - [x] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
 - [x] **4.5 Word count and current page** in the status bar.
 - [ ] **4.6 Projects of more files.** A book has a main file, with the rules, the cover, the table of contents and the bibliography, and a file for each chapter. A chapter opened alone today loses the look, the numbers and the citations that come from the main file. *Done when*, on an invented book with a main file, a cover, six chapters and three bibliographies:
+  - The folder is the project, as in VS Code: Open Folder, a tree of its files above the outline in the side panel, new file and folder, rename, trash, Go to File with Ctrl+P, changes of other programs seen at once, last file and place remembered.
 
   - opening a chapter, the program finds the main file, or asks for it once and remembers it, and shows the chapter as it is in the book;
   - a side panel lists the files of the project, in the order of the book, with their headings; a click goes there, and a chapter can be added, renamed and moved, which changes the `#include` lines;
