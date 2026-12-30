@@ -146,7 +146,7 @@ fn lists() -> gio::Menu {
     menu
 }
 
-fn table(with_figure: bool) -> gio::Menu {
+fn table() -> gio::Menu {
     let menu = gio::Menu::new();
     for items in [
         &[
@@ -203,10 +203,6 @@ fn table(with_figure: bool) -> gio::Menu {
     look.append_submenu(Some(&tr("menu-lines")), &lines);
     look.append_submenu(Some(&tr("menu-cell-color")), &colors);
     menu.append_section(None, &look);
-    // Two menus with the same name cannot be in one: the right button has it elsewhere.
-    if with_figure {
-        menu.append_section(None, &figure());
-    }
     menu
 }
 
@@ -221,9 +217,7 @@ fn figure() -> gio::Menu {
     let menu = section(&[("menu-caption", "win.caption")]);
     menu.append_submenu(Some(&tr("menu-placement")), &place);
     menu.append(Some(&tr("menu-no-figure")), Some("win.no-figure"));
-    let whole = gio::Menu::new();
-    whole.append_submenu(Some(&tr("menu-figure")), &menu);
-    whole
+    menu
 }
 
 /// What can be done with a heading and all that is under it.
@@ -291,35 +285,49 @@ pub fn fill_recent(recent: &gio::Menu, files: &[std::path::PathBuf]) {
     recent.append_submenu(Some(&tr("menu-recent")), &all);
 }
 
-/// The menu bar.
-pub fn bar(recent: &gio::Menu) -> gio::Menu {
-    let file = gio::Menu::new();
-    for items in [
+/// A menu made of these sections.
+fn sectioned(sections: &[&[(&str, &str)]]) -> gio::Menu {
+    let menu = gio::Menu::new();
+    for items in sections {
+        menu.append_section(None, &section(items));
+    }
+    menu
+}
+
+/// What is done with the document as a file.
+fn file(recent: &gio::Menu) -> gio::Menu {
+    let menu = sectioned(&[
         &[
             ("menu-new", "win.new"),
             ("menu-template", "win.template"),
             ("menu-open", "win.open"),
-        ][..],
+        ],
         &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
         &[
             ("menu-export", "win.export"),
             ("menu-export-part", "win.export-part"),
             ("menu-print", "win.print"),
         ],
-        &[("menu-alone", "win.alone")],
-        &[("menu-setup", "win.setup")],
         &[("menu-close", "window.close")],
-    ] {
-        file.append_section(None, &section(items));
-    }
+    ]);
     // After New and Open.
-    file.insert_section(1, None, recent);
+    menu.insert_section(1, None, recent);
+    menu
+}
 
-    let edit = gio::Menu::new();
+fn edit() -> gio::Menu {
+    let menu = gio::Menu::new();
     let history = section(&[("menu-undo", "win.undo"), ("menu-redo", "win.redo")]);
-    edit.append_section(None, &history);
-    edit.append_section(None, &clipboard());
-    edit.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
+    menu.append_section(None, &history);
+    menu.append_section(None, &clipboard());
+    menu.append_section(None, &section(&[("menu-select-all", "win.select-all")]));
+    let search = section(&[
+        ("menu-find", "win.find"),
+        ("menu-replace", "win.replace"),
+        ("menu-find-next", "win.find-next"),
+        ("menu-find-previous", "win.find-previous"),
+    ]);
+    menu.append_section(None, &search);
     let paragraph = section(&[
         ("menu-move-up", "win.move-up"),
         ("menu-move-down", "win.move-down"),
@@ -329,111 +337,129 @@ pub fn bar(recent: &gio::Menu) -> gio::Menu {
         ("menu-sort", "win.sort"),
         ("menu-sort-down", "win.sort-down"),
     ]);
-    let whole = gio::Menu::new();
-    whole.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
-    whole.append_submenu(Some(&tr("menu-section")), &sections());
-    whole.append_submenu(Some(&tr("menu-chapter")), &chapters());
-    edit.append_section(None, &whole);
-    let search = section(&[
-        ("menu-find", "win.find"),
-        ("menu-replace", "win.replace"),
-        ("menu-find-next", "win.find-next"),
-        ("menu-find-previous", "win.find-previous"),
-    ]);
-    edit.append_section(None, &search);
+    let blocks = gio::Menu::new();
+    blocks.append_submenu(Some(&tr("menu-paragraph")), &paragraph);
+    blocks.append_submenu(Some(&tr("menu-section")), &sections());
+    menu.append_section(None, &blocks);
+    menu
+}
 
-    let format = gio::Menu::new();
-    let characters = formats();
-    characters.append_submenu(Some(&tr("menu-more-formats")), &more_formats());
-    let paragraphs = gio::Menu::new();
-    paragraphs.append_submenu(Some(&tr("menu-alignment")), &alignment());
-    paragraphs.append_submenu(Some(&tr("menu-lists")), &lists());
-    paragraphs.append_submenu(Some(&tr("menu-columns")), &columns());
-    paragraphs.append(Some(&tr("menu-quote")), Some("win.quote"));
-    let copied = section(&[
-        ("menu-copy-format", "win.copy-format"),
-        ("menu-paste-format", "win.paste-format"),
-        ("menu-clear-styles", "win.clear-styles"),
-    ]);
-    format.append_section(None, &characters);
-    format.append_section(None, &paragraphs);
-    format.append_section(None, &copied);
-    format.append_section(None, &figure());
+/// What is seen in the window: nothing here changes the document.
+fn view() -> gio::Menu {
+    sectioned(&[
+        &[("menu-outline", "win.outline"), ("menu-code", "win.code")],
+        &[
+            ("menu-zoom-in", "win.zoom-in"),
+            ("menu-zoom-out", "win.zoom-out"),
+            ("menu-zoom-reset", "win.zoom-reset"),
+            ("menu-zoom-width", "win.zoom-width"),
+        ],
+        &[
+            ("menu-typewriter", "win.typewriter"),
+            ("menu-fullscreen", "win.fullscreen"),
+        ],
+    ])
+}
 
-    let insert = gio::Menu::new();
-    insert.append_section(
-        None,
-        &section(&[
+fn insert() -> gio::Menu {
+    let menu = sectioned(&[
+        &[
             ("menu-table", "win.table"),
             ("menu-image", "win.image"),
-            ("menu-footnote", "win.footnote"),
+            ("menu-formula", "win.formula"),
+            ("menu-formula-alone", "win.formula-alone"),
             ("menu-raw-block", "win.raw-block"),
+        ],
+        &[
+            ("menu-footnote", "win.footnote"),
+            ("menu-reference", "win.reference"),
+            ("menu-citation", "win.citation"),
+            ("menu-link", "win.link"),
+        ],
+        &[
             ("menu-page-break", "win.page-break"),
+            ("menu-column-break", "win.column-break"),
             ("menu-rule", "win.rule"),
-        ]),
-    );
-    let signs = section(&[
-        ("menu-symbols", "win.symbols"),
-        ("menu-hard-space", "win.hard-space"),
+        ],
+        &[
+            ("menu-symbols", "win.symbols"),
+            ("menu-hard-space", "win.hard-space"),
+        ],
     ]);
-    insert.append_section(None, &signs);
     let lists = section(&[
         ("menu-contents", "win.contents"),
         ("menu-tables-list", "win.tables-list"),
         ("menu-figures-list", "win.figures-list"),
     ]);
-    insert.append_section(None, &lists);
-    let formulas = section(&[
-        ("menu-formula", "win.formula"),
-        ("menu-formula-alone", "win.formula-alone"),
+    let whole = gio::Menu::new();
+    whole.append_submenu(Some(&tr("menu-contents-lists")), &lists);
+    menu.append_section(None, &whole);
+    menu.append_section(None, &section(&[("menu-package", "win.package")]));
+    menu
+}
+
+fn format() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let characters = formats();
+    characters.append_submenu(Some(&tr("menu-more-formats")), &more_formats());
+    menu.append_section(None, &characters);
+    let paragraphs = gio::Menu::new();
+    paragraphs.append_submenu(Some(&tr("menu-alignment")), &alignment());
+    paragraphs.append_submenu(Some(&tr("menu-lists")), &lists());
+    paragraphs.append_submenu(Some(&tr("menu-columns")), &columns());
+    paragraphs.append(Some(&tr("menu-quote")), Some("win.quote"));
+    menu.append_section(None, &paragraphs);
+    let copied = section(&[
+        ("menu-copy-format", "win.copy-format"),
+        ("menu-paste-format", "win.paste-format"),
+        ("menu-clear-styles", "win.clear-styles"),
     ]);
-    insert.append_section(None, &formulas);
+    menu.append_section(None, &copied);
+    // Images are in figures as often as tables: it cannot be in the menu of the tables.
+    let things = gio::Menu::new();
+    things.append_submenu(Some(&tr("menu-figure")), &figure());
     let links = section(&[
-        ("menu-reference", "win.reference"),
-        ("menu-citation", "win.citation"),
-        ("menu-link", "win.link"),
         ("menu-open-link", "win.open-link"),
         ("menu-remove-link", "win.remove-link"),
     ]);
-    insert.append_section(None, &links);
-    insert.append_section(None, &section(&[("menu-package", "win.package")]));
+    things.append_submenu(Some(&tr("menu-link-change")), &links);
+    menu.append_section(None, &things);
+    menu
+}
 
-    let view = section(&[
-        ("menu-zoom-in", "win.zoom-in"),
-        ("menu-zoom-out", "win.zoom-out"),
-        ("menu-zoom-reset", "win.zoom-reset"),
-        ("menu-zoom-width", "win.zoom-width"),
+/// What is about the whole document, and the files it is made of.
+fn document() -> gio::Menu {
+    let menu = sectioned(&[&[("menu-setup", "win.setup")]]);
+    let files = gio::Menu::new();
+    files.append_submenu(Some(&tr("menu-chapter")), &chapters());
+    files.append(Some(&tr("menu-alone")), Some("win.alone"));
+    menu.append_section(None, &files);
+    menu.append_section(None, &section(&[("menu-spelling", "win.spelling")]));
+    menu
+}
+
+/// The menu bar: from the whole to the detail, and so inside each menu.
+pub fn bar(recent: &gio::Menu) -> gio::Menu {
+    let help = sectioned(&[
+        &[
+            ("menu-manual", "win.manual"),
+            ("menu-shortcuts", "win.shortcuts"),
+        ],
+        &[("menu-about", "win.about")],
     ]);
-
-    let zoom = view;
-    let view = gio::Menu::new();
-    view.append_section(None, &zoom);
-    view.append_section(
-        None,
-        &section(&[
-            ("menu-outline", "win.outline"),
-            ("menu-typewriter", "win.typewriter"),
-            ("menu-fullscreen", "win.fullscreen"),
-            ("menu-spelling", "win.spelling"),
-            ("menu-code", "win.code"),
-        ]),
-    );
-
     let bar = gio::Menu::new();
-    bar.append_submenu(Some(&tr("menu-file")), &file);
-    bar.append_submenu(Some(&tr("menu-edit")), &edit);
-    bar.append_submenu(Some(&tr("menu-view")), &view);
-    bar.append_submenu(Some(&tr("menu-insert")), &insert);
-    bar.append_submenu(Some(&tr("menu-format")), &format);
-    bar.append_submenu(Some(&tr("menu-table-change")), &table(true));
-    let help = gio::Menu::new();
-    let pages = [
-        ("menu-manual", "win.manual"),
-        ("menu-shortcuts", "win.shortcuts"),
-    ];
-    help.append_section(None, &section(&pages));
-    help.append_section(None, &section(&[("menu-about", "win.about")]));
-    bar.append_submenu(Some(&tr("menu-help")), &help);
+    for (label, menu) in [
+        ("menu-file", file(recent)),
+        ("menu-edit", edit()),
+        ("menu-view", view()),
+        ("menu-document", document()),
+        ("menu-insert", insert()),
+        ("menu-format", format()),
+        ("menu-table-change", table()),
+        ("menu-help", help),
+    ] {
+        bar.append_submenu(Some(&tr(label)), &menu);
+    }
     bar
 }
 
@@ -476,21 +502,28 @@ pub fn context(suggestions: Option<&[String]>, place: &Place) -> gio::Menu {
         menu.append_section(None, &words);
     }
     menu.append_section(None, &clipboard());
-    menu.append_section(None, &formats());
-    let links = section(&[("menu-link", "win.link")]);
-    if place.link {
-        links.append(Some(&tr("menu-open-link")), Some("win.open-link"));
-        links.append(Some(&tr("menu-remove-link")), Some("win.remove-link"));
-    }
-    menu.append_section(None, &links);
-    let blocks = gio::Menu::new();
+    // Then what is right under the pointer.
+    let here = gio::Menu::new();
     if place.table {
-        blocks.append_submenu(Some(&tr("menu-table-change")), &table(false));
+        here.append_submenu(Some(&tr("menu-table-here")), &table());
     }
     if place.figure {
-        blocks.append_section(None, &figure());
+        here.append_submenu(Some(&tr("menu-figure")), &figure());
     }
-    menu.append_section(None, &blocks);
+    menu.append_section(None, &here);
+    let links = gio::Menu::new();
+    if place.link {
+        links.append(Some(&tr("menu-open-link")), Some("win.open-link"));
+    }
+    links.append(Some(&tr("menu-link")), Some("win.link"));
+    if place.link {
+        links.append(Some(&tr("menu-remove-link")), Some("win.remove-link"));
+        menu.append_section(None, &links);
+        menu.append_section(None, &formats());
+    } else {
+        menu.append_section(None, &formats());
+        menu.append_section(None, &links);
+    }
     let last = section(&[
         ("menu-select-all", "win.select-all"),
         ("menu-code", "win.code"),
@@ -536,4 +569,50 @@ pub fn give_back_focus(bar: &gtk::PopoverMenuBar) {
             });
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actions(menu: &gio::MenuModel, found: &mut Vec<String>) {
+        for i in 0..menu.n_items() {
+            let action = menu.item_attribute_value(i, "action", None);
+            let target = menu.item_attribute_value(i, "target", None);
+            if let Some(action) = action.and_then(|a| a.str().map(str::to_owned)) {
+                found.push(format!("{action} {:?}", target.map(|t| t.print(false))));
+            }
+            for link in ["section", "submenu"] {
+                if let Some(inner) = menu.item_link(i, link) {
+                    actions(&inner, found);
+                }
+            }
+        }
+    }
+
+    /// A command has one place in the menus. The break of the columns has two: one looks
+    /// for it with the columns and with the break of the page.
+    #[test]
+    fn commands_are_in_one_menu() {
+        let mut all = Vec::new();
+        actions(&bar(&gio::Menu::new()).upcast(), &mut all);
+        all.sort();
+        let twice: Vec<_> = all.windows(2).filter(|w| w[0] == w[1]).collect();
+        assert_eq!(twice, [["win.column-break None", "win.column-break None"]]);
+    }
+
+    /// What the right button offers is also in the menu bar.
+    #[test]
+    fn the_right_button_has_nothing_of_its_own() {
+        let (mut all, mut here) = (Vec::new(), Vec::new());
+        actions(&bar(&gio::Menu::new()).upcast(), &mut all);
+        let place = Place {
+            link: true,
+            table: true,
+            figure: true,
+        };
+        actions(&context(None, &place).upcast(), &mut here);
+        here.retain(|action| !all.contains(action));
+        assert!(here.is_empty(), "{here:?}");
+    }
 }

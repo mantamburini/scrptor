@@ -81,7 +81,7 @@ From the keyboard, Alt+C and Alt+W turn on **Match case** and **Whole words only
 
 ## Spelling
 
-Wrong words are underlined in red; the addresses of web pages and of mail are left out, and so are the words in another alphabet. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary with **Add to Dictionary**: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
+Wrong words are underlined in red; the addresses of web pages and of mail are left out, and so are the words in another alphabet. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary with **Add to Dictionary**: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **Document > Check Spelling** (F7) turns the check off and on.
 
 The language is the one in the [document settings](formatting.md#document-settings). The dictionaries are those of Hunspell: on Arch Linux `sudo pacman -S hunspell-it hunspell-en_us`; the ones that come with Flatpak are used too. Otherwise copy the `.aff` and `.dic` files to `~/.local/share/scrptor/dictionaries`.
 
@@ -89,6 +89,6 @@ Code, formulas, abbreviations in capitals and words with digits are not checked.
 
 ## Right button
 
-It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, Link, Select All and Edit Code. On a link, in a table or on a figure it also has their commands. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, Link, Select All and Edit Code. In a table, on a figure or on a link their commands come right after Paste. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 [Back to the manual](index.md)

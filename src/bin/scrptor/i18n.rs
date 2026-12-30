@@ -188,6 +188,16 @@ mod tests {
         let recent = gtk::gio::Menu::new();
         crate::menus::fill_recent(&recent, &["/a.typ".into()]);
         collect(&crate::menus::bar(&recent).upcast(), &mut levels, 0);
+        // Of the right button, with all there can be.
+        levels.push(Vec::new());
+        let level = levels.len() - 1;
+        let place = crate::menus::Place {
+            link: true,
+            table: true,
+            figure: true,
+        };
+        let context = crate::menus::context(Some(&[]), &place);
+        collect(&context.upcast(), &mut levels, level);
         let all: Vec<BTreeMap<String, String>> = (0..LANGUAGES.len())
             .map(|language| {
                 let bundle = bundle(language);

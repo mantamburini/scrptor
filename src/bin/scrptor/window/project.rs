@@ -1132,13 +1132,15 @@ impl Editor {
             action.set_enabled(alone.is_some());
             action.set_state(&alone.unwrap_or_default().to_variant());
         }
-        if let Some(action) = self
-            .window
-            .lookup_action("export-part")
-            .and_downcast::<gio::SimpleAction>()
-        {
-            action.set_enabled(self.is_book());
-        }
+        self.allow(&["export-part"], self.is_book());
+        // Also with a chapter whose file is missing: it can be taken away.
+        let parts = self
+            .book
+            .project
+            .borrow()
+            .as_ref()
+            .map_or(0, |p| p.parts().len());
+        self.allow(&CHAPTER_COMMANDS, parts > 1);
         self.find_bar.here.set_visible(self.is_book());
     }
 }

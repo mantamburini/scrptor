@@ -58,6 +58,17 @@ class Session:
     def remote(self, method, args=None):
         return self.call(self.path, ".Session", method, args)
 
+    def window_of(self, program: subprocess.Popen) -> tuple[str, str]:
+        """Where the commands of its window are on the bus."""
+        def ask(method: str, args=None):
+            name = "org.freedesktop.DBus"
+            return self.bus.call_sync(name, "/org/freedesktop/DBus", name, method, args, None, 0, 5000, None).unpack()[0]
+
+        for name in ask("ListNames"):
+            if name.startswith(":") and ask("GetConnectionUnixProcessID", GLib.Variant("(s)", (name,))) == program.pid:
+                return name, "/page/codeberg/mantamburini/Scrptor/window/1"
+        raise AssertionError("not on the bus")
+
     def key(self, *names: str) -> None:
         values = [Gdk.keyval_from_name(n) for n in names]
         for v in values:
@@ -972,11 +983,10 @@ def bottom_bar(session: Session) -> None:
         session.picture(program, "77-zoom-menu.png")
         session.key("Return")
         time.sleep(0.8)
-        # A command for tables where there is none.
-        session.click(288, 23)
+        # The break of a column where there are none.
+        session.hold("Alt_L", "i")
         time.sleep(0.4)
-        session.key("Down")
-        session.key("Return")
+        session.key("u")
         time.sleep(0.6)
         session.picture(program, "78-refused.png")
         session.type("!")
@@ -1084,11 +1094,13 @@ def a_whole_document(session: Session) -> None:
         session.key("Control_L", "Home")
         session.key("Return")
         session.key("Control_L", "Home")
-        # Insert > Table of Contents.
+        # Insert > Contents and Lists > Table of Contents.
         session.hold("Alt_L", "i")
         time.sleep(0.5)
         step("4-menu")
-        session.key("o")
+        session.key("s")
+        time.sleep(0.5)
+        session.key("t")
         step("5-contents")
         session.key("Control_L", "Home")
         session.type("The Mountain Path")
@@ -1439,10 +1451,8 @@ def tables(session: Session) -> None:
         # The caption from the right button menu, written on the page.
         session.hold("Shift_L", "F10")
         time.sleep(0.6)
-        for key in ("Up", "Up", "Up", "Return"):
-            session.key(key)
-            time.sleep(0.3)
-        time.sleep(0.5)
+        session.key("g")
+        time.sleep(0.8)
         session.key("a")
         time.sleep(0.8)
         session.type("Cap")
@@ -1557,6 +1567,36 @@ def columns_by_mouse(session: Session) -> None:
         text = saved()
         assert "table.header(" in text, repr(text)
         assert "stroke: (x: none)" in text and "table.cell(fill: rgb(" in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def grey_commands(session: Session) -> None:
+    """Commands that can do nothing where the caret is are grey in the menus."""
+    document = OUT / "grey.typ"
+    document.write_text('Text\n\n#link("https://typst.app")[Site]\n\n#table(\n  columns: 2,\n  [a], [b],\n)\n')
+    program = session.start(document)
+    actions = Gio.DBusActionGroup.get(session.bus, *session.window_of(program))
+    names = ["row-above", "cell-color", "caption", "placement", "open-link", "chapter-up", "chapter-add"]
+
+    def possible() -> set[str]:
+        time.sleep(0.8)
+        context = GLib.MainContext.default()
+        actions.list_actions()
+        for _ in range(20):
+            context.iteration(False)
+            time.sleep(0.02)
+        return {name for name in names if actions.get_action_enabled(name)}
+
+    try:
+        session.key("Control_L", "Home")
+        assert possible() == {"chapter-add"}, possible()
+        session.key("Down")
+        session.key("Right")
+        assert possible() == {"chapter-add", "open-link"}, possible()
+        session.key("Down")
+        assert possible() == {"chapter-add", "row-above", "cell-color", "caption", "placement"}, possible()
     finally:
         program.terminate()
         program.wait(5)
@@ -1784,7 +1824,7 @@ def typing_after_commands(session: Session) -> None:
             session.key("Escape")
             time.sleep(0.5)
             check(name, before)
-        for name, x in {"file": 26, "edit": 68, "view": 115, "insert": 167, "format": 228, "tables": 288}.items():
+        for name, x in {"file": 26, "edit": 68, "view": 115, "insert": 167, "format": 228, "tables": 288, "document": 350}.items():
             before = page()
             session.click(x, 23)
             time.sleep(0.4)
@@ -2592,7 +2632,7 @@ def which_book(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.8)
         assert river.read_text().startswith("= ZThe River"), river.read_text()
-        session.hold("Alt_L", "f")
+        session.hold("Alt_L", "d")
         time.sleep(0.5)
         session.picture(program, "61-menu.png")
         session.key("l")
@@ -2631,8 +2671,8 @@ def chapters(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(0.8)
         assert (book / "chapters/02-mill.typ").read_text().startswith("= New The Mill")
-        session.hold("Alt_L", "e")
-        session.key("h")
+        session.hold("Alt_L", "d")
+        session.key("c")
         time.sleep(0.4)
         session.picture(program, "62-menu.png")
         session.key("u")
@@ -2642,8 +2682,8 @@ def chapters(session: Session) -> None:
         assert saved() == "01-river 02-mill", saved()
         # A new one after the first.
         session.click(110, 156 + 38)
-        session.hold("Alt_L", "e")
-        session.key("h")
+        session.hold("Alt_L", "d")
+        session.key("c")
         time.sleep(0.4)
         session.key("a")
         time.sleep(0.8)
@@ -2658,8 +2698,8 @@ def chapters(session: Session) -> None:
         bridge = book / "chapters/03-an-old-bridge.typ"
         assert bridge.read_text() == "= An Old Bridge\n\nStones.", repr(bridge.read_text())
         # Another name, on disk and in the book, and back.
-        session.hold("Alt_L", "e")
-        session.key("h")
+        session.hold("Alt_L", "d")
+        session.key("c")
         time.sleep(0.4)
         session.key("r")
         time.sleep(0.8)
@@ -2678,8 +2718,8 @@ def chapters(session: Session) -> None:
         assert (book / "chapters/bridge.typ").exists() and '"chapters/bridge.typ"' in main.read_text()
         # Taken away: the file stays.
         session.click(110, 156 + 3 * 38)
-        session.hold("Alt_L", "e")
-        session.key("h")
+        session.hold("Alt_L", "d")
+        session.key("c")
         time.sleep(0.4)
         session.key("t")
         time.sleep(1)
@@ -2921,8 +2961,8 @@ def whole_book(session: Session) -> None:
         return read()
 
     def chapter(key: str) -> None:
-        session.hold("Alt_L", "e")
-        session.key("h")
+        session.hold("Alt_L", "d")
+        session.key("c")
         time.sleep(0.4)
         session.key(key)
         time.sleep(1.2)
@@ -3356,7 +3396,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
