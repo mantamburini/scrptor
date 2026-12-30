@@ -57,6 +57,7 @@ fn wrong_words_are_found_through_styles() {
     );
     let addresses = "nerro https://zz.org/nerro_nerro www.nerro.it nerro\\@nerro.it cassa";
     assert_eq!(wrong(addresses, &speller), ["nerro", "cassa"]);
+    assert_eq!(wrong("casa ἡμᾶς слово Vetö", &speller), ["Vetö"]);
     assert_eq!(speller.suggest("cana"), ["cane"]);
     assert_eq!(speller.suggest("dell'albro"), ["dell'albero"]);
 }

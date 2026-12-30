@@ -18,6 +18,8 @@ const VARIANTS: [&str; 6] = ["it_IT", "en_US", "de_DE", "fr_FR", "es_ES", "pt_PT
 /// Checks the words of one language.
 pub struct Speller {
     dictionary: spellbook::Dictionary,
+    /// Whether the language is written with Latin letters.
+    latin: bool,
     /// The words added by the user, and where they are kept.
     own: RefCell<BTreeSet<String>>,
     own_path: PathBuf,
@@ -102,18 +104,25 @@ fn declared_encoding(aff: &[u8]) -> &'static encoding_rs::Encoding {
         .unwrap_or(encoding_rs::UTF_8)
 }
 
+fn is_latin(c: char) -> bool {
+    matches!(c, 'a'..='z' | 'A'..='Z' | '\u{aa}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}')
+}
+
 impl Speller {
     /// Reads a dictionary; `own` is the file with the words of the user.
     pub fn new(aff: &Path, dic: &Path, own: &Path) -> Result<Self, String> {
         let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
         let (aff, dic) = (read(aff)?, read(dic)?);
         let encoding = declared_encoding(&aff);
-        let dictionary =
-            spellbook::Dictionary::new(&decode(&aff, encoding), &decode(&dic, encoding))
-                .map_err(|e| e.to_string())?;
+        let list = decode(&dic, encoding);
+        let letters = || list.chars().filter(|c| c.is_alphabetic()).take(10_000);
+        let latin = letters().filter(|c| is_latin(*c)).count() * 2 > letters().count();
+        let dictionary = spellbook::Dictionary::new(&decode(&aff, encoding), &list)
+            .map_err(|e| e.to_string())?;
         let words = fs::read_to_string(own).unwrap_or_default();
         Ok(Self {
             dictionary,
+            latin,
             own: RefCell::new(words.lines().map(str::to_owned).collect()),
             own_path: own.to_owned(),
             known: RefCell::default(),
@@ -137,7 +146,9 @@ impl Speller {
         };
         // Abbreviations and codes.
         let skipped = word.chars().any(|c| c.is_numeric() || c == '.' || c == '_')
-            || word.chars().count() > 1 && !word.chars().any(char::is_lowercase);
+            || word.chars().count() > 1 && !word.chars().any(char::is_lowercase)
+            // A word in Greek is not a wrong one in Italian.
+            || self.latin && word.chars().any(|c| c.is_alphabetic() && !is_latin(c));
         if skipped || right(word) {
             return true;
         }
