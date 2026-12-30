@@ -168,6 +168,7 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 - A selection that starts out of a table and ends inside has the whole table. One that goes from a cell to another is a **rectangle** of whole cells. Formats, alignment, Delete and what is typed work on all of them; cut and copied, they are pasted cell by cell from the one with the caret on. The cells of a spreadsheet or of a web page do the same, and rows and columns are added if there is no room. Out of a table they make a new one.
 - **Merge Cells** makes one cell of the selected ones, with the words of all of them; **Split Cell** divides it again. The cells of the header are merged only among themselves.
 - **Column Width…** gives the column, or the selected ones, a share of the space left, the width of its words or a fixed one. **Align Column** puts its words to the **Left**, at the **Centre** or to the **Right**: useful for numbers.
+- With the **mouse**, the line at the right of a column is dragged to make the column wider or narrower; a double click on it makes the column as wide as its words. The table must have its vertical lines.
 - A cell holds any text: formats, lists, more paragraphs, images.
 
 ### Figures

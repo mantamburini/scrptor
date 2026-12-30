@@ -18,6 +18,7 @@ use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::html;
+use crate::map::Border;
 use crate::references::{self, Place, PlaceKind};
 use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
@@ -3788,6 +3789,29 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let (table, columns) = self.selected_columns(&root).ok_or(Refusal::Nothing)?;
         self.replace_in_table(table.set_width(&columns, width))
+    }
+
+    /// Moves the border of a column by some points.
+    pub fn carry_border(&mut self, border: &Border, by: f32) -> Outcome {
+        let table = self.bordered_table(border).ok_or(Refusal::Nothing)?;
+        self.replace_in_table(table.carry_border(&border.widths, border.column, by))
+    }
+
+    /// Makes the column at the left of a border as wide as its words.
+    pub fn fit_column(&mut self, border: &Border) -> Outcome {
+        let table = self.bordered_table(border).ok_or(Refusal::Nothing)?;
+        self.replace_in_table(table.set_width(&(border.column..border.column + 1), "auto"))
+    }
+
+    /// The table of a border, if all its columns are known.
+    fn bordered_table(&self, border: &Border) -> Option<tables::Table> {
+        let root = LinkedNode::new(self.source.root());
+        tables::exactly(&root, &border.table).filter(|t| t.columns == border.widths.len())
+    }
+
+    /// Whether the columns at the sides of a border can be changed.
+    pub fn can_carry(&self, border: &Border) -> bool {
+        self.bordered_table(border).is_some()
     }
 
     /// Aligns the columns of the selection.

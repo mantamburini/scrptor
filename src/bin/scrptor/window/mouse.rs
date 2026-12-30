@@ -17,6 +17,8 @@ pub(super) struct Hand {
     /// The frame of the image with the corner under the button: at the right, at the
     /// bottom.
     corner: Cell<Option<([f32; 4], bool, bool)>>,
+    /// The border of a column under the button, and where it was taken.
+    border: RefCell<Option<(scrptor::map::Border, f64)>>,
     /// The button is pressed.
     down: Cell<bool>,
 }
@@ -85,6 +87,7 @@ impl Editor {
                     .set_cursor_from_name(Some(match editor.view.corner_at(x, y) {
                         Some((_, right, low)) if right == low => "nwse-resize",
                         Some(_) => "nesw-resize",
+                        None if editor.border_at(x, y).is_some() => "col-resize",
                         None => "text",
                     }));
             }
@@ -138,6 +141,16 @@ impl Editor {
         {
             self.hand.corner.set(Some(corner));
             self.hand.carrying.set(false);
+            return;
+        }
+        self.hand.border.take();
+        if let Some(border) = self.border_at(x, y).filter(|_| clicks < 3 && !extend) {
+            self.hand.carrying.set(false);
+            if clicks == 2 {
+                self.edit(|d| d.fit_column(&border));
+            } else {
+                self.hand.border.replace(Some((border, x)));
+            }
             return;
         }
         // It may be the start of a drag of the text: if not, the click comes at the end.
@@ -200,6 +213,12 @@ impl Editor {
             self.view.set_resized(self.resized(corner, x));
             return;
         }
+        if let Some((border, from)) = &*self.hand.border.borrow() {
+            let x = border.x + self.points(x - from);
+            let guide = (border.page, [x, border.top, border.bottom]);
+            self.view.set_guide(Some(guide));
+            return;
+        }
         if self.hand.carrying.get() {
             self.view.set_cursor_from_name(Some("grabbing"));
             // The caret shows where the text would go.
@@ -239,6 +258,15 @@ impl Editor {
             }
             return;
         }
+        let border = self.hand.border.take();
+        if let Some((border, from)) = border {
+            self.view.set_guide(None);
+            if dragged && self.is_current() {
+                let by = self.points(x - from);
+                self.edit(|d| d.carry_border(&border, by));
+            }
+            return;
+        }
         if !self.hand.carrying.take() {
             return;
         }
@@ -257,6 +285,18 @@ impl Editor {
             Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
             None => self.after_move(),
         }
+    }
+
+    /// The border of a column at a point, if it can be moved.
+    fn border_at(&self, x: f64, y: f64) -> Option<scrptor::map::Border> {
+        let border = self.view.border_at(x, y).filter(|_| self.is_current())?;
+        self.document.borrow().can_carry(&border).then_some(border)
+    }
+
+    /// How long a piece of the screen is on the page, in points.
+    fn points(&self, pixels: f64) -> f32 {
+        let place = |x| self.view.page_at(x, 0.0).map_or(0.0, |(_, x, _)| x);
+        place(pixels) - place(0.0)
     }
 
     /// The frame with a corner carried to `x`: the opposite one stays, as the shape does.

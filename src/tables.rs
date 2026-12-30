@@ -373,6 +373,17 @@ pub(crate) fn at(root: &LinkedNode, pos: usize) -> Option<(Table, usize)> {
     found
 }
 
+/// The table that is exactly at this place.
+pub(crate) fn exactly(root: &LinkedNode, range: &Range<usize>) -> Option<Table> {
+    let mut node = root.clone();
+    while node.range() != *range {
+        node = node
+            .children()
+            .find(|c| c.offset() <= range.start && range.end <= c.range().end)?;
+    }
+    read(&node)
+}
+
 /// Where the text of the empty cells of all the tables would be, in order.
 pub(crate) fn empty_cells(root: &LinkedNode) -> Vec<usize> {
     let mut found = Vec::new();

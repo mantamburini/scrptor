@@ -9,7 +9,7 @@ use adw::subclass::prelude::*;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use scrptor::engine::{Image, Layout};
-use scrptor::map::Spot;
+use scrptor::map::{Border, Spot};
 
 /// Space around the pages, in pixels.
 const MARGIN: f32 = 24.0;
@@ -33,6 +33,8 @@ mod imp {
         pub resizable: Cell<bool>,
         /// Its frame while it is dragged, in points on its page.
         pub resized: Cell<Option<[f32; 4]>>,
+        /// A vertical line on a page, where the border of a column is carried.
+        pub guide: Cell<Option<(usize, [f32; 3])>>,
         /// Vertical part on screen.
         pub visible: Cell<(f32, f32)>,
     }
@@ -49,6 +51,7 @@ mod imp {
                 selection: RefCell::default(),
                 resizable: Cell::new(false),
                 resized: Cell::new(None),
+                guide: Cell::new(None),
                 visible: Cell::new((0.0, 2000.0)),
             }
         }
@@ -115,6 +118,15 @@ mod imp {
                 match textures.get(&page) {
                     Some(texture) => snapshot.append_texture(texture, &rect),
                     None => snapshot.append_color(&gdk::RGBA::WHITE, &rect),
+                }
+                if let Some((_, [x, top, bottom])) = self.guide.get().filter(|g| g.0 == page) {
+                    let line = graphene::Rect::new(
+                        rect.x() + x * zoom - 1.0,
+                        rect.y() + top * zoom,
+                        2.0,
+                        (bottom - top) * zoom,
+                    );
+                    snapshot.append_color(&gdk::RGBA::new(0.21, 0.52, 0.89, 1.0), &line);
                 }
                 let mut object = false;
                 for (range, layout) in selection.iter().zip(layout.iter().cycle()) {
@@ -311,6 +323,20 @@ impl PageView {
     pub fn set_resized(&self, frame: Option<[f32; 4]>) {
         self.imp().resized.set(frame);
         self.queue_draw();
+    }
+
+    /// Where the border of a column would go: the page, the place across, top and bottom.
+    pub fn set_guide(&self, guide: Option<(usize, [f32; 3])>) {
+        self.imp().guide.set(guide);
+        self.queue_draw();
+    }
+
+    /// The border between two columns of a table at a point.
+    pub fn border_at(&self, x: f64, y: f64) -> Option<Border> {
+        let layout = self.layout()?;
+        let (page, x, y) = self.page_at(x, y)?;
+        let near = 4.0 / self.imp().zoom.get() as f32;
+        layout.map.border(page, x, y, near)
     }
 
     /// The corner of the selected object at a point: its frame, in points on its page,

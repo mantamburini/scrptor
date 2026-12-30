@@ -7,6 +7,7 @@ use std::rc::Rc;
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::model::Destination;
 use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
+use typst::visualize::Geometry;
 use typst_layout::PagedDocument;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -62,6 +63,24 @@ pub struct PageMap {
     pages: Vec<Vec<Cell>>,
     /// The text that comes from other files, and which ones.
     foreign: Vec<Vec<(Area, FileId)>>,
+    /// The vertical lines of the tables of each page, with the code of their table.
+    lines: Vec<Vec<(Range<usize>, Area)>>,
+}
+
+/// The border at the right of a column of a table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Border {
+    pub page: usize,
+    /// The code of the table, without the `#`.
+    pub table: Range<usize>,
+    /// The column at its left.
+    pub column: usize,
+    /// How wide all the columns are, in points.
+    pub widths: Vec<f32>,
+    pub x: f32,
+    /// The height of the table on this page.
+    pub top: f32,
+    pub bottom: f32,
 }
 
 /// Left, top, right and bottom, in points.
@@ -77,6 +96,8 @@ struct Builder {
     last: Option<(Span, Option<Target>)>,
     /// What leads to another place of the document, on this page.
     links: Vec<Area>,
+    /// The vertical lines of the tables, on this page.
+    lines: Vec<(Span, Area)>,
 }
 
 #[derive(Debug, Clone)]
@@ -104,14 +125,17 @@ impl PageMap {
             foreign: Vec::new(),
             last: None,
             links: Vec::new(),
+            lines: Vec::new(),
         };
         let mut links = Vec::new();
+        let mut lines = Vec::new();
         let (mut pages, foreign): (Vec<Vec<Cell>>, _) = document
             .pages()
             .iter()
             .map(|page| {
                 builder.walk(&page.frame, Transform::identity());
                 links.push(std::mem::take(&mut builder.links));
+                lines.push(std::mem::take(&mut builder.lines));
                 (
                     std::mem::take(&mut builder.cells),
                     std::mem::take(&mut builder.foreign),
@@ -119,6 +143,14 @@ impl PageMap {
             })
             .unzip();
         leave_out_copies(&mut pages, &links);
+        let lines = lines.into_iter().map(|page| {
+            let place = |(span, area): (Span, Area)| {
+                let range = builder.without_placeholder(source.find(span)?.range())?;
+                Some((range, area))
+            };
+            page.into_iter().filter_map(place).collect()
+        });
+        let lines = lines.collect();
         let mut text = source.text().to_owned();
         for place in &builder.placeholders {
             if text[*place..].starts_with(crate::model::PLACEHOLDER) {
@@ -128,7 +160,11 @@ impl PageMap {
         for page in &mut pages {
             find_columns(page, &text);
         }
-        Self { pages, foreign }
+        Self {
+            pages,
+            foreign,
+            lines,
+        }
     }
 
     /// A map of a single page.
@@ -136,7 +172,32 @@ impl PageMap {
         Self {
             pages: vec![cells],
             foreign: Vec::new(),
+            lines: Vec::new(),
         }
+    }
+
+    /// The border between two columns that is no farther than `near` from a point.
+    pub fn border(&self, page: usize, x: f32, y: f32, near: f32) -> Option<Border> {
+        let lines = self.lines.get(page)?;
+        let (table, area) = lines
+            .iter()
+            .filter(|(_, a)| (a[0] - x).abs() <= near && a[1] <= y && y <= a[3])
+            .min_by(|(_, a), (_, b)| (a[0] - x).abs().total_cmp(&(b[0] - x).abs()))?;
+        let own = || lines.iter().filter(|(t, _)| t == table).map(|(_, a)| a);
+        let mut places: Vec<f32> = own().map(|a| a[0]).collect();
+        places.sort_by(f32::total_cmp);
+        places.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        let at = places.iter().position(|p| (p - area[0]).abs() < 0.5)?;
+        Some(Border {
+            page,
+            table: table.clone(),
+            // The edge at the left has no column to make wider.
+            column: at.checked_sub(1)?,
+            widths: places.windows(2).map(|p| p[1] - p[0]).collect(),
+            x: area[0],
+            top: own().map(|a| a[1]).fold(f32::MAX, f32::min),
+            bottom: own().map(|a| a[3]).fold(f32::MIN, f32::max),
+        })
     }
 
     /// The cells of a page.
@@ -832,6 +893,14 @@ impl Builder {
                     {
                         let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
                         self.push(ts, bounds, range, false, false);
+                    }
+                }
+                FrameItem::Shape(shape, span) if span.id() == Some(self.main) => {
+                    if let Geometry::Line(to) = shape.geometry
+                        && to.x == Abs::zero()
+                    {
+                        let area = area(ts, [0.0, 0.0, 0.0, to.y.to_pt()]);
+                        self.lines.push((*span, area));
                     }
                 }
                 FrameItem::Link(Destination::Location(_) | Destination::Position(_), size) => {

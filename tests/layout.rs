@@ -738,3 +738,41 @@ fn the_arrows_leave_out_the_headers() {
     let sign = text.find("[x]").unwrap() + 1;
     assert_eq!(map.locate(text, sign, None), None);
 }
+
+#[test]
+fn the_borders_of_the_columns_are_carried() {
+    let mut engine = Engine::new(None);
+    let mut carried = |text: &str, column: usize, by: f32| {
+        let mut doc = Document::new(text);
+        let layout = engine.layout(&doc).unwrap();
+        let cell = &layout.map.cells(0)[0];
+        let y = (cell.top + cell.bottom) / 2.0;
+        // The lines from left to right.
+        let mut borders: Vec<_> = (0..600)
+            .filter_map(|x| layout.map.border(0, x as f32, y, 0.6))
+            .collect();
+        borders.dedup_by_key(|b| b.column);
+        assert_eq!(borders.len(), borders[0].widths.len(), "{text}");
+        doc.carry_border(&borders[column], by).unwrap();
+        doc.text().to_owned()
+    };
+    // Two shares of the page, as in the tables of the editor.
+    let text = "#figure(table(\n  columns: (1fr, 1fr),\n  [a], [b],\n))";
+    let wider = text.replace("(1fr, 1fr)", "(1.5fr, 0.5fr)");
+    // A half of a column: the page has 21 cm, with margins of 2.5.
+    let half = 16.0 / 4.0 * 72.0 / 2.54;
+    assert_eq!(carried(text, 0, half), wider);
+    // The other column takes what is left.
+    let text = "#table(columns: (3cm, 1fr), [a], [b])";
+    let back = carried(text, 0, 72.0 / 2.54);
+    assert_eq!(back, "#table(columns: (4cm, 1fr), [a], [b])");
+    // At the edge the table gets narrower, and the first column stays as it was.
+    let text = "#table(columns: (3cm, 4cm), [a], [b])";
+    let edge = carried(text, 1, -72.0 / 2.54);
+    assert_eq!(edge, "#table(columns: (3cm, 3cm), [a], [b])");
+    // Never narrower than a letter.
+    let least = carried(text, 0, -500.0);
+    assert_eq!(least, "#table(columns: (0.5cm, 6.5cm), [a], [b])");
+    let number = carried("#table(columns: 2, [aaaa], [b])", 0, 72.0 / 2.54);
+    assert!(number.starts_with("#table(columns: ("), "{number}");
+}

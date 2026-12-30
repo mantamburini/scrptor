@@ -200,12 +200,66 @@ impl Table {
         }
         let all: Vec<_> = (0..self.columns)
             .map(|i| if columns.contains(&i) { width } else { "auto" })
+            .map(str::to_owned)
             .collect();
+        self.write_widths(&all)
+    }
+
+    /// Moves by `by` points the border at the right of a column. `widths` are those of the
+    /// columns on the page. The others stay as they are.
+    pub fn carry_border(&self, widths: &[f32], column: usize, by: f32) -> Vec<Replacement> {
+        let mut codes: Vec<String> = (0..self.columns)
+            .map(|i| self.width(i).to_owned())
+            .collect();
+        let share = |code: &str| code.strip_suffix("fr").and_then(|n| n.parse::<f32>().ok());
+        let length = |points: f32| format!("{}cm", short(points * 2.54 / 72.0, 10.0));
+        let next = column + 1;
+        let least = 14.0;
+        let most = widths.get(next).map_or(f32::MAX, |w| w - least);
+        let by = by.clamp((least - widths[column]).min(0.0), most.max(0.0));
+        let left = widths[column] + by;
+        match (share(&codes[column]), codes.get(next).map(|c| share(c))) {
+            // They divide in another way the same part of the page.
+            (Some(a), Some(Some(b))) => {
+                let both = a + b;
+                let new = both * left / (widths[column] + widths[next]).max(1.0);
+                let new = (new * 100.0).round() / 100.0;
+                codes[column] = format!("{}fr", short(new, 100.0));
+                codes[next] = format!("{}fr", short(both - new, 100.0));
+            }
+            // The one that takes the space left does so by itself.
+            (Some(_), Some(None)) => codes[next] = length(widths[next] - by),
+            (None, Some(Some(_))) => codes[column] = length(left),
+            (None, Some(None)) => {
+                codes[column] = length(left);
+                codes[next] = length(widths[next] - by);
+            }
+            // The edge of the table: nothing takes the space left any more.
+            (_, None) => {
+                for (code, width) in codes.iter_mut().zip(widths) {
+                    if share(code).is_some() {
+                        *code = length(*width);
+                    }
+                }
+                codes[column] = length(left);
+            }
+        }
+        self.write_widths(&codes)
+    }
+
+    fn write_widths(&self, codes: &[String]) -> Vec<Replacement> {
+        if !self.width_items.is_empty() {
+            let items = self.width_items.iter().zip(codes);
+            return items
+                .map(|((range, _), code)| (range.clone(), code.clone()))
+                .collect();
+        }
+        let codes: Vec<_> = codes.iter().map(String::as_str).collect();
         vec![match &self.widths {
-            Some(range) => (range.clone(), array(&all)),
+            Some(range) => (range.clone(), array(&codes)),
             None => (
                 self.start..self.start,
-                format!("columns: {}, ", array(&all)),
+                format!("columns: {}, ", array(&codes)),
             ),
         }]
     }
@@ -247,6 +301,11 @@ impl Table {
             (None, None) => (self.start..self.start, format!("align: {new}, ")),
         }])
     }
+}
+
+/// A number without useless digits.
+fn short(number: f32, precision: f32) -> f32 {
+    (number * precision).round() / precision
 }
 
 fn array(items: &[&str]) -> String {

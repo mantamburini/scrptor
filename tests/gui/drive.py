@@ -874,6 +874,34 @@ def columns_of_a_table(session: Session) -> None:
         program.wait(5)
 
 
+def columns_by_mouse(session: Session) -> None:
+    """The border between two columns dragged, then a double click on it."""
+    document = OUT / "borders.typ"
+    document.write_text("#table(columns: (1fr, 1fr), [aaaa], [b], [c], [d])")
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        session.picture(program, "63-borders.png")
+        session.drag((550, 217), (650, 217))
+        time.sleep(0.5)
+        session.picture(program, "64-border-carried.png")
+        text = saved()
+        assert "fr, 0." in text and "(1fr" not in text, repr(text)
+        session.double_click(650, 217)
+        time.sleep(0.5)
+        session.picture(program, "65-column-fitted.png")
+        text = saved()
+        assert "columns: (auto, 0." in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def whole_screen(session: Session) -> None:
     """Full screen without bars, the line being written in the middle, a list from 5."""
     document = OUT / "screen.typ"
@@ -1576,7 +1604,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)
