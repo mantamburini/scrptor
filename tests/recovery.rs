@@ -42,7 +42,7 @@ fn crash(slot: Slot, folder: &Path) {
 fn a_copy_in_use_is_not_an_orphan() {
     let folder = Folder::new("used");
     let mut slot = Slot::new(&folder.0).unwrap();
-    slot.write("text", None).unwrap();
+    slot.write("text", None, None).unwrap();
     assert!(orphans(&folder.0).is_empty());
     drop(slot);
     assert_eq!(files(&folder.0), 0);
@@ -52,8 +52,10 @@ fn a_copy_in_use_is_not_an_orphan() {
 fn after_a_crash() {
     let folder = Folder::new("crash");
     let mut slot = Slot::new(&folder.0).unwrap();
-    slot.write("one", Some(Path::new("/a/b.typ"))).unwrap();
-    slot.write("due è", Some(Path::new("/a/b.typ"))).unwrap();
+    slot.write("one", Some(Path::new("/a/b.typ")), None)
+        .unwrap();
+    slot.write("due è", Some(Path::new("/a/b.typ")), None)
+        .unwrap();
     crash(slot, &folder.0);
     let mut found = orphans(&folder.0);
     assert_eq!(found.len(), 1);
@@ -70,7 +72,7 @@ fn after_a_crash() {
 fn nothing_is_left_for_a_saved_document() {
     let folder = Folder::new("saved");
     let mut slot = Slot::new(&folder.0).unwrap();
-    slot.write("text", None).unwrap();
+    slot.write("text", None, None).unwrap();
     slot.clear();
     crash(slot, &folder.0);
     assert!(orphans(&folder.0).is_empty());
@@ -84,9 +86,33 @@ fn copies_are_private() {
     use std::os::unix::fs::PermissionsExt;
     let folder = Folder::new("private");
     let mut slot = Slot::new(&folder.0).unwrap();
-    slot.write("text", None).unwrap();
+    slot.write("text", None, None).unwrap();
     for entry in std::fs::read_dir(&folder.0).unwrap() {
         let mode = entry.unwrap().metadata().unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
     }
+}
+
+#[test]
+fn the_version_of_the_file_is_kept() {
+    let folder = Folder::new("versions");
+    let path = Some(Path::new("/a/b.typ"));
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("one", path, Some("1 3")).unwrap();
+    // The same text, after the file was written.
+    slot.write("one", path, Some("2 3")).unwrap();
+    crash(slot, &folder.0);
+    let found = orphans(&folder.0);
+    assert_eq!(found[0].version.as_deref(), Some("2 3"));
+    drop(found);
+    // A copy of version 0.1 does not have it.
+    for entry in std::fs::read_dir(&folder.0).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "version") {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    let found = orphans(&folder.0);
+    assert_eq!((found[0].text.as_str(), &found[0].version), ("one", &None));
+    assert_eq!(found[0].path.as_deref(), path);
 }

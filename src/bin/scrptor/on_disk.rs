@@ -90,11 +90,14 @@ impl OnDisk {
         if let Ok(content) = std::fs::read_to_string(path) {
             self.shape = Shape::read(&content).0;
         }
-        self.version = match path.metadata().and_then(|data| data.modified()) {
-            // No file has the version without a name: saving will ask before overwriting
-            // newer changes.
-            Ok(time) if time > orphan.time => Some(Version::known("")),
-            _ => Version::of(path).ok(),
+        self.version = match &orphan.version {
+            Some(version) => Some(Version::known(version)),
+            // Only the times can tell. No file has the version without a name: saving will
+            // ask before overwriting newer changes.
+            None => match path.metadata().and_then(|data| data.modified()) {
+                Ok(time) if time > orphan.time => Some(Version::known("")),
+                _ => Version::of(path).ok(),
+            },
         };
         self.file = Some(gio::File::for_path(path));
     }
@@ -133,12 +136,13 @@ impl OnDisk {
             return Ok(());
         };
         let path = self.path();
+        let version = self.version.as_ref().map(Version::as_str);
         let slot = match &mut self.slot {
             Some(slot) => slot,
             // It could not be made when the window was opened.
             None => self.slot.insert(Slot::new(&self.folder)?),
         };
-        slot.write(text, path.as_deref())
+        slot.write(text, path.as_deref(), version)
     }
 
     /// The text is closed: its safety copy is not needed any more.
