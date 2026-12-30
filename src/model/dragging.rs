@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{Document, Edit, Outcome, Refusal};
+use super::{Copied, Document, Edit, Outcome, Refusal};
 
 impl Document {
     /// Selects from the word or the paragraph `origin` to the one at `pos`, whole.
@@ -31,61 +31,86 @@ impl Document {
         if self.selected_ranges().iter().any(on) {
             return Err(Refusal::Nothing);
         }
+        self.as_one_step(|d| {
+            let (head, tail) = (d.text()[..target].to_owned(), d.text()[target..].to_owned());
+            let carried = d.take(copy)?;
+            // Where it goes must be as it was.
+            let target = match target < range.start {
+                true if d.text().starts_with(&head) => target,
+                false if d.text().ends_with(&tail) => d.text().len() - tail.len(),
+                _ => return Err(Refusal::Invalid),
+            };
+            d.put(target, &carried)
+        })
+    }
+
+    /// Takes the selection away to put it elsewhere, also in another file, or only a copy
+    /// of it.
+    pub fn take(&mut self, copy: bool) -> Result<Carried, Refusal> {
         let copied = self.copy().ok_or(Refusal::Nothing)?;
-        let cells = self.area().is_some();
-        let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-        let words = !cells
+        let words = self.area().is_none()
             && !copied.plain.contains('\n')
             && wordy(copied.plain.chars().next())
             && wordy(copied.plain.chars().next_back());
+        if copy {
+            return Ok(Carried { copied, words });
+        }
         self.as_one_step(|d| {
-            let (head, tail) = (d.text()[..target].to_owned(), d.text()[target..].to_owned());
-            let mut target = target;
-            if !copy {
-                d.delete_selection()?;
-                let at = d.caret;
-                let near = |c: Option<char>| c.is_none_or(|c| c == ' ' || c == '\n');
-                let (before, after) = d.text().split_at(at);
-                // The space after the sign of a heading or of an item is not between words.
-                let line = before[before.rfind('\n').map_or(0, |i| i + 1)..].trim();
-                let signs = line.trim_start_matches(['=', '-', '+', '/']);
-                let sign = signs.trim_start_matches(|c: char| c.is_ascii_digit());
-                let first = sign.is_empty() || sign == "." && signs != sign;
-                let space = if !words {
-                    None
-                } else if after.starts_with(' ') && near(before.chars().next_back()) {
-                    Some(at..at + 1)
-                } else if before.ends_with(' ') && near(after.chars().next()) && !first {
-                    Some(at - 1..at)
-                } else {
-                    None
-                };
-                if let Some(space) = space {
-                    let start = space.start;
-                    d.commit(vec![Edit::new(space, "")], Some(start), false)?;
-                }
-                // Where it goes must be as it was.
-                target = match target < range.start {
-                    true if d.text().starts_with(&head) => target,
-                    false if d.text().ends_with(&tail) => d.text().len() - tail.len(),
-                    _ => return Err(Refusal::Invalid),
-                };
-            }
-            d.set_caret(target, false);
-            // A format left empty goes away with the caret.
-            let target = d.caret;
-            let mut copied = copied.clone();
-            let (before, after) = d.text().split_at(target);
-            let ends = wordy(after.chars().next());
-            if words && wordy(before.chars().next_back()) {
-                copied.typst.insert(0, ' ');
-                copied.plain.insert(0, ' ');
-            }
-            if words && ends {
-                copied.typst.push(' ');
-                copied.plain.push(' ');
-            }
-            d.paste(&copied)
-        })
+            d.delete_selection()?;
+            let at = d.caret;
+            let near = |c: Option<char>| c.is_none_or(|c| c == ' ' || c == '\n');
+            let (before, after) = d.text().split_at(at);
+            // The space after the sign of a heading or of an item is not between words.
+            let line = before[before.rfind('\n').map_or(0, |i| i + 1)..].trim();
+            let signs = line.trim_start_matches(['=', '-', '+', '/']);
+            let sign = signs.trim_start_matches(|c: char| c.is_ascii_digit());
+            let first = sign.is_empty() || sign == "." && signs != sign;
+            let space = if !words {
+                None
+            } else if after.starts_with(' ') && near(before.chars().next_back()) {
+                Some(at..at + 1)
+            } else if before.ends_with(' ') && near(after.chars().next()) && !first {
+                Some(at - 1..at)
+            } else {
+                None
+            };
+            let Some(space) = space else {
+                return Ok(());
+            };
+            let start = space.start;
+            d.commit(vec![Edit::new(space, "")], Some(start), false)
+        })?;
+        Ok(Carried { copied, words })
     }
+
+    /// Puts at `target` what was taken elsewhere.
+    pub fn put(&mut self, target: usize, carried: &Carried) -> Outcome {
+        self.set_caret(target, false);
+        // A format left empty goes away with the caret.
+        let target = self.caret;
+        let mut copied = carried.copied.clone();
+        let (before, after) = self.text().split_at(target);
+        let ends = wordy(after.chars().next());
+        if carried.words && wordy(before.chars().next_back()) {
+            copied.typst.insert(0, ' ');
+            copied.plain.insert(0, ' ');
+        }
+        if carried.words && ends {
+            copied.typst.push(' ');
+            copied.plain.push(' ');
+        }
+        self.paste(&copied)
+    }
+}
+
+/// What the mouse carries.
+#[derive(Debug, Clone)]
+pub struct Carried {
+    copied: Copied,
+    /// Words of a line, with spaces around them.
+    words: bool,
+}
+
+fn wordy(c: Option<char>) -> bool {
+    c.is_some_and(char::is_alphanumeric)
 }

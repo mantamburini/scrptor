@@ -4295,6 +4295,38 @@ fn a_selection_from_outside_has_the_whole_table() {
 }
 
 #[test]
+fn whole_paragraphs_do_not_join_what_follows() {
+    // With its end, a paragraph copied from Word stays one.
+    let html = "<p>One</p><p>Two <b>b</b></p>";
+    check(
+        "Start.\n\n|Last words",
+        |d| d.paste_html(html, "One\r\nTwo b\r\n").unwrap(),
+        "Start.\n\nOne\n\nTwo *b*\n\n|Last words",
+    );
+    check(
+        "|Last words",
+        |d| d.paste_html(html, "One\nTwo b").unwrap(),
+        "One\n\nTwo #strong[b|]Last words",
+    );
+    check(
+        "Some |words",
+        |d| d.paste_plain("one\ntwo\n").unwrap(),
+        "Some one\n\ntwo\n\n|words",
+    );
+    // At the end there is nothing to divide, and a line alone goes among the words.
+    check(
+        "Some |\n\nx",
+        |d| d.paste_plain("one\ntwo\n").unwrap(),
+        "Some one\n\ntwo|\n\nx",
+    );
+    check(
+        "Some |words",
+        |d| d.paste_plain("one\n").unwrap(),
+        "Some one|words",
+    );
+}
+
+#[test]
 fn pasted_cells_go_in_the_cells() {
     // Rows and columns are added when there is no room.
     let mut d = open("#table(\n  columns: 2,\n  [a], [b],\n  [c], [d|],\n)");

@@ -2659,7 +2659,11 @@ impl Document {
             let first = if alone(&typst) { "\n\n" } else { "" };
             let end = typst.rsplit("\n\n").next().unwrap_or_default();
             let closed = ["\n))", "\n```"].iter().any(|sign| typst.ends_with(sign));
-            let last = if closed || alone(end) { "\n\n" } else { "" };
+            let last = if closed || alone(end) || whole_paragraphs(plain) {
+                "\n\n"
+            } else {
+                ""
+            };
             format!("{first}{typst}{last}")
         });
         if let Some(typst) = &typst
@@ -2683,6 +2687,26 @@ impl Document {
 
     /// Pastes text from another program: every line is a paragraph.
     pub fn paste_plain(&mut self, text: &str) -> Outcome {
+        self.as_one_step(|d| {
+            d.paste_lines(text)?;
+            d.end_pasted(text)
+        })
+    }
+
+    /// Whole paragraphs do not take in the last one the words that they were pasted before.
+    fn end_pasted(&mut self, plain: &str) -> Outcome {
+        if !whole_paragraphs(plain) || self.in_raw().is_some() {
+            return Ok(());
+        }
+        let root = LinkedNode::new(self.source.root());
+        let at = self.caret;
+        if starts_line(&root, at) || ends_line(&root, at) || ends_paragraph(&root, at) {
+            return Ok(());
+        }
+        self.enter()
+    }
+
+    fn paste_lines(&mut self, text: &str) -> Outcome {
         if let Some(result) = self.raw_insert(text, false) {
             return result;
         }
@@ -7642,6 +7666,12 @@ fn line_start(root: &LinkedNode, mark: &Range<usize>) -> usize {
         .and_then(|l| marker_before(root, &l))
         .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
         .map_or(mark.start, |m| m.offset())
+}
+
+/// Whether a text of another program is of more paragraphs, with the end of the last one.
+fn whole_paragraphs(plain: &str) -> bool {
+    let lines = ['\n', '\r'];
+    plain.ends_with(lines) && plain.trim().contains(lines)
 }
 
 /// Whether a paragraph would start at `pos`.

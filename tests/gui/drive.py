@@ -2549,6 +2549,26 @@ def included(session: Session) -> None:
         assert "hi" not in river.read_text(), river.read_text()
         assert "Water from the" in river.read_text(), river.read_text()
         assert main.read_text() == texts[main], "the wrong file changed"
+        # What is left of it is carried to the next chapter, and one Undo brings it back.
+        before = [file.read_text() for file in (river, mill)]
+        session.double_click(265, y)
+        session.drag((265, y), (270, y + 88))
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert "Water" not in river.read_text() and "Water" in mill.read_text(), mill.read_text()
+        session.key("Control_L", "z")
+        time.sleep(0.4)
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert [file.read_text() for file in (river, mill)] == before
+        # A selection that goes on the next chapter has all of this one, up to its end.
+        session.click(600, y)
+        session.drag((300, y), (270, y + 88))
+        session.type("Z")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert river.read_text().rstrip().endswith("Z") and ".q" not in river.read_text(), river.read_text()
+        assert mill.read_text() == before[1], mill.read_text()
         assert program.poll() is None, "the program crashed"
     finally:
         program.terminate()

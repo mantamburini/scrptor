@@ -1414,7 +1414,12 @@ impl Editor {
                     .pressed()
                     .filter(|from| doc.anchor() == from.start || doc.anchor() == from.end);
                 let from = from.unwrap_or(doc.anchor()..doc.anchor());
-                match layout.map.hit(doc.text(), page, px, py) {
+                // On the text of another file the selection stops at the edge of this one.
+                let hit = match &to {
+                    Some(Some(to)) if to.is_empty() => Some(Hit::Text(to.start)),
+                    _ => layout.map.hit(doc.text(), page, px, py),
+                };
+                match hit {
                     _ if to.as_ref().is_some_and(|to| {
                         to.as_ref()
                             .is_none_or(|to| !to.is_empty() || !from.is_empty())

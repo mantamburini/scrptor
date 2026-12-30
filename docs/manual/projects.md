@@ -25,7 +25,7 @@ The title has the name of the main file; under it there are the folder and, if i
 
 A click on the text of another file, or the arrows from the end of one to the next, take the caret there: from then on, what is written goes in that file. The page does not move. **Ctrl+Home** and **Ctrl+End** go to the first and to the last words of the book.
 
-- A selection stays inside one file.
+- A selection stays inside one file. The selected text can be dragged to another one.
 - **Undo** and **Redo** follow the order in which things were done, in whatever file, and go where the change is.
 - The arrows pass over an empty chapter, because there is nothing of it on the page.
 - Two windows never have the same file: opening a chapter of a book already open goes there.

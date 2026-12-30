@@ -267,11 +267,18 @@ impl Editor {
             return;
         }
         if self.hand.carrying.get() {
-            self.view.set_cursor_from_name(Some("grabbing"));
             // The caret shows where the text would go.
-            if let Some((_, spot)) = self.place_at(x, y) {
+            let here = self.place_at(x, y).map(|(_, spot)| spot);
+            let spot = here.or_else(|| self.place_elsewhere(x, y).map(|(.., spot)| spot));
+            let cursor = if spot.is_some() {
+                "grabbing"
+            } else {
+                "no-drop"
+            };
+            self.view.set_cursor_from_name(Some(cursor));
+            if spot.is_some() {
                 let selected = self.document.borrow().selected_ranges();
-                self.view.set_caret(Some(spot), selected);
+                self.view.set_caret(spot, selected);
             }
             return;
         }
@@ -334,9 +341,36 @@ impl Editor {
             return;
         }
         let copy = state.contains(gdk::ModifierType::CONTROL_MASK);
-        match self.place_at(x, y) {
-            Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
-            None => self.after_move(),
+        match self.place_elsewhere(x, y) {
+            Some((file, pos, _)) => self.carry_to(&file, pos, copy),
+            None => match self.place_at(x, y) {
+                Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
+                None => self.after_move(),
+            },
+        }
+    }
+
+    /// Carries the selection to another file of the project, as one thing to undo.
+    fn carry_to(&self, file: &Path, pos: usize, copy: bool) {
+        let mut done = false;
+        let mut taken = None;
+        self.together(|| {
+            self.edit(|d| {
+                taken = Some(d.take(copy)?);
+                Ok(())
+            });
+            if let Some(carried) = &taken
+                && self.activate(file)
+            {
+                self.edit(|d| {
+                    let outcome = d.put(pos, carried);
+                    done = outcome.is_ok();
+                    outcome
+                });
+            }
+        });
+        if !done && !copy && taken.is_some() {
+            self.undo();
         }
     }
 
@@ -412,6 +446,29 @@ impl Editor {
         let document = self.document.borrow();
         let object = |code: &Range<usize>| document.is_object(code);
         layout.map.reached(document.text(), page, (x, y), object)
+    }
+
+    /// The place under a point in another file of the project, and where it is on the page.
+    fn place_elsewhere(&self, x: f64, y: f64) -> Option<(PathBuf, usize, scrptor::map::Spot)> {
+        let layout = self.view.layout()?;
+        let (page, x, y) = self.view.page_at(x, y)?;
+        let (file, hit) = layout.hit(self.document.borrow().text(), page, x, y)?;
+        let Hit::Text(pos) = hit else {
+            return None;
+        };
+        if file == layout.active() {
+            return None;
+        }
+        let other = layout.for_file(&file)?;
+        let near = scrptor::map::Spot {
+            page,
+            x,
+            top: y,
+            bottom: y,
+        };
+        let text = layout.text_of(&file)?;
+        let spot = other.map.locate(&text, pos, Some(near)).unwrap_or(near);
+        Some((file, pos, spot))
     }
 
     /// The place of the text under a point, and where it is on the page.

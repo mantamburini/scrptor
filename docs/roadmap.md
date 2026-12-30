@@ -380,3 +380,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | A right click with the menu already open opens it at the new place: before, it only closed it. |
 | 2026-12-31 | 1.4, 2.9 | On pages with columns a click beside a title goes to the title, and one between the columns or in the margin to the closest column: before, a selection that went a little out of its column jumped up to the title. |
 | 2026-12-31 | 1.4 | The first word of an item or of a heading, carried elsewhere with the mouse, leaves the item or the heading as it is; the first word of a paragraph no longer takes the first letter of the next one with it. |
+| 2026-12-31 | 4.6 | The selected text is dragged from a file of a book to another, and one Undo brings it back. A selection that goes on the text of another file has all of its own up to the edge: before, it stopped in the middle of the last line. |
+| 2026-12-31 | 1.2 | Whole paragraphs copied from another program and pasted before other words stay paragraphs: before, the last one was joined to the words that followed. |

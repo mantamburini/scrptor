@@ -17,7 +17,7 @@
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
 - In a project of more files on pages with more columns, the up and down arrows can jump over a chapter that starts in the next column of the same page. A click reaches it.
-- In a project a selection stays inside one file and text is not dragged from one file to another.
+- In a project a selection stays inside one file: it stops at the start or at the end of it.
 - A chapter that is included twice in the same book has its second copy changed with the first.
 - A screen reader gets the words of the page, not what is made by code: images, formulas and their descriptions. It is not told either which words are headings, or bold.
 - Only tried on Linux, with text that runs from left to right.

@@ -224,6 +224,25 @@ impl PageMap {
             .map(|(_, file)| file)
     }
 
+    /// Where a selection that goes on the text of another file stops: at the end of this
+    /// one or at its start; nowhere if the other one is in the middle of it.
+    fn edge_towards(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let own = self.pages.iter().enumerate();
+        let own = own.flat_map(|(page, cells)| cells.iter().map(move |c| (page, c)));
+        let own = own.filter(|(_, c)| in_text(c));
+        let last = own.clone().max_by_key(|(_, c)| c.range.end)?;
+        let first = own.min_by_key(|(_, c)| c.range.start)?;
+        // On the same page the text can go on in the next column.
+        let far = |c: &Cell| 4.0 * (c.x1 - c.x0).max(c.bottom - c.top);
+        if page > last.0 || page == last.0 && (y > last.1.bottom || x > last.1.x1 + far(last.1)) {
+            return Some(last.1.range.end);
+        }
+        if page < first.0 || page == first.0 && (y < first.1.top || x < first.1.x0 - far(first.1)) {
+            return Some(first.1.range.start);
+        }
+        None
+    }
+
     /// The other files with something on a page between two heights, if given.
     pub(crate) fn foreign_between(
         &self,
@@ -491,6 +510,9 @@ impl PageMap {
         (x, y): (f32, f32),
         object: impl Fn(&Range<usize>) -> bool,
     ) -> Option<Range<usize>> {
+        if self.foreign_near(page, x, y).is_some() {
+            return self.edge_towards(page, x, y).map(|at| at..at);
+        }
         let hit = match self.hit(text, page, x, y)? {
             Hit::Code(code) if object(&code) => return Some(code),
             Hit::File(_) => return None,
