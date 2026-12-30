@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 (30 December 2026)
 
 First version. On Linux, in English and Italian.
 
