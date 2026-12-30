@@ -3817,6 +3817,24 @@ fn words_typed_after_a_comment_are_seen() {
 }
 
 #[test]
+fn a_list_starts_from_another_number() {
+    let mut d = open("+ a\n+ b|\n  + in\n+ c\n\nText");
+    assert_eq!(d.list_start(), Some(1));
+    d.set_list_start(5).unwrap();
+    assert_eq!(d.text(), "5. a\n+ b\n  + in\n+ c\n\nText");
+    assert_eq!(d.list_start(), Some(5));
+    d.set_list_start(1).unwrap();
+    assert_eq!(d.text(), "+ a\n+ b\n  + in\n+ c\n\nText");
+    let mut d = open("+ a\n  + in|\n+ c");
+    d.set_list_start(3).unwrap();
+    assert_eq!(d.text(), "+ a\n  3. in\n+ c");
+    let mut d = open("1. a|\n2. b");
+    d.set_list_start(7).unwrap();
+    assert_eq!(d.text(), "7. a\n8. b");
+    assert!(open("- a|").set_list_start(2).is_err());
+}
+
+#[test]
 fn an_empty_aligned_line_goes_away_alone() {
     let delete = |d: &mut Document| _ = d.delete_forward();
     let backspace = |d: &mut Document| _ = d.backspace();

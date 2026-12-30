@@ -74,6 +74,10 @@ struct Editor {
     window: adw::ApplicationWindow,
     title: adw::WindowTitle,
     view: PageView,
+    /// The bars above and below, which go away with the whole screen.
+    bars: adw::ToolbarView,
+    /// The line of the caret stays in the middle of the window.
+    typewriter: Cell<bool>,
     scroller: gtk::ScrolledWindow,
     status: gtk::Label,
     /// Page and words, at the bottom right.
@@ -464,6 +468,7 @@ impl Editor {
         ));
 
         let content = adw::ToolbarView::new();
+        let bars = content.clone();
         content.add_top_bar(&header);
         content.add_top_bar(&toolbar);
         let find_bar = FindBar::new();
@@ -500,6 +505,8 @@ impl Editor {
             window,
             title,
             view,
+            bars,
+            typewriter: Cell::new(false),
             scroller,
             status,
             counts,
@@ -779,6 +786,13 @@ impl Editor {
             // Before the window has its size, everything seems out of view.
             if scroll && adjustment.page_size() > f64::from(rect.height()) + 96.0 {
                 let (top, bottom) = (f64::from(rect.y()), f64::from(rect.y() + rect.height()));
+                // Not under the pointer, which would no longer be on the same words.
+                if self.typewriter.get() && !self.hand.is_down() {
+                    let half = adjustment.page_size() / 2.0;
+                    adjustment.set_upper(adjustment.upper().max(top + half));
+                    adjustment.set_value((top - half).max(0.0));
+                    return;
+                }
                 // Pages just added are not measured yet: allow for them.
                 adjustment.set_upper(adjustment.upper().max(bottom + 48.0));
                 adjustment.clamp_page((top - 48.0).max(0.0), bottom + 48.0);
@@ -1205,6 +1219,10 @@ impl Editor {
         if self.context_menu.is_mapped() {
             return glib::Propagation::Proceed;
         }
+        if key == gdk::Key::Escape && self.window.is_fullscreen() {
+            self.window.unfullscreen();
+            return glib::Propagation::Stop;
+        }
         let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
         let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
         match key {
@@ -1508,6 +1526,48 @@ impl Editor {
             }
         });
         self.window.add_action(&correct);
+        let typewriter = gio::SimpleAction::new_stateful("typewriter", None, &false.to_variant());
+        let editor = Rc::downgrade(self);
+        typewriter.connect_activate(move |action, _| {
+            if let Some(editor) = editor.upgrade() {
+                let on = !editor.typewriter.get();
+                editor.typewriter.set(on);
+                action.set_state(&on.to_variant());
+                editor.show_caret(true);
+            }
+        });
+        self.window.add_action(&typewriter);
+        add("fullscreen", |e| match e.window.is_fullscreen() {
+            true => e.window.unfullscreen(),
+            false => e.window.fullscreen(),
+        });
+        let editor = Rc::downgrade(self);
+        self.window.connect_fullscreened_notify(move |window| {
+            if let Some(editor) = editor.upgrade() {
+                editor.bars.set_reveal_top_bars(!window.is_fullscreen());
+                editor.bars.set_reveal_bottom_bars(!window.is_fullscreen());
+            }
+        });
+        // With the whole screen they come back when the pointer goes to the top.
+        let motion = gtk::EventControllerMotion::new();
+        motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let editor = Rc::downgrade(self);
+        motion.connect_motion(move |_, _, y| {
+            if let Some(editor) = editor.upgrade()
+                && editor.window.is_fullscreen()
+            {
+                let shown = editor.bars.reveals_top_bars();
+                let height = f64::from(editor.bars.top_bar_height());
+                let find = editor.find_bar.root.reveals_child();
+                let near = y < 4.0 || shown && y < height + 24.0;
+                editor.bars.set_reveal_top_bars(find || near);
+            }
+        });
+        self.window.add_controller(motion);
+        add("list-start", |e| {
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.choose_list_start().await });
+        });
         add("outline", |e| {
             let open = !e.outline.root.is_visible();
             e.outline.root.set_visible(open);
@@ -1979,6 +2039,34 @@ impl Editor {
         }
     }
 
+    async fn choose_list_start(&self) {
+        let Some(now) = self.document.borrow().list_start() else {
+            self.status.set_text(&tr("list-none"));
+            return;
+        };
+        let number = adw::SpinRow::with_range(0.0, 9999.0, 1.0);
+        setup::enter_applies(&number);
+        number.set_title(&tr("list-first"));
+        number.set_value(now as f64);
+        let group = adw::PreferencesGroup::new();
+        group.add(&number);
+        let dialog = adw::AlertDialog::new(Some(&tr("list-title")), None);
+        dialog.set_extra_child(Some(&group));
+        dialog.add_responses(&[
+            ("cancel", &tr("answer-cancel")),
+            ("apply", &tr("link-apply")),
+        ]);
+        dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("apply"));
+        dialog.set_close_response("cancel");
+        dialog.set_focus(Some(&number));
+        if dialog.choose_future(Some(&self.window)).await == "apply" {
+            number.update();
+            self.edit(|d| d.set_list_start(number.value() as usize));
+        }
+        self.view.grab_focus();
+    }
+
     async fn edit_column_width(&self) {
         let Some(now) = self.document.borrow().column_width() else {
             self.status.set_text(&tr("table-none"));
@@ -2440,11 +2528,13 @@ impl Editor {
                 .set(doc.selection().map_or(doc.caret(), |s| s.start));
             doc.copy().map(|c| c.plain).filter(|t| !t.contains('\n'))
         };
+        self.bars.set_reveal_top_bars(true);
         self.find_bar.open(replacing, selected.as_deref());
     }
 
     fn close_find(&self) {
         self.find_bar.root.set_reveal_child(false);
+        self.bars.set_reveal_top_bars(!self.window.is_fullscreen());
         self.view.grab_focus();
     }
 

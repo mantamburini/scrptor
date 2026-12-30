@@ -67,6 +67,7 @@ fn lists() -> gio::Menu {
         ("menu-numbered", "win.numbered"),
         ("menu-deeper", "win.deeper"),
         ("menu-shallower", "win.shallower"),
+        ("menu-list-start", "win.list-start"),
         ("menu-quote", "win.quote"),
     ])
 }
@@ -239,6 +240,8 @@ pub fn bar() -> gio::Menu {
         None,
         &section(&[
             ("menu-outline", "win.outline"),
+            ("menu-typewriter", "win.typewriter"),
+            ("menu-fullscreen", "win.fullscreen"),
             ("menu-spelling", "win.spelling"),
             ("menu-code", "win.code"),
         ]),

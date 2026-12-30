@@ -152,6 +152,7 @@ const COMMANDS: &[Command] = &[
         d.move_word(true, false);
         _ = d.set_format(&format)
     }),
+    ("list from", |d, _| _ = d.set_list_start(4)),
     ("split", |d, _| _ = d.change_table(TableChange::Split)),
     ("column width", |d, _| _ = d.set_column_width("2cm")),
     ("column right", |d, _| _ = d.align_columns("right")),
@@ -462,7 +463,10 @@ fn judge(
         }
         "backspace" | "delete" if selected.is_none() => {
             // The box made by a function of the document is not left with its words.
-            let boxed = name == "backspace" && old_text[..old_caret].trim_end().ends_with('[');
+            // Nor does a line come in the comment above it.
+            let above = old_text[..old_caret].trim_end();
+            let comment = above.lines().last().is_some_and(|l| l.starts_with("//"));
+            let boxed = name == "backspace" && (above.ends_with('[') || comment);
             if doc.text() == old_text
                 && doc.selection().is_none()
                 && doc.caret() == old_caret

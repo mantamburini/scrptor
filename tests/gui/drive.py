@@ -874,6 +874,45 @@ def columns_of_a_table(session: Session) -> None:
         program.wait(5)
 
 
+def whole_screen(session: Session) -> None:
+    """Full screen without bars, the line being written in the middle, a list from 5."""
+    document = OUT / "screen.typ"
+    document.write_text("+ first\n+ second\n" + "\nmore\n" * 60)
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Home")
+        session.hold("Alt_L", "o")
+        time.sleep(0.5)
+        session.key("f")
+        time.sleep(0.8)
+        session.key("Control_L", "a")
+        session.type("5")
+        session.key("Return")
+        time.sleep(0.8)
+        session.key("F11")
+        time.sleep(1)
+        session.picture(program, "61-full-screen.png")
+        session.key("Escape")
+        time.sleep(1)
+        session.hold("Alt_L", "v")
+        time.sleep(0.5)
+        session.key("t")
+        time.sleep(0.5)
+        for _ in range(28):
+            session.key("Down")
+        session.type("here")
+        time.sleep(0.5)
+        session.picture(program, "62-typewriter.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text.startswith("5. first\n+ second\n"), repr(text[:40])
+        assert "here" in text, "the keyboard was lost"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def mouse_gestures(session: Session) -> None:
     """Words carried, selected by double click and dragging, pasted with the middle button."""
     document = OUT / "gestures.typ"
@@ -1537,7 +1576,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

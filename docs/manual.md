@@ -120,6 +120,7 @@ The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn 
 
 - **Enter** adds an item; on an empty one it goes up one level, or ends the list. After a description (`/ Term: words`) it starts a paragraph.
 - **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In the **Format** menu they are **Move to a Deeper Level** and **Move Back a Level**.
+- **Number From…** in the same menu makes a numbered list start from another number, for example to go on with the one above after some text.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.
 
@@ -260,6 +261,8 @@ Code, formulas, abbreviations in capitals and words with digits are not checked.
 
 **View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
 
+**View > Full Screen** (F11) leaves only the page: the bars come back when the pointer goes to the top, and Esc or F11 end it. **View > Typewriter Scrolling** keeps the line that is being written in the middle of the window.
+
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
 
 ## Documents in more files
@@ -309,6 +312,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Shift+T | new from template |
 | F7 | check spelling |
 | F9 | document outline |
+| F11 | full screen |
 | Ctrl+D | font, size and colour |
 | Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | align left, centre, right, justify |
 | Menu, Shift+F10 | menu of the right button |

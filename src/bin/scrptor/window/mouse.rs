@@ -17,6 +17,14 @@ pub(super) struct Hand {
     /// The frame of the image with the corner under the button: at the right, at the
     /// bottom.
     corner: Cell<Option<([f32; 4], bool, bool)>>,
+    /// The button is pressed.
+    down: Cell<bool>,
+}
+
+impl Hand {
+    pub(super) fn is_down(&self) -> bool {
+        self.down.get()
+    }
 }
 
 impl Editor {
@@ -119,6 +127,7 @@ impl Editor {
 
     fn press(self: &Rc<Self>, clicks: i32, x: f64, y: f64, state: gdk::ModifierType) {
         self.view.grab_focus();
+        self.hand.down.set(true);
         let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
         self.hand.origin.take();
         self.hand.pointer.set(None);
@@ -221,6 +230,7 @@ impl Editor {
 
     fn release(self: &Rc<Self>, x: f64, y: f64, state: gdk::ModifierType) {
         let dragged = self.hand.pointer.take().is_some();
+        self.hand.down.set(false);
         self.view.set_cursor_from_name(Some("text"));
         if let Some(corner) = self.hand.corner.take() {
             self.view.set_resized(None);

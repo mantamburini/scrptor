@@ -45,6 +45,7 @@ fn main() -> glib::ExitCode {
             ("win.find-next", "<Ctrl>g"),
             ("win.find-previous", "<Ctrl><Shift>g"),
             ("win.outline", "F9"),
+            ("win.fullscreen", "F11"),
             ("win.spelling", "F7"),
             ("win.code", "<Ctrl><Shift>k"),
             ("win.left", "<Ctrl>l"),

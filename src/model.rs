@@ -6,6 +6,7 @@
 mod cells;
 mod dragging;
 mod letters;
+mod lists;
 mod marks;
 pub use marks::Format;
 mod moving;
