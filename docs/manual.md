@@ -52,6 +52,8 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
 
+**Pasting from other programs** takes the words, not their fonts: every line is a paragraph, the lines that start with `•` are a list and the cells of a spreadsheet are a table. What was copied in Scrptor keeps its format.
+
 In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25cm)`. Typst has no double spaces: pressing Space more than once has no effect.
 
 ### When something does not work
@@ -242,6 +244,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+W | close |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
+| Home, End | start and end of the line, or of the line in a cell |
 | Ctrl+A | select all |
 | Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
 | Ctrl+., Ctrl+, | superscript, subscript |

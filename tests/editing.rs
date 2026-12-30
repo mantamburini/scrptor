@@ -90,13 +90,16 @@ const COMMANDS: &[Command] = &[
         go(d, l, true, |l, t, s| l.map.vertical(t, s, s.x, true))
     }),
     ("home", |d, l| {
-        go(d, l, false, |l, t, s| l.map.line_edge(t, s, false))
+        let part = d.text_around();
+        go(d, l, false, |l, t, s| l.map.line_edge(t, s, false, &part))
     }),
     ("end", |d, l| {
-        go(d, l, false, |l, t, s| l.map.line_edge(t, s, true))
+        let part = d.text_around();
+        go(d, l, false, |l, t, s| l.map.line_edge(t, s, true, &part))
     }),
     ("select home", |d, l| {
-        go(d, l, true, |l, t, s| l.map.line_edge(t, s, false))
+        let part = d.text_around();
+        go(d, l, true, |l, t, s| l.map.line_edge(t, s, false, &part))
     }),
     ("ctrl home", |d, _| d.move_to_edge(false, false)),
     ("ctrl end", |d, _| d.move_to_edge(true, false)),

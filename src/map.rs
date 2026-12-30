@@ -223,6 +223,17 @@ impl PageMap {
 
     /// The same, without considering other files.
     fn own_hit(&self, text: &str, page: usize, x: f32, y: f32) -> Option<Hit> {
+        self.hit_within(text, page, (x, y), &(0..text.len()))
+    }
+
+    /// The same, among the letters that are in a part of the text.
+    fn hit_within(
+        &self,
+        text: &str,
+        page: usize,
+        (x, y): (f32, f32),
+        part: &Range<usize>,
+    ) -> Option<Hit> {
         let cells = self.pages.get(page)?;
         let inside = |c: &&Cell| c.x0 <= x && x < c.x1 && c.top <= y && y < c.bottom;
         if let Some(cell) = cells.iter().rev().filter(|c| !c.editable).find(inside)
@@ -262,7 +273,7 @@ impl PageMap {
         };
         let cell = cells
             .iter()
-            .filter(|c| c.editable)
+            .filter(|c| c.editable && part.start <= c.range.start && c.range.end <= part.end)
             .min_by(|a, b| distance(a).partial_cmp(&distance(b)).expect("finite"))?;
         let ratio = ((x - cell.x0) / (cell.x1 - cell.x0).max(0.01)).clamp(0.0, 1.0);
         let slice = text.get(cell.range.clone())?;
@@ -350,11 +361,18 @@ impl PageMap {
             .map(|c| c.range.start)
     }
 
-    /// The offset at the start or end of the visual line.
-    pub fn line_edge(&self, text: &str, from: Spot, end: bool) -> Option<usize> {
+    /// The offset at the start or end of the visual line, in a part of the text: the lines
+    /// of other cells of a table are at the same height.
+    pub fn line_edge(
+        &self,
+        text: &str,
+        from: Spot,
+        end: bool,
+        part: &Range<usize>,
+    ) -> Option<usize> {
         // Far off the page, but not so far that distances lose precision.
         let x = if end { 1.0e5 } else { -1.0e5 };
-        match self.own_hit(text, from.page, x, (from.top + from.bottom) / 2.0)? {
+        match self.hit_within(text, from.page, (x, (from.top + from.bottom) / 2.0), part)? {
             Hit::Text(offset) => Some(offset),
             _ => None,
         }

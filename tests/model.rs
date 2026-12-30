@@ -2318,6 +2318,31 @@ fn no_line_before_the_code_that_starts_a_block() {
 }
 
 #[test]
+fn cells_and_lists_of_other_programs() {
+    let paste = |text: &'static str| move |d: &mut Document| d.paste_plain(text).unwrap();
+    let across = "#show figure.where(kind: table): set block(breakable: true)\n\n";
+    check(
+        "a|",
+        paste("Name\tPrice\nTea *\t1,20\n"),
+        &format!(
+            "{across}a\n\n#figure(table(\n  columns: 2,\n  [Name], [Price],\n  [Tea \\*], [1,20],\n))\n\n|"
+        ),
+    );
+    check("a |b", paste("one\ttwo"), "a one two|b");
+    check(
+        "a\n\n|~",
+        paste("Text:\n•\tone\no\ttwo\n•\tthree\nEnd\n1.\tfirst\n2.\tsecond"),
+        "a\n\nText:\n\n- one\n  - two\n- three\n\nEnd\n\n+ first\n+ second|",
+    );
+    check("|", paste("• one\n• two\n"), "- one\n- two|");
+    check(
+        "|",
+        paste("- one\n2 two\n1. x"),
+        "\\- one\n\n2 two\n\n1\\. x|",
+    );
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

@@ -194,6 +194,12 @@ impl Document {
 
     // ---------------------------------------------------------------- caret
 
+    /// The cell, the note or the like that the caret is in, or the whole document.
+    pub fn text_around(&self) -> Range<usize> {
+        let root = LinkedNode::new(self.source.root());
+        content_around(&root, &(self.caret..self.caret)).range()
+    }
+
     /// Moves the caret, keeping the anchor if `extend`.
     pub fn set_caret(&mut self, pos: usize, extend: bool) {
         let mut pos = pos.min(self.text().len());
@@ -1822,8 +1828,34 @@ impl Document {
         Ok(copied)
     }
 
+    /// Pastes the cells of a spreadsheet as a table, in a figure as the other ones.
+    fn paste_cells(&mut self, rows: &[Vec<&str>]) -> Outcome {
+        let mut code = format!("#figure(table(\n  columns: {},\n", rows[0].len());
+        for row in rows {
+            let cells: Vec<_> = row
+                .iter()
+                .map(|cell| format!("[{}]", escape_all(cell.trim())))
+                .collect();
+            code += &format!("  {},\n", cells.join(", "));
+        }
+        code += "))";
+        self.as_one_step(|d| {
+            if d.selection().is_some() {
+                d.delete_selection()?;
+            }
+            d.insert_block(&code)?;
+            d.break_tables()
+        })
+    }
+
     /// Pastes text from another program: every line is a paragraph.
     pub fn paste_plain(&mut self, text: &str) -> Outcome {
+        if let Some(rows) = spreadsheet(text)
+            && !self.in_table()
+            && self.paste_cells(&rows).is_ok()
+        {
+            return Ok(());
+        }
         self.as_one_step(|d| {
             if d.selection().is_some() {
                 d.delete_selection()?;
@@ -1846,15 +1878,42 @@ impl Document {
             let mut line = head[head.rfind(['\n', '[']).map_or(0, |i| i + 1)..].to_owned();
             let mut out = String::new();
             let mut first = true;
+            // The lists of other programs are lists here too, on lines of their own.
+            let mut signs: Vec<&str> = Vec::new();
+            let lists = close.is_empty()
+                && starts_line(&root, pos)
+                && ends_line(&root, pos)
+                && left
+                    .as_ref()
+                    .is_none_or(|l| marker_before(&root, l).is_none());
             for paragraph in text.split(['\n', '\r', '\u{2029}']) {
                 if paragraph.trim().is_empty() && !(first && !text.contains('\n')) {
                     continue;
                 }
+                let item = list_item(paragraph).filter(|_| lists);
                 if !first {
                     out.truncate(out.trim_end_matches(' ').len());
-                    out.push_str(&format!("{close}\n\n{open}"));
+                    let together = item.is_some() && !signs.is_empty();
+                    let end = if together { "\n" } else { "\n\n" };
+                    out.push_str(&format!("{close}{end}{open}"));
                     line.clear();
                 }
+                let paragraph = match item {
+                    Some((sign, words)) => {
+                        // Another sign is a deeper level, until the first comes back.
+                        let level = signs.iter().position(|s| *s == sign);
+                        let level = level.unwrap_or(signs.len());
+                        signs.truncate(level);
+                        signs.push(sign);
+                        out.push_str(&"  ".repeat(level));
+                        out.push_str(if sign == "1" { "+ " } else { "- " });
+                        words
+                    }
+                    None => {
+                        signs.clear();
+                        paragraph
+                    }
+                };
                 for ch in paragraph.chars() {
                     let ch = if ch == '\t' { ' ' } else { ch };
                     if ch.is_control() || (ch == ' ' && (line.is_empty() || line.ends_with(' '))) {
@@ -5117,6 +5176,41 @@ fn unpaired(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
     }
     fixes.sort_by_key(|e| e.range.start);
     fixes
+}
+
+/// The cells copied from a spreadsheet: lines with the same number of tabs.
+fn spreadsheet(text: &str) -> Option<Vec<Vec<&str>>> {
+    let rows: Vec<Vec<&str>> = text
+        .trim_end_matches(['\n', '\r'])
+        .lines()
+        .map(|line| line.split('\t').collect())
+        .collect();
+    let columns = rows.first()?.len();
+    let list = |row: &Vec<&str>| list_item(&row.join("\t")).is_some() || row[0].trim().is_empty();
+    (columns > 1
+        && rows.iter().all(|row| row.len() == columns)
+        && !(columns == 2 && rows.iter().all(list))
+        // A line with a tab in it is only a line.
+        && rows.len() > 1)
+        .then_some(rows)
+}
+
+/// The sign and the words of a line that other programs write for an item of a list. All
+/// numbers have the same sign.
+fn list_item(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim_start();
+    let end = line.find(char::is_whitespace)?;
+    let (sign, rest) = line.split_at(end);
+    let number = sign
+        .strip_suffix(['.', ')'])
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let known = match rest.starts_with('\t') {
+        true => number || ["o", "-", "–", "·", "*", "§"].contains(&sign),
+        false => false,
+    };
+    let bullet = ["•", "◦", "▪", "‣", "●", "○", "■", "\u{f0b7}", "\u{f0a7}"].contains(&sign);
+    let words = rest.trim_start();
+    ((known || bullet) && !words.is_empty()).then_some((if number { "1" } else { sign }, words))
 }
 
 /// Part of a text can have only one bracket of a pair, which would be a mistake by itself:

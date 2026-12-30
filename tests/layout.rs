@@ -201,12 +201,26 @@ fn line_edges() {
     let mut engine = Engine::new(None);
     let doc = Document::new("first line \\\nsecond line");
     let layout = engine.layout(&doc).unwrap();
+    let all = 0..doc.text().len();
     let from = layout.map.locate(doc.text(), 3, None).unwrap();
-    assert_eq!(layout.map.line_edge(doc.text(), from, true), Some(10));
-    assert_eq!(layout.map.line_edge(doc.text(), from, false), Some(0));
+    assert_eq!(layout.map.line_edge(doc.text(), from, true, &all), Some(10));
+    assert_eq!(layout.map.line_edge(doc.text(), from, false, &all), Some(0));
     let from = layout.map.locate(doc.text(), 16, None).unwrap();
-    assert_eq!(layout.map.line_edge(doc.text(), from, false), Some(13));
-    assert_eq!(layout.map.line_edge(doc.text(), from, true), Some(24));
+    assert_eq!(
+        layout.map.line_edge(doc.text(), from, false, &all),
+        Some(13)
+    );
+    assert_eq!(layout.map.line_edge(doc.text(), from, true, &all), Some(24));
+
+    // In a table the line is the one of the cell.
+    let mut doc = Document::new("#table(columns: 3, [a], [b *c* d], [e])");
+    let map = engine.layout(&doc).unwrap().map;
+    for (at, first, last) in [(20, 20, 21), (28, 25, 32), (36, 36, 37)] {
+        doc.set_caret(at, false);
+        let from = map.locate(doc.text(), at, None).unwrap();
+        let edge = |end| map.line_edge(doc.text(), from, end, &doc.text_around());
+        assert_eq!((edge(false), edge(true)), (Some(first), Some(last)));
+    }
 }
 
 #[test]
@@ -540,7 +554,7 @@ fn the_caret_where_lines_are_broken() {
     while let Some((_, below)) = map.step(&text, line, line.x, true) {
         assert!(below.top > line.top);
         for end in [false, true] {
-            let offset = map.line_edge(&text, below, end).unwrap();
+            let offset = map.line_edge(&text, below, end, &(0..text.len())).unwrap();
             let edge = map.locate(&text, offset, Some(below)).unwrap();
             assert_eq!(edge.top, below.top, "{:?}", &text[start..offset]);
         }

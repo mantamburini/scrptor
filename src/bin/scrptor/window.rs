@@ -1069,7 +1069,8 @@ impl Editor {
                 let Some(spot) = self.view.caret() else {
                     return;
                 };
-                if let Some(target) = layout.map.line_edge(doc.text(), spot, end) {
+                let part = doc.text_around();
+                if let Some(target) = layout.map.line_edge(doc.text(), spot, end, &part) {
                     doc.set_caret(target, extend);
                 }
             }
