@@ -370,3 +370,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | An empty item left above is reached by the arrows and by a click: before, they jumped over it. |
 | 2026-12-30 | 1.11 | What is typed right after the title across the page, or after columns, is a paragraph of its own, not a line stuck to their code. |
 | 2026-12-30 | 1.11 | Bold, italic, size, colour and font go on in the next paragraph after Enter, as in word processors, also if they were chosen and nothing was typed yet; after a heading there is normal text. Before, they ended there, and a format not used left its signs in the file. |
+| 2026-12-30 | 1.11 | A word written right before or after a bold one no longer leaves `#strong[…]` in the file: when a space comes between them the stars are back. |
+| 2026-12-30 | 1.11 | After Undo of Ctrl+Backspace, Ctrl+Delete and Delete the caret is where it was and nothing is selected: before, the next letter took the place of the word that had just come back. |
+| 2026-12-30 | 1.11 | Shift+Enter and then Backspace give back the same words: before, a space was left between them. Delete at the end of a broken line joins the next one at once. |

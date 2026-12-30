@@ -417,6 +417,9 @@ pub fn is_after_block(root: &LinkedNode, pos: usize) -> bool {
                 && call_name(&n).is_some_and(|name| {
                     name == "columns" || (name == "place" && has_argument(&n, "scope"))
                 });
+            let columns = columns
+                && after(root, pos)
+                    .is_none_or(|l| l.kind().is_trivia() || l.kind() == SyntaxKind::RightBracket);
             return n.range().end == end && (columns || is_block_call(&n));
         }
         node = n.parent().cloned();

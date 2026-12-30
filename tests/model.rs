@@ -3211,7 +3211,7 @@ fn a_line_break_in_a_title_or_in_an_item() {
     check("- a\n  - b|c", line_break, "- a\n  - b \\ |c");
     check("/ A|B: c", line_break, "/ A \\ |B: c");
     check("/ A: b|c", line_break, "/ A: b \\ |c");
-    check("= A \\ |B", backspace, "= A |B");
+    check("= A \\ |B", backspace, "= A|B");
     check("- a\n\nB|C", line_break, "- a\n\nB \\\n|C");
 }
 
@@ -5469,4 +5469,51 @@ fn writing_after_the_title_across_the_page() {
     let title = "#place(top, scope: \"parent\", float: true)[= A]";
     check(&format!("{title}|"), typed("b"), &format!("{title}\n\nb|"));
     check("#columns(2)[A]|", typed("b"), "#columns(2)[A]\n\nb|");
+}
+
+#[test]
+fn bold_goes_back_to_its_signs() {
+    let word = |d: &mut Document| {
+        for c in ["n", "e", "w", " "] {
+            d.insert(c).unwrap();
+        }
+    };
+    check("a |*b* c", word, "a new |*b* c");
+    check("a |_b_ c", word, "a new |_b_ c");
+    let second_thought = |d: &mut Document| {
+        d.insert("x").unwrap();
+        d.backspace().unwrap();
+    };
+    check("a |*b* c", second_thought, "a |*b* c");
+    check("a *b*| c", second_thought, "a *b|* c");
+    // What was written so by others stays.
+    check("a|#strong[b] c", typed(" "), "a |#strong[b] c");
+}
+
+#[test]
+fn undo_leaves_the_caret_where_it_was() {
+    let back = |command: fn(&mut Document) -> Result<(), Refusal>| {
+        move |d: &mut Document| {
+            command(d).unwrap();
+            d.undo();
+            assert_eq!(d.selection(), None);
+        }
+    };
+    let word = |d: &mut Document| d.delete_word(false);
+    check("one two|", back(word), "one two|");
+    let word = |d: &mut Document| d.delete_word(true);
+    check("one |two", back(word), "one |two");
+    check("= A|\n\nb", back(Document::delete_forward), "= A|\n\nb");
+}
+
+#[test]
+fn backspace_after_a_line_break_joins_the_lines() {
+    let twice = |d: &mut Document| {
+        d.line_break().unwrap();
+        d.backspace().unwrap();
+    };
+    for text in ["ab|", "ab|cd", "= ab|", "- ab|cd"] {
+        check(text, twice, text);
+    }
+    check("ab| \\\ncd", delete, "ab|cd");
 }

@@ -863,6 +863,10 @@ impl Document {
     /// Deletes to the start or to the end of the word; at the edge of a paragraph, as
     /// the key alone does.
     pub fn delete_word(&mut self, forward: bool) -> Outcome {
+        self.from_the_caret(|d| d.delete_one_word(forward))
+    }
+
+    fn delete_one_word(&mut self, forward: bool) -> Outcome {
         if self.selection().is_some() {
             return self.delete_selection();
         }
@@ -2025,7 +2029,7 @@ impl Document {
                 && sign.kind() == SyntaxKind::Linebreak
                 && !breaks
             {
-                start = sign.offset();
+                start = text[..sign.offset()].trim_end_matches(' ').len();
             }
             if breaks {
                 // Joining with code would change its meaning.
@@ -2052,7 +2056,8 @@ impl Document {
                 if let Some(p) = previous
                     && p.kind() == SyntaxKind::Linebreak
                 {
-                    start = p.offset();
+                    // The space before the sign was only for the sign.
+                    start = text[..p.offset()].trim_end_matches(' ').len();
                 }
                 // An empty line goes away as a whole.
                 if let Some(line) = empty_line(&root, start) {
@@ -2149,6 +2154,26 @@ impl Document {
 
     /// Delete key.
     pub fn delete_forward(&mut self) -> Outcome {
+        self.from_the_caret(Self::delete_next)
+    }
+
+    /// After Undo the caret is where the command was given, with nothing selected: what is
+    /// typed next must not take the place of the words that came back.
+    fn from_the_caret(&mut self, operation: impl FnOnce(&mut Self) -> Outcome) -> Outcome {
+        if self.selection().is_some() {
+            return operation(self);
+        }
+        let (origin, depth) = (self.caret, self.undo.len());
+        operation(self)?;
+        if self.undo.len() == depth + 1
+            && let Some(last) = self.undo.last_mut()
+        {
+            last.before = (origin, origin);
+        }
+        Ok(())
+    }
+
+    fn delete_next(&mut self) -> Outcome {
         self.beside_raw();
         if let Some(result) = self.raw_delete(true) {
             return result;
@@ -2168,7 +2193,17 @@ impl Document {
             return Ok(());
         }
         let origin = self.caret;
-        let next = self.neighbour(true);
+        let mut next = self.neighbour(true);
+        // The space before the sign of a line break is part of the break.
+        let sign = after(
+            &LinkedNode::new(self.source.root()),
+            skip_spaces(self.text(), origin),
+        );
+        if let Some(sign) = sign.filter(|l| l.kind() == SyntaxKind::Linebreak) {
+            let end = sign.range().end;
+            let rest = self.text()[end..].trim_start();
+            next = next.max(self.text().len() - rest.len());
+        }
         if next == origin {
             // A note that ends the document.
             return self.select_code(origin).map_err(|_| Refusal::Nothing);
@@ -6684,6 +6719,63 @@ impl Document {
         self.undo.push(change);
     }
 
+    /// Bold and italic written with the name of their function, because there was a letter
+    /// next to them, go back to their signs when the letter is not there any more.
+    fn marks_back(&self, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+        let text = new.text();
+        let root = LinkedNode::new(new.root());
+        // Right before or right after what was just written, not in it.
+        let near = |outer: &Range<usize>| {
+            edits.iter().enumerate().any(|(i, edit)| {
+                let start = shift(edit.range.start, &edits[..i]);
+                start + edit.text.len() == outer.start || start == outer.end
+            })
+        };
+        for style in [Style::Bold, Style::Italic] {
+            let (Some(mark), name) = (style.mark(), format!("#{}[", style.function())) else {
+                continue;
+            };
+            // Only what the editor wrote: that of others stays as it is.
+            if !text.contains(&name) || !self.undo.iter().any(|c| c.new.contains(&name)) {
+                continue;
+            }
+            for w in styled_nodes(&root, style) {
+                let inside = &text[w.inner.clone()];
+                let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                if !text[w.outer.start..].starts_with(&name)
+                    || !near(&w.outer)
+                    || inside.is_empty()
+                    || inside.contains(mark)
+                    || inside.contains(['\n', '#', '/'])
+                    || inside.trim() != inside
+                    || letter(text[..w.outer.start].chars().next_back())
+                    || letter(text[w.outer.end..].chars().next())
+                {
+                    continue;
+                }
+                let edits = vec![
+                    Edit::new(w.outer.start..w.inner.start, mark),
+                    Edit::new(w.inner.end..w.outer.end, mark),
+                ];
+                let mut changed = new.clone();
+                apply(&mut changed, &edits);
+                let kind = match style {
+                    Style::Bold => SyntaxKind::Star,
+                    _ => SyntaxKind::Underscore,
+                };
+                let root = LinkedNode::new(changed.root());
+                let at = |pos: usize| after(&root, pos).is_some_and(|l| l.kind() == kind);
+                if at(w.outer.start)
+                    && at(w.outer.start + 1 + inside.len())
+                    && error_count(changed.root()) == error_count(new.root())
+                {
+                    return edits;
+                }
+            }
+        }
+        Vec::new()
+    }
+
     /// Fixes what an edit broke next to it: `*` and `_` stop being delimiters when
     /// they end up inside a word, and line starts can turn text into a list.
     fn repair(
@@ -6851,6 +6943,9 @@ impl Document {
                     fixes.push(Edit::new(sign..sign, "\\"));
                 }
             }
+        }
+        if fixes.is_empty() {
+            fixes = self.marks_back(new, edits);
         }
         if fixes.is_empty() {
             return fixes;
