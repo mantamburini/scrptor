@@ -129,6 +129,8 @@ class Session:
             shutil.rmtree(Path(self.env["XDG_DATA_HOME"]) / "scrptor", ignore_errors=True)
         program = subprocess.Popen([PROGRAM, *arguments], env=self.env)
         time.sleep(wait)
+        # Left on a menu, the pointer would open what is under it and take the letters.
+        self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (5000, 5000)))
         self.key("Shift_L")
         time.sleep(0.2)
         return program

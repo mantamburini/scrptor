@@ -76,7 +76,7 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/gui/accessible.py` | the real window without a mouse, and through the bus of the screen readers; the second is skipped where at-spi2-core is missing |
 | in `src/bin/scrptor/i18n.rs` | no label missing or unused, every command in the manual, different letters in each menu |
 
-The graphical tests need `mutter`, PyGObject and a development build. They do not touch the session of the user. They depend on timing: do not compile meanwhile. In the same session `covers` fails after `code_panel`, because the keyboard of the test session is left as if Shift were down: run it first, or alone.
+The graphical tests need `mutter`, PyGObject and a development build. They do not touch the session of the user. They depend on timing: do not compile meanwhile.
 
 The random tests run longer, or from another start, with `EDITING_SECONDS=60 EDITING_SEED=7 cargo test --test editing`. What they find is written as the list of commands that leads there.
 
