@@ -4,6 +4,7 @@
 //! whatever the editor does not understand is left exactly as it was.
 
 mod cells;
+mod dragging;
 mod letters;
 mod marks;
 mod moving;
@@ -1619,6 +1620,9 @@ impl Document {
         if self.selection().is_some() {
             return self.delete_selection();
         }
+        if let Some(outcome) = self.drop_empty_line(false) {
+            return outcome;
+        }
         let root = LinkedNode::new(self.source.root());
         let mut pos = self.caret;
         if in_code(&root, pos) {
@@ -1845,6 +1849,9 @@ impl Document {
         if self.selection().is_some() {
             return self.delete_selection();
         }
+        if let Some(outcome) = self.drop_empty_line(true) {
+            return outcome;
+        }
         let origin = self.caret;
         let next = self.neighbour(true);
         if next == origin {
@@ -1986,6 +1993,61 @@ impl Document {
         result
     }
 
+    /// Takes away the empty line that ends an aligned block, at the caret or before it:
+    /// what comes next stays as it is, and does not come in the block.
+    fn drop_empty_line(&mut self, forward: bool) -> Option<Outcome> {
+        let root = LinkedNode::new(self.source.root());
+        let text = self.text();
+        let (call, content) = if forward {
+            let around = |name| self.call_around(name);
+            around("align").or_else(|| around("par"))?
+        } else {
+            // The caret is at the start of the words after it.
+            let marker = before(&root, self.caret).and_then(|l| marker_before(&root, &l));
+            let start = marker.map_or(self.caret, |m| m.offset());
+            let end = text[..start].trim_end().len();
+            if !text[end..start].contains("\n\n") {
+                return None;
+            }
+            let call = before(&root, end)
+                .and_then(|bracket| bracket.parent()?.parent()?.parent().cloned())
+                .filter(|call| call.kind() == SyntaxKind::FuncCall && call.range().end == end)?;
+            (code_around(&call)?, body(&call)?.range())
+        };
+        let open = &text[call.start..content.start];
+        if !open.starts_with("#align(") && !open.starts_with("#par(") {
+            return None;
+        }
+        let words = &text[content.clone()];
+        let end = content.start + words.trim_end().len();
+        let blank = words.trim().is_empty();
+        if !blank && !text[end..content.end].contains("\n\n") {
+            return None;
+        }
+        let next = call.end + text[call.end..].len() - text[call.end..].trim_start().len();
+        let edit = if forward {
+            let inside = blank || self.caret > end && text[end..self.caret].contains("\n\n");
+            if !inside || next == text.len() || !text[call.end..next].contains("\n\n") {
+                return None;
+            }
+            if blank {
+                call.start..next
+            } else {
+                end..content.end
+            }
+        } else if blank {
+            call.start..next
+        } else {
+            end..content.end
+        };
+        let edits = vec![Edit::new(edit, "")];
+        let caret = match forward {
+            true => shift(skip_markers(&root, next), &edits),
+            false => shift(self.caret, &edits),
+        };
+        Some(self.commit(edits, Some(caret), false))
+    }
+
     /// The horizontal space the leaf is part of: it is deleted like a character.
     fn space_around(&self, leaf: &LinkedNode) -> Option<Range<usize>> {
         code_around(leaf).filter(|code| self.text()[code.clone()].starts_with("#h("))
@@ -2084,6 +2146,17 @@ impl Document {
         let Some(mut range) = self.selection() else {
             return Err(Refusal::Nothing);
         };
+        // Only the empty line at the end of an aligned block.
+        let bare = |c: char| c.is_whitespace() || "-+=".contains(c);
+        let selected = self.text()[range.clone()].trim_start();
+        if selected.starts_with("]\n\n") && selected[1..].chars().all(bare) {
+            let selected = (self.caret, self.anchor);
+            (self.caret, self.anchor) = (range.start, range.start);
+            if let Some(outcome) = self.drop_empty_line(true) {
+                return outcome;
+            }
+            (self.caret, self.anchor) = selected;
+        }
         let root = LinkedNode::new(self.source.root());
         // With the rules in between, the sign of the first line would stay alone.
         let space = before(&root, range.start).and_then(|l| marker_before(&root, &l));
@@ -2290,6 +2363,11 @@ impl Document {
             let last = if closed || alone(end) { "\n\n" } else { "" };
             format!("{first}{typst}{last}")
         });
+        if let Some(typst) = &typst
+            && let Some(outcome) = self.paste_in_cells(typst)
+        {
+            return outcome;
+        }
         match typst {
             Some(typst) => self.paste(&Copied {
                 plain: plain.to_owned(),
@@ -2402,7 +2480,11 @@ impl Document {
         if let Some(result) = self.raw_insert(&copied.plain, false) {
             return result;
         }
-        if let Some(outcome) = self.paste_in_cells(&copied.typst) {
+        // Cells, and not a whole table that was cut to go inside of one.
+        if copied.typst.starts_with("\n\n#")
+            && !copied.typst.starts_with("\n\n#figure(")
+            && let Some(outcome) = self.paste_in_cells(&copied.typst)
+        {
             return outcome;
         }
         let alone = copied.typst.trim();
@@ -2540,7 +2622,13 @@ impl Document {
                 head.chars().next_back(),
                 d.text()[pos..].chars().next(),
             );
-            if text.ends_with([')', ']']) {
+            let letter = |c: char| c.is_alphabetic() || c == '_';
+            if text.ends_with(").") || text.ends_with("].") {
+                // The name of a field, for Typst.
+                if d.text()[pos..].starts_with(letter) {
+                    text.insert(text.len() - 1, '\\');
+                }
+            } else if text.ends_with([')', ']']) {
                 // What follows must not look like a part of the code.
                 text.push_str(&close_call(d.text(), pos)[1..]);
             }

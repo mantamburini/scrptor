@@ -83,15 +83,21 @@ class Session:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
         time.sleep(0.4)
 
-    def double_click(self, x: float, y: float, times: int = 2) -> None:
+    def double_click(self, x: float, y: float, times: int = 2, drag_to=None) -> None:
         for dx, dy in [(-5000, -5000), (x, y)]:
             self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
             time.sleep(0.1)
-        for down in (True, False) * times:
+        for down in ((True, False) * times)[:-1]:
             self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, down)))
+        if drag_to:
+            for _ in range(10):
+                step = ((drag_to[0] - x) / 10, (drag_to[1] - y) / 10)
+                self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", step))
+                time.sleep(0.03)
+        self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, False)))
         time.sleep(0.4)
 
-    def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+    def drag(self, start: tuple[float, float], end: tuple[float, float], hold: float = 0) -> None:
         """Moves the pointer from a point to another with the button pressed."""
         def move(dx: float, dy: float) -> None:
             self.remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
@@ -102,6 +108,7 @@ class Session:
         self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, True)))
         for _ in range(10):
             move((end[0] - start[0]) / 10, (end[1] - start[1]) / 10)
+        time.sleep(hold)
         self.remote("NotifyPointerButton", GLib.Variant("(ib)", (0x110, False)))
         time.sleep(0.4)
 
@@ -860,6 +867,49 @@ def columns_of_a_table(session: Session) -> None:
         program.wait(5)
 
 
+def mouse_gestures(session: Session) -> None:
+    """Words carried, selected by double click and dragging, pasted with the middle button."""
+    document = OUT / "gestures.typ"
+    document.write_text("alpha beta gamma delta\n\nsecond line of words\n" + "\nmore\n" * 60)
+    program = session.start(document)
+
+    def saved() -> str:
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text().split("\n\nmore")[0]
+
+    try:
+        # "beta" goes to the end of the line, then a copy of it to the second one.
+        session.double_click(287, 210)
+        session.drag((287, 210), (420, 210))
+        text = saved()
+        assert text == "alpha gamma delta beta\n\nsecond line of words", repr(text)
+        session.picture(program, "56-carried.png")
+        # From a word to another, whole, though the pointer stops inside of it.
+        session.key("Control_L", "Home")
+        session.double_click(262, 210, drag_to=(295, 210))
+        session.picture(program, "57-words.png")
+        session.type("X")
+        text = saved()
+        assert text == "X delta beta\n\nsecond line of words", repr(text)
+        # What is selected is pasted where the middle button is pressed.
+        session.double_click(268, 237)
+        time.sleep(0.5)
+        session.click(600, 210, button=0x112)
+        text = saved()
+        assert text == "X delta betasecond\n\nsecond line of words", repr(text)
+        # Dragging under the window scrolls the page.
+        session.drag((250, 237), (300, 962), hold=1.5)
+        session.picture(program, "58-scrolled.png")
+        session.key("Delete")
+        text = saved()
+        assert document.read_text().count("more") < 20, "the page did not scroll"
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def typing_after_commands(session: Session) -> None:
     """What is typed after any command given with the mouse goes on the page."""
     document = OUT / "after.typ"
@@ -1480,7 +1530,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

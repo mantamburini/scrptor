@@ -3720,6 +3720,108 @@ fn cells_become_one_and_are_divided() {
 }
 
 #[test]
+fn a_table_is_pasted_whole_in_a_cell() {
+    let mut d = open("#table([|x])");
+    let table = "#figure(table(\n  columns: 2,\n  [a], [b],\n))";
+    let copied = Copied {
+        plain: "a\n\nb".into(),
+        typst: table.into(),
+    };
+    d.paste(&copied).unwrap();
+    assert!(
+        d.text().contains(table) && d.text().contains('x'),
+        "{}",
+        d.text()
+    );
+}
+
+#[test]
+fn the_end_of_pasted_words_is_not_a_field() {
+    let mut d = open("[[#link(\"https://x.org\")[there].]]\n\nTwo");
+    let copied = d.copy().unwrap();
+    d.set_caret(d.text().len() - 3, false);
+    d.paste(&copied).unwrap();
+    assert!(d.text().ends_with("[there]\\.Two"), "{}", d.text());
+}
+
+#[test]
+fn an_empty_aligned_line_goes_away_alone() {
+    let delete = |d: &mut Document| _ = d.delete_forward();
+    let backspace = |d: &mut Document| _ = d.backspace();
+    for rest in ["- one\n- two\n\nAfter", "= Head\n\nAfter", "After"] {
+        let text = format!("#align(center)[A\n\n|]\n\n{rest}");
+        let mut d = open(&text);
+        delete(&mut d);
+        assert_eq!(d.text(), format!("#align(center)[A]\n\n{rest}"));
+        assert!(d.caret() > "#align(center)[A]".len());
+        let mut d = open(&format!("#align(center)[|]\n\n{rest}"));
+        delete(&mut d);
+        assert_eq!(d.text(), rest);
+    }
+    check(
+        "#align(center)[A\n\n]\n\n- |one",
+        backspace,
+        "#align(center)[A]\n\n- |one",
+    );
+    check("#align(center)[]\n\n|After", backspace, "|After");
+    // With words before the caret the two are joined.
+    check(
+        "#align(center)[A|]\n\nAfter",
+        delete,
+        "#align(center)[A|After]",
+    );
+}
+
+#[test]
+fn words_are_carried_with_the_mouse() {
+    let carry = |marked: &str, target: &str, copy: bool| {
+        let mut d = open(marked);
+        let pos = d.text().find(target).unwrap();
+        d.carry(pos, copy)
+            .unwrap_or_else(|e| panic!("{marked:?} {e:?}"));
+        let text = d.text().to_owned();
+        d.undo();
+        assert_eq!(d.text(), open(marked).text(), "one step");
+        text
+    };
+    assert_eq!(
+        carry("One [[two]] three four.", "four", false),
+        "One three two four."
+    );
+    assert_eq!(
+        carry("One two [[three]] four.", "two", false),
+        "One three two four."
+    );
+    assert_eq!(
+        carry("One two [[three]].", "One", true),
+        "three One two three."
+    );
+    assert_eq!(
+        carry("One [[two ]]three.", "three", true),
+        "One two two three."
+    );
+    // The formats go along.
+    assert_eq!(carry("a [[*b*]] c\n\nd e", "e", false), "a c\n\nd *b* e");
+    assert_eq!(carry("= a [[b]] c\n\nd e", "d", false), "= a c\n\nb d e");
+    // On itself nothing happens.
+    let mut d = open("One [[two]] three.");
+    assert!(d.carry(5, false).is_err());
+    assert!(d.carry(7, false).is_err());
+}
+
+#[test]
+fn a_double_click_goes_on_word_by_word() {
+    let mut d = open("One two three four.|");
+    d.select_up_to(&(4..7), 10, false);
+    assert_eq!(d.selection(), Some(4..13));
+    d.select_up_to(&(4..7), 1, false);
+    assert_eq!((d.selection(), d.caret()), (Some(0..7), 0));
+    let mut d = open("One.\n\nTwo three.\n\nFour.|");
+    d.select_up_to(&(6..16), 20, true);
+    assert_eq!(d.selection(), Some(6..23));
+}
+
+#[test]
 fn cells_are_selected_as_a_rectangle() {
     let table = |rows: &str| format!("#table(\n  columns: 3,\n  {rows},\n)");
     let start = "[a], [«b], [c],\n  [d], [e], [f»],\n  [g], [h], [i]";

@@ -142,6 +142,11 @@ const COMMANDS: &[Command] = &[
     ("table", |d, _| _ = d.insert_table(2, 2, false, Some(""))),
     ("caption", |d, _| _ = d.caption(None)),
     ("merge", |d, _| _ = d.change_table(TableChange::Merge)),
+    ("carry", |d, _| {
+        let target = d.text().len() / 3;
+        let target = (target..).find(|i| d.text().is_char_boundary(*i)).unwrap();
+        _ = d.carry(target, false)
+    }),
     ("split", |d, _| _ = d.change_table(TableChange::Split)),
     ("column width", |d, _| _ = d.set_column_width("2cm")),
     ("column right", |d, _| _ = d.align_columns("right")),

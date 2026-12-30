@@ -1,5 +1,7 @@
 //! The main window: commands, keyboard, mouse and files.
 
+mod mouse;
+
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -119,6 +121,9 @@ struct Editor {
     /// Text and placeholder of the last layout request.
     requested: RefCell<(String, Vec<usize>)>,
     pending: RefCell<Vec<Move>>,
+    hand: mouse::Hand,
+    /// The selection is about to go to the middle button of the mouse.
+    offering: Cell<bool>,
     /// Column kept while moving up and down.
     column: Cell<Option<f32>>,
     last_view: RefCell<Option<(std::ops::Range<usize>, f64)>>,
@@ -529,6 +534,8 @@ impl Editor {
             failed: Cell::new(false),
             requested: RefCell::default(),
             pending: RefCell::default(),
+            hand: mouse::Hand::default(),
+            offering: Cell::new(false),
             column: Cell::new(None),
             last_view: RefCell::default(),
         });
@@ -749,6 +756,11 @@ impl Editor {
             .locate(doc.text(), doc.caret(), self.view.caret())
             .or_else(|| layout.map.nearest(doc.text(), doc.caret()));
         self.view.set_caret(spot, doc.selected_ranges());
+        if doc.selection().is_some()
+            && let Some(editor) = self.this.upgrade()
+        {
+            editor.offer_selection();
+        }
         drop(doc);
         self.show_caret(scroll);
     }
@@ -1255,71 +1267,6 @@ impl Editor {
         glib::Propagation::Stop
     }
 
-    fn connect_mouse(self: &Rc<Self>) {
-        let drag = gtk::GestureDrag::new();
-        let editor = Rc::downgrade(self);
-        drag.connect_drag_update(move |gesture, dx, dy| {
-            if let Some(editor) = editor.upgrade()
-                && let Some((x, y)) = gesture.start_point()
-                && dx.hypot(dy) > 4.0
-                && editor.is_current()
-            {
-                editor.perform(Move::Point {
-                    x: x + dx,
-                    y: y + dy,
-                    extend: true,
-                    clicks: 1,
-                });
-            }
-        });
-        let click = gtk::GestureClick::new();
-        let editor = Rc::downgrade(self);
-        click.connect_pressed(move |gesture, clicks, x, y| {
-            if let Some(editor) = editor.upgrade() {
-                editor.view.grab_focus();
-                let extend = gesture
-                    .current_event_state()
-                    .contains(gdk::ModifierType::SHIFT_MASK);
-                editor.request(Move::Point {
-                    x,
-                    y,
-                    extend,
-                    clicks,
-                });
-                let control = gesture
-                    .current_event_state()
-                    .contains(gdk::ModifierType::CONTROL_MASK);
-                if control && clicks == 1 && editor.document.borrow().link().is_some() {
-                    glib::spawn_future_local(async move { editor.open_link().await });
-                }
-            }
-        });
-        let menu = gtk::GestureClick::builder()
-            .button(gdk::BUTTON_SECONDARY)
-            .build();
-        let editor = Rc::downgrade(self);
-        menu.connect_pressed(move |_, _, x, y| {
-            if let Some(editor) = editor.upgrade() {
-                editor.open_context_menu(x, y);
-            }
-        });
-        self.view.add_controller(menu);
-        click.group_with(&drag);
-        self.view.add_controller(click);
-        self.view.add_controller(drag);
-
-        let adjustment = self.scroller.vadjustment();
-        for signal in ["value-changed", "changed"] {
-            let editor = Rc::downgrade(self);
-            adjustment.connect_local(signal, false, move |_| {
-                if let Some(editor) = editor.upgrade() {
-                    editor.update_view();
-                }
-                None
-            });
-        }
-    }
-
     /// The same menu from the keyboard.
     fn open_menu_at_caret(&self) {
         if let Some(rect) = self.view.caret_rect() {
@@ -1355,15 +1302,14 @@ impl Editor {
     /// Whether the point is on the selected text: then the menu is about all of it.
     fn is_selected(&self, x: f64, y: f64) -> bool {
         let doc = self.document.borrow();
-        let (Some(range), Some(layout), Some((page, x, y))) =
-            (doc.selection(), self.view.layout(), self.view.page_at(x, y))
+        let (Some(layout), Some((page, x, y))) = (self.view.layout(), self.view.page_at(x, y))
         else {
             return false;
         };
-        layout
-            .map
-            .highlight(page, &range)
+        let ranges = doc.selected_ranges();
+        ranges
             .iter()
+            .flat_map(|range| layout.map.highlight(page, range))
             .any(|c| c.x0 <= x && x <= c.x1 && c.top <= y && y <= c.bottom)
     }
 
@@ -2555,7 +2501,15 @@ impl Editor {
     }
 
     fn zoom(&self, factor: f64) {
-        self.view.set_zoom(self.view.zoom() * factor);
+        let before = self.view.zoom();
+        self.view.set_zoom(before * factor);
+        // What is in the middle stays there.
+        let grown = self.view.zoom() / before;
+        let adjustment = self.scroller.vadjustment();
+        let half = adjustment.page_size() / 2.0;
+        let top = ((adjustment.value() + half) * grown - half).max(0.0);
+        adjustment.set_upper((adjustment.upper() * grown).max(adjustment.page_size()));
+        adjustment.set_value(top);
         let percent = (self.view.zoom() * 100.0).round();
         self.zoom_label.set_label(&format!("{percent}%"));
         self.update_view();
