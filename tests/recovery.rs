@@ -149,3 +149,15 @@ fn a_recovered_copy_stays_until_there_is_another() {
     drop(Slot::from(found.remove(0)));
     assert_eq!(files(&folder.0), 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_name_that_is_not_utf8_is_kept() {
+    use std::os::unix::ffi::OsStrExt;
+    let folder = Folder::new("names");
+    let path = Path::new(std::ffi::OsStr::from_bytes(b"/a/caff\xe8.typ"));
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("one", Some(path), None).unwrap();
+    crash(slot, &folder.0);
+    assert_eq!(orphans(&folder.0)[0].path.as_deref(), Some(path));
+}

@@ -5,6 +5,7 @@
 //! `<id>.lock`, locked as long as the program lives. A copy whose lock is free belongs to
 //! a program that ended badly.
 
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -43,6 +44,16 @@ fn private(path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path)
+}
+
+/// A path as it was written, also if its name is not in UTF-8.
+fn path_from(bytes: Vec<u8>) -> Option<PathBuf> {
+    #[cfg(unix)]
+    let path: OsString = std::os::unix::ffi::OsStringExt::from_vec(bytes);
+    #[cfg(not(unix))]
+    let path: OsString = String::from_utf8(bytes).ok()?.into();
+    // Version 0.1 could leave it empty with a full disk.
+    (!path.is_empty()).then(|| path.into())
 }
 
 fn remove(base: &Path) {
@@ -168,11 +179,11 @@ pub fn orphans(folder: &Path) -> Vec<Orphan> {
                 return None;
             };
             let time = fs::metadata(&copy).and_then(|m| m.modified()).ok()?;
-            let part = |name| fs::read_to_string(base.with_extension(name)).ok();
+            let part = |name| fs::read(base.with_extension(name)).ok();
             Some(Orphan {
                 text,
-                path: part("path").map(PathBuf::from),
-                version: part("version"),
+                path: part("path").and_then(path_from),
+                version: part("version").and_then(|v| String::from_utf8(v).ok()),
                 time,
                 base,
                 _lock: lock,
