@@ -2289,6 +2289,9 @@ fn a_slash_before_the_end_of_the_bold() {
 fn letters_after_a_reference() {
     check("see @a| b", typed("s."), "see #ref(<a>)s.| b");
     check("see @a|", typed(". b"), "see @a. b|");
+    check("see @a.|", typed("b"), "see #ref(<a>).b|");
+    check("see @a.|", typed(" b"), "see @a. b|");
+    check("see @a:|", typed("."), "see @a:.|");
     check("see @a[[ c]]d", backspace, "see #ref(<a>)|d");
 }
 

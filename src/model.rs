@@ -8093,7 +8093,9 @@ fn grown_references(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
     let mut fixes = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
-        let at = edit.range.start;
+        // The dot of `@fig.` is not of the name, but that of `@fig.b` is.
+        let text = &old.text()[..edit.range.start];
+        let at = text.trim_end_matches(['.', ':']).len();
         let Some(name) = before(&old_root, at).filter(|l| l.kind() == SyntaxKind::RefMarker) else {
             continue;
         };
