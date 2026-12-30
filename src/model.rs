@@ -6910,8 +6910,13 @@ fn without_page_breaks(code: &str) -> String {
 /// Text written so that Typst shows it as it is, inside square brackets.
 pub(crate) fn escape_all(text: &str) -> String {
     let mut out = String::new();
-    for ch in text.chars().filter(|c| !c.is_control()) {
-        let new = escape(ch, &out, false, false);
+    let mut chars = text.chars().filter(|c| !c.is_control()).peekable();
+    while let Some(ch) = chars.next() {
+        // The number of a list has a space after it: 1.50 is only a number.
+        let new = match (ch, chars.peek()) {
+            ('.', Some(next)) if next.is_ascii_digit() => ".".to_owned(),
+            _ => escape(ch, &out, false, false),
+        };
         // Typst makes a link of a plain address: here there is one already.
         out.push_str(if ch == '/' && out.ends_with(['/', ':']) {
             "\\/"

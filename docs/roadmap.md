@@ -375,3 +375,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
 | 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
 | 2026-12-30 | 1.11 | The menus in the order a writer expects: a new menu Document with settings, chapters and spelling; the lists in a submenu of Insert; figures and links in Format. Commands of tables, figures, links and chapters are grey where they can do nothing. |
+| 2026-12-30 | 1.2 | Notes copied from Word and LibreOffice are notes: before, their numbers became plain words, with a line and the notes under the text. The notes copied here go out in the same way: before, they were lost. The comments of Word stay out, the words marked in yellow stay marked. |
+| 2026-12-30 | 1.2 | `1.50` pasted at the start of a cell or of a paragraph is written as it is, without a sign before the point. |
