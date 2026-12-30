@@ -5227,3 +5227,22 @@ fn paragraphs_pasted_in_the_middle_of_a_format() {
         "#text(size: 14pt)[a ]x *y*\n\n_z_ |#text(size: 14pt)[b]",
     );
 }
+
+#[test]
+fn enter_after_formats_that_were_just_chosen_in_a_heading() {
+    let mut doc = open("= One| <one>\n\nSee @one");
+    italic(&mut doc);
+    doc.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    doc.enter().unwrap();
+    assert!(doc.text().starts_with("= One"), "{}", doc.text());
+    assert!(doc.text().contains(" <one>\n\n"), "{}", doc.text());
+}
+
+#[test]
+fn nothing_is_carried_between_the_cells() {
+    let mut doc = open("a [[b]] c\n\n#table(\n  columns: 1,\n  [d],\n)");
+    let target = doc.text().find("  [d]").unwrap() + 1;
+    let before = doc.text().to_owned();
+    assert_eq!(doc.carry(target, false), Err(Refusal::Code));
+    assert_eq!(doc.text(), before);
+}

@@ -1600,11 +1600,13 @@ impl Document {
         }
 
         // At the end of a heading the label stays with it.
-        let words_end = wrappers_at(&root, self.caret)
-            .into_iter()
-            .take_while(|w| w.inner.end == self.caret)
-            .last()
-            .map_or(self.caret, |w| w.outer.end);
+        let words_end =
+            wrappers_at(&root, self.caret)
+                .into_iter()
+                .fold(self.caret, |end, w| match w.inner.end == end {
+                    true => w.outer.end,
+                    false => end,
+                });
         if let Some(tail) = label_of_heading(&root, words_end).filter(|t| t.start == words_end) {
             let edit = Edit::new(tail.end..tail.end, "\n\n");
             return self.commit(vec![edit], Some(tail.end + 2), false);

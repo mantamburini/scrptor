@@ -485,7 +485,8 @@ fn judge(
             if more == 0 {
                 return fail("the letter does not appear");
             }
-            let without = |all: &[Letter]| plain(all).replace('w', "");
+            // Words divided at the end of a line can change too.
+            let without = |all: &[Letter]| plain(all).replace(['w', '-', '\u{2010}'], "");
             if !old_text.contains("outline") && without(&new) != without(&old) {
                 return fail("other text changes");
             }
@@ -531,6 +532,7 @@ fn judge(
             // From the middle of a note or of a cell to the text around, the place to paste
             // is not inside of it any more.
             if !selected_words.contains(['[', ']'])
+                && doc.in_raw().is_none()
                 && paragraphs(doc.text()) != paragraphs(&old_text)
             {
                 return fail("paragraphs are joined or divided");

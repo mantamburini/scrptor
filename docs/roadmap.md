@@ -326,3 +326,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 2.9 | Justify, with a formula on a line of its own in the selection, made it disappear from the page: Typst does not take one in a justified paragraph. |
 | 2026-12-30 | 1.2 | What is cut and pasted in the same place comes back exactly as it was. |
 | 2026-12-30 | 1.2 | After a table is pasted the caret is in the paragraph that follows, and a link or a note does not go on the line of the table. Paragraphs pasted in the middle of coloured or bold words keep their formats: before, they became plain text. A double click on a reference selects all of it. |
+| 2026-12-30 | 1.11 | Enter at the end of a heading, after choosing more formats for what comes next, no longer divides the heading from its label. Words cannot be dragged between the cells of a table, where they were lost. |

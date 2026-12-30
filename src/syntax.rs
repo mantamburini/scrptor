@@ -443,14 +443,15 @@ pub fn in_code(root: &LinkedNode, pos: usize) -> bool {
     {
         node = child;
     }
+    // The spaces between the arguments of a command are code too.
+    if matches!(node.kind(), SyntaxKind::Space | SyntaxKind::Parbreak)
+        && let Some(parent) = node.parent()
+    {
+        node = parent.clone();
+    }
     let markup = matches!(
         node.kind(),
-        SyntaxKind::Markup
-            | SyntaxKind::Strong
-            | SyntaxKind::Emph
-            | SyntaxKind::ContentBlock
-            | SyntaxKind::Space
-            | SyntaxKind::Parbreak
+        SyntaxKind::Markup | SyntaxKind::Strong | SyntaxKind::Emph | SyntaxKind::ContentBlock
     );
     !(markup || is_marked_block(node.kind()) || is_textual(&node))
 }
