@@ -4760,6 +4760,24 @@ impl Document {
                     .map(|m| m.range())
             };
             if place(start) != place(end - 1) {
+                // Of one link, if the formats that end in it can be divided.
+                let whole = self.as_one_step(|d| {
+                    let range = d.part_formats(start..end)?;
+                    let root = LinkedNode::new(d.source.root());
+                    let around = |pos| content_around(&root, &(pos..pos)).range();
+                    if around(range.start) != around(range.end) {
+                        return Err(Refusal::Code);
+                    }
+                    let edits = vec![
+                        Edit::new(range.start..range.start, format!("#link({target})[")),
+                        Edit::new(range.end..range.end, close_call(d.text(), range.end)),
+                    ];
+                    d.commit(edits, None, false)
+                });
+                if whole.is_ok() {
+                    return whole;
+                }
+                let root = LinkedNode::new(self.source.root());
                 let wrap = Wrapping {
                     style: None,
                     open: format!("#link({target})["),
@@ -4789,6 +4807,46 @@ impl Document {
         let after = whole(&LinkedNode::new(self.source.root()), self.end_of(&new, pos));
         self.stay_at(after);
         Ok(())
+    }
+
+    /// Divides the formats that are only in part in a range, which stays selected: what is
+    /// in it can then go in one place.
+    fn part_formats(&mut self, range: Range<usize>) -> Result<Range<usize>, Refusal> {
+        let root = LinkedNode::new(self.source.root());
+        let text = self.text();
+        let mut edits = Vec::new();
+        for (edge, other) in [(range.start, range.end), (range.end, range.start)] {
+            let (mut close, mut open) = (String::new(), String::new());
+            for w in wrappers_at(&root, edge) {
+                let across = w.inner.start < edge && edge < w.inner.end;
+                if !across || w.outer.contains(&other) || !self.is_format(&w) {
+                    continue;
+                }
+                close.push_str(&text[w.inner.end..w.outer.end]);
+                open.insert_str(0, &text[w.outer.start..w.inner.start]);
+            }
+            if !close.is_empty() {
+                // The part outside keeps its sign outside of the range.
+                let kept = if edge == range.start { close.len() } else { 0 };
+                edits.push((
+                    Edit::new(edge..edge, close.clone() + &open),
+                    kept,
+                    close.len(),
+                ));
+            }
+        }
+        if edits.is_empty() {
+            return Err(Refusal::Nothing);
+        }
+        let first = edits.iter().find(|(e, ..)| e.range.start == range.start);
+        let grown = first.map_or(0, |(e, ..)| e.text.len());
+        let start = range.start + first.map_or(0, |(_, kept, _)| *kept);
+        let last = edits.iter().find(|(e, ..)| e.range.start == range.end);
+        let end = range.end + grown + last.map_or(0, |(_, _, close)| *close);
+        let edits = edits.into_iter().map(|(edit, ..)| edit).collect();
+        self.commit_at(edits, Some((end, start)), false)?;
+        (self.caret, self.anchor) = (end, start);
+        Ok(start..end)
     }
 
     /// Leaves the text of the link at the caret, without the link.

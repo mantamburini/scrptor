@@ -4786,3 +4786,23 @@ fn words_do_not_stay_on_the_line_of_a_pasted_table() {
     check("One | two", paste, &format!("One x\n\n{table}|\n\ntwo"));
     check("One |\n\ntwo", paste, &format!("One x\n\n{table}|\n\ntwo"));
 }
+
+#[test]
+fn one_link_over_part_of_a_format() {
+    let link = |marked: &str| {
+        let mut doc = open(marked);
+        let before = doc.text().to_owned();
+        doc.set_link("x.org", "").unwrap();
+        let text = doc.text().to_owned();
+        doc.undo();
+        assert_eq!(doc.text(), before);
+        text.replace("https://x.org", "x")
+    };
+    assert_eq!(link("a [[b *c]] d* e"), "a #link(\"x\")[b *c*]* d* e");
+    assert_eq!(link("a *b [[c* d]] e"), "a *b *#link(\"x\")[*c* d] e");
+    assert_eq!(
+        link("a _b [[c_ d *e]] f*"),
+        "a _b _#link(\"x\")[_c_ d *e*]* f*"
+    );
+    assert_eq!(link("*a [[b]] c*"), "*a #link(\"x\")[b] c*");
+}
