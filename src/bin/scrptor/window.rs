@@ -18,6 +18,7 @@ use scrptor::model::{
 };
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
+use scrptor::remembered;
 use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
 use scrptor::tables::{Lines, TableChange};
@@ -121,6 +122,9 @@ struct Editor {
     /// The wrong word the context menu is about.
     clicked_word: RefCell<Option<Range<usize>>>,
     find_bar: FindBar,
+    /// The section of the File menu with the last files, and the files in it.
+    recent: gio::Menu,
+    recent_files: RefCell<Vec<std::path::PathBuf>>,
     code: Rc<CodePanel>,
     /// The code clicked last, until something else is.
     /// Length of the text when the panel last followed it.
@@ -181,8 +185,13 @@ fn open_window(app: &adw::Application, file: Option<gio::File>, text: &str) {
     }
 }
 
+/// What the program keeps for itself.
+fn data_folder() -> std::path::PathBuf {
+    glib::user_data_dir().join("scrptor")
+}
+
 fn recovery_folder() -> std::path::PathBuf {
-    glib::user_data_dir().join("scrptor").join("recovery")
+    data_folder().join("recovery")
 }
 
 /// If the program ended badly, offers what was not saved.
@@ -432,7 +441,8 @@ impl Editor {
         context_menu.set_parent(&view);
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
-        let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar()));
+        let recent = gio::Menu::new();
+        let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar(&recent)));
         menus::give_back_focus(&bar);
         header.pack_start(&bar);
         let tools = gtk::Box::builder()
@@ -577,10 +587,12 @@ impl Editor {
             .build();
         content.set_content(Some(&sides));
         content.add_bottom_bar(&bottom);
+        let last = remembered::size(&data_folder());
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .default_width(1180)
-            .default_height(900)
+            .default_width(last.map_or(1180, |s| s.width))
+            .default_height(last.map_or(900, |s| s.height))
+            .maximized(last.is_some_and(|s| s.maximized))
             .content(&content)
             .build();
 
@@ -603,6 +615,8 @@ impl Editor {
             misspelled: RefCell::default(),
             clicked_word: RefCell::default(),
             find_bar,
+            recent,
+            recent_files: RefCell::default(),
             code,
             code_length: Cell::new(0),
             clicked_code: RefCell::default(),
@@ -636,8 +650,15 @@ impl Editor {
         new_table.replace(Rc::downgrade(&editor));
         editor.clone().listen(answers);
         editor.connect_commands();
+        editor.show_recent();
         let weak = Rc::downgrade(&editor);
         editor.window.connect_is_active_notify(move |window| {
+            // Another window may have opened something.
+            if let Some(editor) = weak.upgrade()
+                && window.is_active()
+            {
+                editor.show_recent();
+            }
             // Included files may have been changed elsewhere, also in this program.
             if let Some(editor) = weak.upgrade()
                 && window.is_active()
@@ -1619,6 +1640,19 @@ impl Editor {
         add("open", |e| {
             let editor = e.clone();
             glib::spawn_future_local(async move { editor.choose_and_open().await });
+        });
+        let recent = gio::SimpleAction::new("open-recent", Some(glib::VariantTy::STRING));
+        let editor = Rc::downgrade(self);
+        recent.connect_activate(move |_, path| {
+            let path = path.and_then(|p| p.str().map(str::to_owned));
+            if let (Some(editor), Some(path)) = (editor.upgrade(), path) {
+                glib::spawn_future_local(async move { editor.open_recent(path).await });
+            }
+        });
+        self.window.add_action(&recent);
+        add("clear-recent", |e| {
+            remembered::forget_files(&data_folder());
+            e.show_recent();
         });
         add("save", |e| {
             let editor = e.clone();
@@ -2946,6 +2980,7 @@ impl Editor {
         self.window.connect_close_request(move |window| {
             if sure.get() || !editor.document.borrow().is_modified() {
                 editor.slot.take();
+                editor.remember_size();
                 return glib::Propagation::Proceed;
             }
             let (editor, window, sure) = (editor.clone(), window.clone(), sure.clone());
@@ -3080,6 +3115,43 @@ impl Editor {
         }
     }
 
+    async fn open_recent(&self, path: String) {
+        if self.confirm_discard().await {
+            self.load(&gio::File::for_path(path));
+            self.view.grab_focus();
+        }
+    }
+
+    fn remember_file(&self, file: &gio::File) {
+        if let Some(path) = file.path() {
+            remembered::add_file(&data_folder(), &path);
+            self.show_recent();
+        }
+    }
+
+    /// Writes the last files in the menu, if they are not the ones already there.
+    fn show_recent(&self) {
+        let mut files = remembered::files(&data_folder());
+        let open = self.file.borrow().as_ref().and_then(|f| f.path());
+        files.retain(|file| Some(file) != open.as_ref());
+        if *self.recent_files.borrow() != files {
+            menus::fill_recent(&self.recent, &files);
+            self.recent_files.replace(files);
+        }
+    }
+
+    fn remember_size(&self) {
+        let (width, height) = self.window.default_size();
+        let size = remembered::Size {
+            width,
+            height,
+            maximized: self.window.is_maximized(),
+        };
+        if !self.window.is_fullscreen() {
+            remembered::set_size(&data_folder(), size);
+        }
+    }
+
     fn load(&self, file: &gio::File) {
         let loaded = file.load_contents(gio::Cancellable::NONE);
         let result = loaded.map_err(|e| e.to_string()).and_then(|(bytes, etag)| {
@@ -3092,8 +3164,13 @@ impl Editor {
                 self.shape.set(shape);
                 self.etag.replace(etag);
                 self.replace_document(&text, Some(file.clone()));
+                self.remember_file(file);
             }
             Err(error) => {
+                if let Some(path) = file.path() {
+                    remembered::forget_file(&data_folder(), &path);
+                    self.show_recent();
+                }
                 if self.version.get() == 0 {
                     self.replace_document(&new_document(&document_language()), None);
                 }
@@ -3254,7 +3331,8 @@ impl Editor {
                 }
                 if is_new {
                     self.jobs.send(Job::Open(file.path()));
-                    self.file.replace(Some(file));
+                    self.file.replace(Some(file.clone()));
+                    self.remember_file(&file);
                     self.refresh();
                 }
                 self.copy_for_safety();

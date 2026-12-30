@@ -29,7 +29,7 @@ pub fn about() -> adw::AboutDialog {
 /// The commands of the menus that have a key, one group for each menu.
 pub fn shortcuts(app: &gtk::Application) -> adw::PreferencesDialog {
     let page = adw::PreferencesPage::new();
-    let bar = crate::menus::bar();
+    let bar = crate::menus::bar(&gio::Menu::new());
     for i in 0..bar.n_items() {
         let Some(menu) = bar.item_link(i, "submenu") else {
             continue;

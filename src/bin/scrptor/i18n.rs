@@ -176,7 +176,9 @@ mod tests {
             }
         }
         let mut levels = vec![Vec::new()];
-        collect(&crate::menus::bar().upcast(), &mut levels, 0);
+        let recent = gtk::gio::Menu::new();
+        crate::menus::fill_recent(&recent, &["/a.typ".into()]);
+        collect(&crate::menus::bar(&recent).upcast(), &mut levels, 0);
         let all: Vec<BTreeMap<String, String>> = (0..LANGUAGES.len())
             .map(|language| {
                 let bundle = bundle(language);

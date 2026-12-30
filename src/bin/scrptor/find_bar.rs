@@ -57,6 +57,10 @@ impl FindBar {
             .placeholder_text(tr("replace-placeholder"))
             .width_chars(24)
             .build();
+        // One above the other, as wide as each other.
+        let texts = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        texts.add_widget(&find);
+        texts.add_widget(&replace);
 
         let replacing = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         replacing.append(&replace);

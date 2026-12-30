@@ -915,6 +915,38 @@ def help_menu(session: Session) -> None:
         program.wait(5)
 
 
+def recent_files(session: Session) -> None:
+    """A file opened before is in the menu, and opens in place of a document that is saved."""
+    first, second = OUT / "recent-one.typ", OUT / "recent_two.typ"
+    first.write_text("First")
+    second.write_text("Second")
+    program = session.start(first)
+    time.sleep(1)
+    program.terminate()
+    program.wait(5)
+    # What the first one left is still there.
+    program = session.start(second, recover=True)
+    try:
+        session.hold("Alt_L", "f")
+        time.sleep(0.5)
+        session.key("r")
+        time.sleep(0.8)
+        session.picture(program, "96-recent.png")
+        # The file that is open is not there.
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "End")
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        session.picture(program, "96-recent-opened.png")
+        assert first.read_text().strip() == "First!", repr(first.read_text())
+        assert second.read_text() == "Second", repr(second.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -2020,7 +2052,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

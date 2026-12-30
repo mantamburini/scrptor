@@ -9,6 +9,7 @@ pub mod model;
 pub mod quick;
 pub mod recovery;
 pub mod references;
+pub mod remembered;
 pub mod search;
 pub mod settings;
 pub mod spelling;

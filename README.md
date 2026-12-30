@@ -49,7 +49,7 @@ There are no packages yet: the program is built from the source. It needs Linux 
 
 ```bash
 sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf
-cargo build --release                 # the first time takes several minutes
+cargo build --release                 # the first time takes about ten minutes
 target/release/scrptor                # new document
 target/release/scrptor document.typ   # opens a file
 data/install.sh                       # adds it to the applications, with its icon

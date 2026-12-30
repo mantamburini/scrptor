@@ -243,8 +243,36 @@ pub fn sections() -> gio::Menu {
     menu
 }
 
+/// Writes in a section of the File menu the last files, if there are any.
+pub fn fill_recent(recent: &gio::Menu, files: &[std::path::PathBuf]) {
+    recent.remove_all();
+    if files.is_empty() {
+        return;
+    }
+    let list = gio::Menu::new();
+    for file in files {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let folder = file.parent().unwrap_or(file).to_string_lossy();
+        let home = gtk::glib::home_dir();
+        let folder = match folder.strip_prefix(&*home.to_string_lossy()) {
+            Some(rest) => format!("~{rest}"),
+            None => folder.into_owned(),
+        };
+        // An underscore would be the sign of a letter.
+        let label = format!("{name}   {folder}").replace('_', "__");
+        let item = gio::MenuItem::new(Some(&label), None);
+        let target = file.to_string_lossy().to_variant();
+        item.set_action_and_target_value(Some("win.open-recent"), Some(&target));
+        list.append_item(&item);
+    }
+    let all = gio::Menu::new();
+    all.append_section(None, &list);
+    all.append_section(None, &section(&[("menu-recent-clear", "win.clear-recent")]));
+    recent.append_submenu(Some(&tr("menu-recent")), &all);
+}
+
 /// The menu bar.
-pub fn bar() -> gio::Menu {
+pub fn bar(recent: &gio::Menu) -> gio::Menu {
     let file = gio::Menu::new();
     for items in [
         &[
@@ -259,6 +287,8 @@ pub fn bar() -> gio::Menu {
     ] {
         file.append_section(None, &section(items));
     }
+    // After New and Open.
+    file.insert_section(1, None, recent);
 
     let edit = gio::Menu::new();
     let history = section(&[("menu-undo", "win.undo"), ("menu-redo", "win.redo")]);
