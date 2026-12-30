@@ -4700,6 +4700,26 @@ impl Document {
             }
         }
 
+        // An address that has lost one of its brackets is only text.
+        for _ in 0..2 {
+            if error_count(candidate.root()) <= error_count(self.source.root()) {
+                break;
+            }
+            let fixes = broken_addresses(&candidate, &edits);
+            for fix in fixes.iter().rev() {
+                let inside = |pos: usize| match pos {
+                    _ if pos <= fix.range.start => pos,
+                    _ if pos >= fix.range.end => pos + fix.text.len() - fix.range.len(),
+                    _ => {
+                        let before = &candidate.text()[fix.range.start..pos];
+                        fix.range.start + escape_all(before).len()
+                    }
+                };
+                (caret, anchor) = (inside(caret), inside(anchor));
+            }
+            apply(&mut candidate, &fixes);
+        }
+
         if error_count(candidate.root()) > error_count(self.source.root()) {
             return Err(Refusal::Invalid);
         }
@@ -5695,6 +5715,25 @@ fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
         }
+        // In the middle of a word they are letters: they stay so when the word is divided.
+        let begin = end - edit.text.len();
+        let near = [
+            (begin.checked_sub(1), edit.range.start.checked_sub(1)),
+            (Some(end), Some(edit.range.end)),
+        ];
+        for (at, was) in near {
+            let sign = at.and_then(|at| after(&root, at).filter(|l| l.offset() == at));
+            let letter = was.and_then(|was| after(&old_root, was));
+            if let (Some(sign), Some(letter)) = (sign, letter)
+                // One that has no other to go with is an error.
+                && sign.kind() != SyntaxKind::Text
+                && matches!(sign.leaf_text().as_str(), "*" | "_")
+                && letter.kind() == SyntaxKind::Text
+                && was.and_then(|was| old.text().get(was..was + 1)) == Some(sign.leaf_text())
+            {
+                fixes.push(Edit::new(sign.offset()..sign.offset(), "\\"));
+            }
+        }
         // A sign that was a letter of the text stays one on a line left alone. A space is
         // how a list is started, but a term needs more.
         let start = end - edit.text.len();
@@ -5877,6 +5916,34 @@ fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
     let start = heading.range().end.max(label.offset() - 1);
     let tail = start..label.range().end;
     (tail.start <= pos && pos <= tail.end).then_some(tail)
+}
+
+/// The addresses written in the text that an edit has left with a bracket too few or too
+/// many, as signs.
+fn broken_addresses(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let root = LinkedNode::new(new.root());
+    let mut fixes: Vec<Edit> = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let start = shift(edit.range.start, &edits[..i]);
+        let line = new.text()[..start].rfind('\n').map_or(0, |at| at + 1);
+        let end = start + edit.text.len();
+        let mut leaf = after(&root, line);
+        while let Some(l) = leaf.filter(|l| l.offset() <= end) {
+            let words = l.leaf_text();
+            let address = words.starts_with("http://") || words.starts_with("https://");
+            let near = l.range().end >= start || new.text()[l.range().end..start].trim().is_empty();
+            if l.kind() == SyntaxKind::Error
+                && near
+                && (address || words == "]")
+                && fixes.iter().all(|f| f.range != l.range())
+            {
+                fixes.push(Edit::new(l.range(), escape_all(words)));
+            }
+            leaf = after(&root, l.range().end.max(l.offset() + 1));
+        }
+    }
+    fixes.sort_by_key(|f| f.range.start);
+    fixes
 }
 
 /// Square brackets in the text go in pairs: the ones that lose the other, or that would

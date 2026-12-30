@@ -198,3 +198,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 2.2 | A term cut in the middle of its description leaves no colon behind, and pasting it back gives the page that was there. |
 | 2026-12-30 | 1.9 | Delete on an empty paragraph at the start of the text of a command brings up the one below. |
 | 2026-12-30 | 1.9 | The spelling check leaves out the words in another alphabet, such as Greek in an Italian text. |
+| 2026-12-30 | 1.9 | A word with `_` or `*` in it, such as the name of a file, can be divided and shortened: the sign stays a letter. Before, a space next to it was refused. |
+| 2026-12-30 | 1.9 | An address with brackets in it can be changed in any place: if one of the brackets goes away it becomes text. Sixteen signs and Backspace tried in every place of thirteen lines full of signs: the page always shows what was typed. |

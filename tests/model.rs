@@ -3076,6 +3076,30 @@ fn delete_on_an_empty_paragraph_at_the_start_of_a_command() {
 }
 
 #[test]
+fn a_word_with_a_sign_in_it_is_divided() {
+    check("a|_b c", typed(" "), "a |\\_b c");
+    check("a_|b c", typed(" "), "a\\_ |b c");
+    check("a|*b *c*", typed("."), "a.|\\*b *c*");
+    check("|a_b c", delete, "|\\_b c");
+    check("a_b| c", backspace, "a\\_| c");
+    check("a|_b c", |d| d.enter().unwrap(), "a\n\n|\\_b c");
+    check("[[a]]_b c", |d| d.paste_plain("x y").unwrap(), "x y|\\_b c");
+}
+
+#[test]
+fn an_address_that_loses_a_bracket_is_text() {
+    let from = "http://a.b/c_d(e|) f";
+    check(from, typed(" "), "http:\\/\\/a.b/c\\_d(e |) f");
+    check(from, delete, "http:\\/\\/a.b/c\\_d(e| f");
+    check(
+        from,
+        |d| d.enter().unwrap(),
+        "http:\\/\\/a.b/c\\_d(e\n\n|) f",
+    );
+    check(from, typed("]"), "http:\\/\\/a.b/c\\_d(e\\]|) f");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
