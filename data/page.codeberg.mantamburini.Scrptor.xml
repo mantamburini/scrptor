@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="text/x-typst">
+  <mime-type type="text/vnd.typst">
     <comment>Typst document</comment>
     <comment xml:lang="it">Documento Typst</comment>
+    <alias type="text/x-typst"/>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.typ"/>
   </mime-type>

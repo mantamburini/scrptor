@@ -4,7 +4,7 @@ From nothing to a PDF with a cover, a table of contents and a table. It takes ab
 
 ## Install
 
-Build the program as in the [README](../README.md#quick-start). `data/install.sh` adds it to the applications of the current user, with its icon and for `.typ` files; `data/install.sh --remove` takes it away.
+Build the program as in the [README](../README.md#quick-start). `data/install.sh` adds it to the applications of the current user, with its icon and for `.typ` files; `data/install.sh --remove` takes it away. Without this step GNOME shows a generic icon in place of the one of the program, because it takes it from the applications installed.
 
 For the spelling, install the Hunspell dictionary of your language: on Arch Linux `sudo pacman -S hunspell-en_us` or `hunspell-it`.
 

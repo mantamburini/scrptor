@@ -4597,3 +4597,21 @@ fn all_the_text_carried_out_of_its_format() {
         doc.text()
     );
 }
+
+#[test]
+fn a_link_from_the_selection() {
+    let link = |marked: &str, text: &str| {
+        let mut doc = open(marked);
+        doc.set_link("x.org", text).unwrap();
+        doc.text().to_owned()
+    };
+    // As the window proposes it, or without the text.
+    let whole = "a #link(\"https://x.org\")[*bold* word] b";
+    assert_eq!(link("a [[*bold* word]] b", "bold word"), whole);
+    assert_eq!(link("a [[*bold* word]] b", ""), whole);
+    // With other words.
+    assert_eq!(
+        link("a [[word]] b", "site"),
+        "a #link(\"https://x.org\")[site] b"
+    );
+}

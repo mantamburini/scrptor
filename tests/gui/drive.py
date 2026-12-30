@@ -862,6 +862,17 @@ def links(session: Session) -> None:
         time.sleep(0.8)
         text = saved()
         assert text == 'See #link("mailto:me@example.org")[here]!', repr(text)
+        # A selected word is already the text of the link: only the address is missing.
+        session.key("Control_L", "Home")
+        session.key("Control_L", "Shift_L", "Right")
+        session.key("Control_L", "k")
+        time.sleep(1)
+        session.picture(program, "24-link-selected.png")
+        session.type("example.org")
+        session.key("Return")
+        time.sleep(0.8)
+        text = saved()
+        assert text.startswith('#link("https://example.org")[See] #link('), repr(text)
     finally:
         program.terminate()
         program.wait(5)

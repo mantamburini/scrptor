@@ -4598,13 +4598,24 @@ impl Document {
     }
 
     /// Makes a link of the selection, changes the address of the link at the caret,
-    /// or adds a new link that shows `text`.
+    /// or adds a new link that shows `text`, also in place of the selection.
     pub fn set_link(&mut self, address: &str, text: &str) -> Outcome {
         let address = complete_address(address);
         if address.is_empty() {
             return Err(Refusal::Nothing);
         }
         let target = format!("\"{}\"", address.replace('\\', "\\\\").replace('"', "\\\""));
+        // Other words in place of the selected ones; the same ones keep their format.
+        let other = self.link().is_none()
+            && self.selection().is_some()
+            && !text.trim().is_empty()
+            && self.copy().is_some_and(|c| c.plain != text);
+        if other {
+            return self.as_one_step(|d| {
+                d.delete_selection()?;
+                d.set_link(&address, text)
+            });
+        }
         if let Some(link) = self.link() {
             let edit = if link.content.is_some() {
                 Edit::new(link.target, target)

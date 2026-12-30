@@ -52,7 +52,7 @@ sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf
 cargo build --release                 # the first time takes several minutes
 target/release/scrptor                # new document
 target/release/scrptor document.typ   # opens a file
-data/install.sh                       # optional: adds it to the applications
+data/install.sh                       # adds it to the applications, with its icon
 ```
 
 Then follow [Getting started](docs/getting-started.md): a document with a cover, contents and a table, in ten minutes. The interface is in English, or in Italian on Italian systems.

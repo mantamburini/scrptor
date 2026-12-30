@@ -2550,13 +2550,19 @@ impl Editor {
     async fn edit_link(&self) {
         let (link, selected) = {
             let doc = self.document.borrow();
-            (doc.link(), doc.selection().is_some())
+            // More paragraphs cannot be shown in a line: they become a link as they are.
+            let words = doc.selection().and_then(|_| doc.copy()).map(|c| c.plain);
+            (doc.link(), words)
         };
         let is_new = link.is_none();
         let address = link.and_then(|l| l.address).unwrap_or_default();
         let rows = adw::PreferencesGroup::new();
         let text = adw::EntryRow::builder().title(tr("link-text")).build();
-        if is_new && !selected {
+        let shown = selected.as_ref().is_none_or(|words| !words.contains('\n'));
+        if shown {
+            text.set_text(selected.as_deref().unwrap_or_default());
+        }
+        if is_new && shown {
             rows.add(&text);
         }
         let target = adw::EntryRow::builder()
@@ -2588,7 +2594,11 @@ impl Editor {
                 None => {}
             }
         });
-        let first = if is_new && !selected { &text } else { &target };
+        let first = if is_new && selected.is_none() {
+            &text
+        } else {
+            &target
+        };
         dialog.set_focus(Some(first));
         match dialog.choose_future(Some(&self.window)).await.as_str() {
             "apply" => self.edit(|d| d.set_link(&target.text(), &text.text())),
