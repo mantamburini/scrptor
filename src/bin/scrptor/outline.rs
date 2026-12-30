@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::accessible::Property;
 use gtk::{gdk, glib, graphene};
 use scrptor::references::{Place, PlaceKind};
 
@@ -39,6 +40,7 @@ impl Outline {
         let list = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();
+        list.update_property(&[Property::Label(&tr("outline-title"))]);
         let empty = gtk::Label::builder()
             .label(tr("outline-empty"))
             .wrap(true)
@@ -99,7 +101,10 @@ impl Outline {
                     2 => {}
                     _ => label.add_css_class("dim-label"),
                 }
-                self.list.append(&label);
+                let row = gtk::ListBoxRow::builder().child(&label).build();
+                let level = Property::Level(place.level as i32);
+                row.update_property(&[Property::Label(&place.text), level]);
+                self.list.append(&row);
             }
         }
         let current = places.iter().rposition(|place| place.start <= caret);

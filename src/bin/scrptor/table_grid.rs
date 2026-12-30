@@ -7,6 +7,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::i18n::tr;
+use crate::voice::say;
 
 const COLUMNS: usize = 8;
 const ROWS: usize = 8;
@@ -25,6 +26,8 @@ pub fn button(insert: impl Fn(usize, usize, bool) + 'static) -> gtk::MenuButton 
         .content_height((ROWS as f64 * STEP) as i32)
         .focusable(true)
         .css_classes(["squares"])
+        // Without a role it could not have a name.
+        .accessible_role(gtk::AccessibleRole::Group)
         .build();
     area.update_property(&[gtk::accessible::Property::Label(&tr("table-new"))]);
     let now = size.clone();
@@ -55,6 +58,10 @@ pub fn button(insert: impl Fn(usize, usize, bool) + 'static) -> gtk::MenuButton 
             let new = (rows.clamp(1, ROWS), columns.clamp(1, COLUMNS));
             size.set(new);
             label.set_text(&format!("{} × {}", new.1, new.0));
+            if area.is_mapped() {
+                let (columns, rows) = (tr("table-columns"), tr("table-rows"));
+                say(&area, &format!("{columns}: {}, {rows}: {}", new.1, new.0));
+            }
             area.queue_draw();
         })
     };

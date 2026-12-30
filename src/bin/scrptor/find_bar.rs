@@ -1,5 +1,6 @@
 //! The bar to find and replace text.
 
+use gtk::accessible::Property;
 use gtk::{gdk, glib, prelude::*};
 use scrptor::search::Query;
 
@@ -128,6 +129,15 @@ impl FindBar {
         close.set_valign(gtk::Align::Start);
         content.append(&close);
         let root = gtk::Revealer::builder().child(&content).build();
+        let names = [
+            (find.upcast_ref::<gtk::Widget>(), "find-placeholder"),
+            (replace.upcast_ref(), "replace-placeholder"),
+            (case.upcast_ref(), "find-case"),
+            (words.upcast_ref(), "find-words"),
+        ];
+        for (widget, name) in names {
+            widget.update_property(&[Property::Label(&tr(name))]);
+        }
         // Tab does not stop at them.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);

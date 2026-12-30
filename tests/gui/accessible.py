@@ -249,7 +249,7 @@ def accessibility_bus():
 
 
 def screen_reader(session) -> None:
-    """The page is read as a text field."""
+    """The page is read as a text field, and the messages are said."""
     with accessibility_bus() as bus:
         reader = None
         if bus:
@@ -306,3 +306,20 @@ def screen_reader(session) -> None:
             assert reader.told("text-selection-changed")
             chosen = read.get_selection(page, 0)
             assert whole[chosen.start_offset : chosen.end_offset].strip() == "First", chosen.start_offset
+
+            # A refusal is said, also twice.
+            session.key("Right")
+            for _ in range(2):
+                session.hold("Alt_L", "t")
+                time.sleep(0.4)
+                session.key("a")
+                assert "The caret is not in a simple table." in reader.told("announcement")
+                session.key("Right")
+
+            # Whatever takes the keyboard has a name; not what only holds other things.
+            parts = reader.all()
+            focusable = reader.atspi.StateType.FOCUSABLE
+            nameless = {p.get_role_name() for p in parts if p.get_state_set().contains(focusable) and not p.get_name()}
+            assert nameless <= {"scroll pane", "panel"}, nameless
+            rows = [p.get_name() for p in parts if p.get_role() == reader.atspi.Role.LIST_ITEM]
+            assert "Title" in rows, rows

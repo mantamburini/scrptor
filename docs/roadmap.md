@@ -321,3 +321,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.3 | Everything is reached from the keyboard: the menu under the right button keeps the selection, an image selected with the arrows takes another width, F6 and the arrows go through the outline, Alt+C and Alt+W choose how to search, F10 opens the menus in full screen too, Esc goes back to the page. |
 | 2026-12-30 | 5.3 | More contrast when the system asks for it; darker colours in the code panel; the caret does not blink if the system says so. |
 | 2026-12-30 | 5.3 | The page is a text field for screen readers: words, lines, caret, selection, changes. Tried in the tests through the bus of the screen readers, not yet with Orca. |
+| 2026-12-30 | 5.3 | Names for what had none, and the messages at the bottom are said by screen readers. |

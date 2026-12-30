@@ -38,6 +38,7 @@ use crate::setup;
 use crate::symbols;
 use crate::table_grid;
 use crate::universe;
+use crate::voice::say;
 use crate::worker::{self, Answer, Job, Jobs};
 
 /// What needs an up to date layout; it waits if there is none yet.
@@ -338,8 +339,11 @@ impl Editor {
             .hexpand(true)
             .halign(gtk::Align::Start)
             .build();
-        // What comes after a warning is not one.
-        status.connect_label_notify(|status| status.remove_css_class("notice"));
+        // What comes after a warning is not one. A screen reader says it aloud.
+        status.connect_label_notify(|status| {
+            status.remove_css_class("notice");
+            say(status, &status.text());
+        });
         let counts = gtk::Label::builder()
             .margin_end(12)
             .css_classes(["caption", "numeric"])
@@ -3034,6 +3038,7 @@ impl Editor {
             None => tr("find-nothing"),
         };
         self.find_bar.count.set_text(&text);
+        say(&self.find_bar.count, &text);
         match found {
             Some(_) => self.find_bar.find.remove_css_class("error"),
             None => self.find_bar.find.add_css_class("error"),

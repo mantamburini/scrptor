@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::accessible::Relation;
 
 use crate::i18n::tr;
 
@@ -55,6 +56,7 @@ pub fn dialog(chosen: impl Fn(&str) + 'static) -> adw::Dialog {
             .min_children_per_line(6)
             .homogeneous(true)
             .build();
+        grid.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         for sign in signs.chars() {
             let sign = sign.to_string();
             let label = gtk::Label::builder()

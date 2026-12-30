@@ -30,7 +30,7 @@ In a narrow window, such as one that takes half of the screen, the buttons of th
 
 Every command is in the menus, which open with **F10**; the keys that go from one part of the window to another are in [Shortcuts](shortcuts.md#window).
 
-A screen reader, such as Orca, reads the page as a text field: words, lines, caret, selection, what is typed and deleted. What it does not get yet is in [Limitations](../limitations.md).
+A screen reader, such as Orca, reads the page as a text field: words, lines, caret, selection, what is typed and deleted. The messages at the bottom are said as well. What it does not get yet is in [Limitations](../limitations.md).
 
 If the system asks for more contrast, the edges, the selection and the caret are more visible. The caret does not blink if the system says so.
 
