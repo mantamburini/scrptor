@@ -74,4 +74,4 @@ The index of everything: [docs/index.md](docs/index.md).
 
 ## License
 
-GPL-3.0-only, see [LICENSE](LICENSE). Typst is a separate project, distributed under Apache-2.0; Scrptor is not affiliated with it.
+GPL-3.0-only, see [LICENSE](LICENSE). Typst is a separate project, distributed under Apache-2.0; Scrptor is not affiliated with it. The libraries in the program have licences that can go with the GPL: Apache-2.0, MIT, BSD, MPL-2.0, Unicode and the like.

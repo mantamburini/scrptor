@@ -19,7 +19,7 @@ Every commit written this way ends with a line that says so: `Co-Authored-By: Cl
 
 ## How much
 
-On 30 December 2026, after two days of work: about 110 commits, 24,500 lines of Rust and 8,700 of tests.
+On 30 December 2026, after two days of work: about 120 commits, 25,700 lines of Rust and 9,200 of tests.
 
 Not written for this project: the [libraries](../Cargo.toml), first of all Typst and GTK, and the copy of resvg in [vendor](../vendor/resvg).
 

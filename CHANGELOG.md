@@ -9,6 +9,6 @@ First version. On Linux, in English and Italian.
 - Tables with merged cells, images, captions, footnotes, formulas, code, links.
 - Table of contents, lists of figures and tables, cross-references, bibliography, outline.
 - Document settings, templates, packages of Typst Universe.
-- Find and replace, spelling, PDF, printing, copy and paste with formats, recovery after a crash.
+- Find and replace, spelling, PDF, printing, copy and paste with formats, recent files, recovery after a crash.
 
 What is known not to work is in [Limitations](docs/limitations.md).
