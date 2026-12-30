@@ -123,6 +123,7 @@ mod tests {
             include_str!("find_bar.rs"),
             include_str!("code_panel.rs"),
             include_str!("picker.rs"),
+            include_str!("page_view.rs"),
             include_str!("outline.rs"),
             include_str!("help.rs"),
             include_str!("universe.rs"),

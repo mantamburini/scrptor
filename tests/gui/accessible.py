@@ -1,8 +1,9 @@
-"""Tests of the program used without a mouse.
+"""Tests of the program used without a mouse, and of what a screen reader gets.
 
 They are run by drive.py, like the others.
 """
 
+import subprocess
 import sys
 import time
 from contextlib import contextmanager
@@ -180,3 +181,128 @@ def high_contrast(session) -> None:
             row = data[205 * stride : 205 * stride + 700 * step]
             reds = [row[i] for i in range(270 * step, len(row), step) if row[i + 2] > 230]
             assert min(reds) < 165, (scheme, min(reds))
+
+
+# The bus of the screen readers, and who keeps the list of the programs on it. systemd,
+# which would start the second, is not in the hidden session.
+SERVICES = (["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], ["/usr/lib/at-spi2-registryd"])
+
+
+class Reader:
+    """A small screen reader: it finds the page and writes down what it is told."""
+
+    def __init__(self) -> None:
+        import gi
+
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi, GLib
+
+        self.atspi, self.context = Atspi, GLib.MainContext.default()
+        self.heard: list[tuple[str, object]] = []
+        self.listener = Atspi.EventListener.new(lambda event: self.heard.append((event.type, event.any_data)))
+        for kind in ("announcement", "text-changed", "text-caret-moved", "text-selection-changed"):
+            self.listener.register(f"object:{kind}")
+
+    def wait(self, seconds: float = 0.6) -> None:
+        end = time.time() + seconds
+        while time.time() < end:
+            self.context.iteration(False)
+            time.sleep(0.005)
+
+    def all(self) -> list:
+        """The parts of the program that are open."""
+        found = []
+        desktop = self.atspi.get_desktop(0)
+        waiting = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
+        while waiting:
+            part = waiting.pop()
+            if part is None:
+                continue
+            found.append(part)
+            waiting.extend(part.get_child_at_index(i) for i in range(part.get_child_count()))
+        return found
+
+    def told(self, kind: str) -> list:
+        """What was said of a kind since the last time."""
+        self.wait()
+        told = [data for name, data in self.heard if name.startswith(f"object:{kind}")]
+        self.heard.clear()
+        return told
+
+
+@contextmanager
+def accessibility_bus():
+    """The bus of the screen readers in the hidden session; false if it does not start."""
+    if not all(Path(command[0]).exists() for command in SERVICES):
+        yield False
+        return
+    started = []
+    try:
+        for command in SERVICES:
+            started.append(subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            time.sleep(1)
+        yield all(service.poll() is None for service in started)
+    finally:
+        for service in reversed(started):
+            service.terminate()
+            service.wait(5)
+
+
+def screen_reader(session) -> None:
+    """The page is read as a text field."""
+    with accessibility_bus() as bus:
+        reader = None
+        if bus:
+            try:
+                reader = Reader()
+                reader.atspi.get_desktop(0).get_child_count()
+            except Exception as error:  # noqa: BLE001 - whatever is missing on this system
+                print(f"the accessibility bus does not answer: {error}")
+                reader = None
+        if reader is None:
+            print("screen_reader: skipped, there is no accessibility bus")
+            return
+        text = "= Title\n\nFirst *bold* words.\n\nSecond \\#1.\n"
+        with opened(session, "reader.typ", text, GTK_A11Y="atspi") as (program, _):
+            session.key("Control_L", "Home")
+            session.key("F9")
+            session.key("Control_L", "Shift_L", "k")
+            session.key("Escape")
+            reader.wait(1)
+            parts = reader.all()
+            role = reader.atspi.Role.TEXT
+            named = [p for p in parts if p.get_role() == role and p.get_name() == "Page of the document"]
+            assert named, [(p.get_role_name(), p.get_name()) for p in parts]
+            states = named[0].get_state_set()
+            for state in ("EDITABLE", "MULTI_LINE", "FOCUSED"):
+                assert states.contains(getattr(reader.atspi.StateType, state)), state
+            page = named[0].get_text_iface()
+            assert page, "the page has no text"
+            read = reader.atspi.Text
+            whole = read.get_text(page, 0, -1)
+            assert whole == "Title\nFirst bold words.\nSecond #1.", repr(whole)
+            assert read.get_character_count(page) == len(whole)
+
+            # The caret, the line and the word where it is.
+            session.key("Down")
+            reader.wait()
+            place = read.get_caret_offset(page)
+            assert 6 <= place < 24, place
+            line = read.get_string_at_offset(page, place, reader.atspi.TextGranularity.LINE)
+            assert line.content.strip() == "First bold words.", repr(line.content)
+            session.key("Home")
+            reader.wait()
+            place = read.get_caret_offset(page)
+            word = read.get_string_at_offset(page, place, reader.atspi.TextGranularity.WORD)
+            assert word.content == "First ", repr(word.content)
+
+            # What is typed and deleted, and what is selected.
+            reader.told("")
+            session.type("X")
+            assert reader.told("text-changed:insert") == ["X"]
+            session.key("BackSpace")
+            assert reader.told("text-changed:delete") == ["X"]
+            session.key("Shift_L", "Control_L", "Right")
+            assert reader.told("text-selection-changed")
+            chosen = read.get_selection(page, 0)
+            assert whole[chosen.start_offset : chosen.end_offset].strip() == "First", chosen.start_offset

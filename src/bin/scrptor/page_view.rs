@@ -1,5 +1,7 @@
 //! The widget that shows the pages, the selection and the caret.
 
+mod spoken;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -10,6 +12,10 @@ use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use scrptor::engine::{Image, Layout};
 use scrptor::map::{Border, Spot};
+
+pub use spoken::Words;
+
+use crate::i18n::tr;
 
 /// Space around the pages, in pixels.
 const MARGIN: f32 = 24.0;
@@ -37,6 +43,8 @@ mod imp {
         pub guide: Cell<Option<(usize, [f32; 3])>>,
         /// Vertical part on screen.
         pub visible: Cell<(f32, f32)>,
+        /// The words, for a screen reader.
+        pub spoken: spoken::Spoken,
     }
 
     impl Default for PageView {
@@ -53,6 +61,7 @@ mod imp {
                 resized: Cell::new(None),
                 guide: Cell::new(None),
                 visible: Cell::new((0.0, 2000.0)),
+                spoken: spoken::Spoken::default(),
             }
         }
     }
@@ -62,6 +71,11 @@ mod imp {
         const NAME: &'static str = "ScrptorPageView";
         type Type = super::PageView;
         type ParentType = gtk::Widget;
+        type Interfaces = (gtk::AccessibleText,);
+
+        fn class_init(class: &mut Self::Class) {
+            class.set_accessible_role(gtk::AccessibleRole::TextBox);
+        }
     }
 
     impl ObjectImpl for PageView {
@@ -223,13 +237,17 @@ mod imp {
 glib::wrapper! {
     pub struct PageView(ObjectSubclass<imp::PageView>)
         @extends gtk::Widget,
-        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+        @implements gtk::Accessible, gtk::AccessibleText, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl PageView {
     pub fn new() -> Self {
         let view: Self = glib::Object::builder().property("focusable", true).build();
         view.add_css_class("pages");
+        view.update_property(&[
+            gtk::accessible::Property::Label(&tr("page-name")),
+            gtk::accessible::Property::MultiLine(true),
+        ]);
         view.set_cursor_from_name(Some("text"));
         let page = view.downgrade();
         adw::StyleManager::default().connect_high_contrast_notify(move |_| {
@@ -308,6 +326,7 @@ impl PageView {
             self.imp().textures.borrow_mut().clear();
         }
         self.imp().layout.replace(layout);
+        self.imp().spoken.page_changed();
         if self.page_sizes() != old {
             self.queue_resize();
         }

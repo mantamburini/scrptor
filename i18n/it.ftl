@@ -162,6 +162,7 @@ style-heading-3 = Titolo 3
 
 ## Toolbar
 
+page-name = Pagina del documento
 tip-new = Nuovo (Ctrl+N)
 tip-open = Apri (Ctrl+O)
 tip-save = Salva (Ctrl+S)

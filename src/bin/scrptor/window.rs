@@ -747,6 +747,7 @@ impl Editor {
             }
         });
         editor.connect_contrast();
+        editor.connect_words();
         editor.connect_leaving([&bottom, &toolbar, &below]);
         editor.connect_keyboard();
         editor.connect_mouse();
@@ -805,6 +806,7 @@ impl Editor {
             Answer::Error { version, message } => {
                 if version == self.version.get() {
                     self.failed.set(true);
+                    self.view.tell(false);
                     self.pending.borrow_mut().clear();
                     self.warn(&tr_with("status-error", "message", &message));
                     self.code.show_error(Some(&message));
@@ -979,6 +981,7 @@ impl Editor {
             editor.offer_selection();
         }
         drop(doc);
+        self.view.tell(true);
         self.show_caret(scroll);
     }
 

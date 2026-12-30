@@ -1,6 +1,7 @@
-//! The window without a mouse: the way back to the page from everything else.
+//! The window without a mouse or without looking at it: the way back to the page from everything else.
 
 use super::*;
+use crate::page_view::Words;
 
 impl Editor {
     /// Escape goes back to the page from the bars and from the outline.
@@ -45,6 +46,22 @@ impl Editor {
         let style = adw::StyleManager::default();
         choose(&style);
         style.connect_high_contrast_notify(choose);
+    }
+
+    /// What a screen reader reads on the page.
+    pub(super) fn connect_words(self: &Rc<Self>) {
+        let editor = Rc::downgrade(self);
+        self.view.set_words(move || {
+            let editor = editor.upgrade()?;
+            let doc = editor.document.try_borrow().ok()?;
+            Some(Words {
+                reading: doc.reading(),
+                text: doc.text().to_owned(),
+                caret: doc.caret(),
+                selected: doc.selected_ranges(),
+                around: doc.text_around(),
+            })
+        });
     }
 
     /// In full screen the menus are out of sight, and GTK does not open them.
