@@ -2428,6 +2428,7 @@ impl Document {
         }
         let name = look.name();
         let before = self.text().to_owned();
+        range = with_whole_addresses(&LinkedNode::new(self.source.root()), range);
         self.as_one_step(|d| {
             // First without what was there.
             let root = LinkedNode::new(d.source.root());
@@ -4514,6 +4515,7 @@ impl Document {
     }
 
     fn toggle_range(&mut self, style: Style, range: Range<usize>) -> Outcome {
+        let range = with_whole_addresses(&LinkedNode::new(self.source.root()), range);
         let root = LinkedNode::new(self.source.root());
         let leaves = text_leaves(&root, &range);
         if leaves.is_empty() {
@@ -4544,7 +4546,8 @@ impl Document {
     /// Removes every character style from the selection, or from the word.
     pub fn clear_styles(&mut self) -> Outcome {
         let range = self.selection().or_else(|| self.word_at(self.caret));
-        let mut range = range.ok_or(Refusal::Nothing)?;
+        let root = LinkedNode::new(self.source.root());
+        let mut range = with_whole_addresses(&root, range.ok_or(Refusal::Nothing)?);
         let selected = self.selection().is_some();
         let before = self.text().to_owned();
         self.as_one_step(|d| {
@@ -5725,12 +5728,28 @@ fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
             fixes.push(Edit::new(end..end, "\\"));
         }
+        // A command that starts with a sign of the text would have a list in it.
+        if edit.text.ends_with('[')
+            && let Some(sign) = after(&root, end).filter(|l| l.offset() == end)
+            && is_marker(sign.kind())
+            && after(&old_root, edit.range.end).is_some_and(|l| l.kind() == SyntaxKind::Text)
+        {
+            let at = match sign.kind() {
+                SyntaxKind::EnumMarker if sign.len() > 1 => sign.range().end - 1,
+                _ => end,
+            };
+            fixes.push(Edit::new(at..at, "\\"));
+        }
         // The sign that opens the bold and a slash would end a comment.
+        let comment = |at: usize| {
+            after(&root, at)
+                .is_some_and(|l| matches!(l.kind(), SyntaxKind::Error | SyntaxKind::BlockComment))
+        };
         let begin = end - edit.text.len();
         for at in [begin, end] {
             if new.text()[..at].ends_with('*')
                 && new.text()[at..].starts_with('/')
-                && after(&root, at - 1).is_some_and(|l| l.kind() == SyntaxKind::Error)
+                && comment(at - 1)
                 && fixes.iter().all(|f: &Edit| f.range.start != at)
             {
                 fixes.push(Edit::new(at..at, "\\"));
@@ -5786,7 +5805,27 @@ fn made_sign(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
             fixes.push(Edit::new(end..end, "\\"));
         }
     }
+    fixes.sort_by_key(|f| f.range.start);
+    fixes.dedup();
     fixes
+}
+
+/// The range with the whole of the address that it ends in: a format in the middle of an
+/// address would be a part of it.
+fn with_whole_addresses(root: &LinkedNode, mut range: Range<usize>) -> Range<usize> {
+    let inside = |pos: usize| {
+        after(root, pos)
+            .filter(|l| l.kind() == SyntaxKind::Link && l.offset() < pos && pos < l.range().end)
+    };
+    if let Some(address) = inside(range.end) {
+        range.end = address.range().end;
+        range.start = inside(range.start).map_or(range.start, |l| l.offset());
+    } else if let Some(address) = inside(range.start)
+        && address.leaf_text()[..range.start - address.offset()].ends_with(['/', ':'])
+    {
+        range.start = address.offset();
+    }
+    range
 }
 
 /// Whether it is the sign of a term that has no description.
@@ -6888,6 +6927,10 @@ fn wrap_runs(
         let wordy = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
         let glued =
             |at: usize| wordy(text[..at].chars().next_back()) && wordy(text[at..].chars().next());
+        let address = |at: usize| {
+            let mut links = markup.children().filter(|c| c.kind() == SyntaxKind::Link);
+            links.any(|l| l.range().end == at)
+        };
         for w in inner {
             edits.push(Edit::new(w.outer.start..w.inner.start, ""));
             edits.push(Edit::new(w.inner.end..w.outer.end, ""));
@@ -6896,6 +6939,9 @@ fn wrap_runs(
             .style
             .and_then(Style::mark)
             .filter(|_| !glued(start) && !glued(end))
+            // The sign would be a part of the address, or of a comment.
+            .filter(|_| !address(end))
+            .filter(|_| !text[..start].ends_with('/') && !text[end..].starts_with('/'))
         {
             Some(mark) => {
                 edits.push(Edit::new(start..start, mark));

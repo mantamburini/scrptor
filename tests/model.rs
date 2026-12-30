@@ -2212,7 +2212,7 @@ fn commands_next_to_an_address() {
         |d| d.insert(" ").unwrap(),
         "http://a.b/c |\\_d",
     );
-    check("[[http://a.b]] c", bold, "*#link(\"http://a.b\")|* c");
+    check("[[http://a.b]] c", bold, "#strong[http://a.b|] c");
     check(
         "http://a.b[[c d]]",
         bold,
@@ -3128,6 +3128,31 @@ fn bold_words_that_start_with_a_slash() {
     check("a [[/]] b", bold, "a *\\/|* b");
     check("*|b*", typed("/"), "*\\/|b*");
     check("*|a/b*", delete, "#strong[|/b]");
+}
+
+#[test]
+fn a_format_that_starts_with_a_sign() {
+    let under = |d: &mut Document| d.toggle(Style::Underline).unwrap();
+    check("a [[- b]]", under, "a #underline[\\- b|]");
+    check("a[[/ b:]]c", under, "a#underline[\\/ b:|]c");
+    check("a [[1. b]]", under, "a #underline[1\\. b|]");
+    let bold = |d: &mut Document| d.toggle(Style::Bold).unwrap();
+    check("/[[\\*b\\*]]/ c", bold, "/#strong[\\*b\\*|]/ c");
+}
+
+#[test]
+fn a_format_on_a_part_of_an_address_is_for_all_of_it() {
+    let doc = |action: &dyn Fn(&mut Document)| {
+        let mut doc = Document::new("a http://a.b/c d");
+        doc.set_caret(9, false);
+        doc.set_caret(10, true);
+        action(&mut doc);
+        doc.text().to_owned()
+    };
+    let bold = doc(&|d| d.toggle(Style::Bold).unwrap());
+    assert_eq!(bold, "a #strong[http://a.b/c] d");
+    let red = doc(&|d| d.set_size(20.0).unwrap());
+    assert_eq!(red, "a #text(size: 20pt)[http://a.b/c] d");
 }
 
 #[test]
