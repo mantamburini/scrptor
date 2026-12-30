@@ -1826,7 +1826,7 @@ def typing_after_commands(session: Session) -> None:
             session.key("Escape")
             time.sleep(0.5)
             check(name, before)
-        for name, x in {"file": 26, "edit": 68, "view": 115, "insert": 167, "format": 228, "tables": 288, "document": 350}.items():
+        for name, x in {"file": 26, "edit": 68, "view": 115, "document": 183, "insert": 256, "format": 316, "tables": 376}.items():
             before = page()
             session.click(x, 23)
             time.sleep(0.4)
@@ -1894,7 +1894,7 @@ def packages(session: Session) -> None:
 
     try:
         session.key("Control_L", "End")
-        session.click(168, 23)
+        session.click(256, 23)
         time.sleep(0.5)
         session.key("Up")
         session.key("Return")
