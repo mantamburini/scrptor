@@ -2694,6 +2694,7 @@ def search_in_book(session: Session) -> None:
     program = session.start(book / "book.typ")
     try:
         session.key("Control_L", "h")
+        time.sleep(0.5)
         session.type("the")
         time.sleep(0.8)
         for _ in range(3):
