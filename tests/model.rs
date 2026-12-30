@@ -1209,12 +1209,12 @@ fn cross_references() {
     check(
         "#set heading(numbering: \"1.\")\n\nSee |(b)\n\n= A",
         refer(0),
-        "#set heading(numbering: \"1.\")\n\nSee #ref(<a>)|\\(b)\n\n= A <a>",
+        "#set heading(numbering: \"1.\")\n\nSee @a|(b)\n\n= A <a>",
     );
     check(
         "#figure([x], caption: [Cat])\n\n<fig-cat>\n\nSee |",
         refer(0),
-        "#figure([x], caption: [Cat]) <fig-cat-2>\n\n<fig-cat>\n\nSee #ref(<fig-cat-2>)|",
+        "#figure([x], caption: [Cat]) <fig-cat-2>\n\n<fig-cat>\n\nSee @fig-cat-2|",
     );
 }
 
@@ -2249,6 +2249,41 @@ fn an_aligned_paragraph_does_not_take_a_definition() {
 #[test]
 fn a_slash_before_the_end_of_the_bold() {
     check("*24/|7* b", |d| d.enter().unwrap(), "*24\\/*\n\n*|7* b");
+}
+
+#[test]
+fn letters_after_a_reference() {
+    check("see @a| b", typed("s."), "see #ref(<a>)s.| b");
+    check("see @a|", typed(". b"), "see @a. b|");
+    check("see @a[[ c]]d", backspace, "see #ref(<a>)|d");
+}
+
+#[test]
+fn the_label_of_a_heading_is_the_last_thing() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    let right = |d: &mut Document| d.move_by(true, false);
+    let left = |d: &mut Document| d.move_by(false, false);
+    check("= A| <x>\n\nb", right, "= A <x>\n\n|b");
+    check("= A <x>\n\n|b", left, "= A| <x>\n\nb");
+    check("= A| <x>\n\nb", typed(" c"), "= A c| <x>\n\nb");
+    check("= A| <x>\n\nb", enter, "= A <x>\n\n|\n\nb");
+    check("= *A|* <x>\n\nb", enter, "= *A* <x>\n\n|\n\nb");
+    check("= A|B <x>", enter, "= A\n\n= |B <x>");
+    check("= A <x>\n\n|b", backspace, "= A|b <x>");
+    check("= A| <x>\n\nb", delete, "= A|b <x>");
+    let mut doc = Document::new("= A <x>");
+    doc.move_to_edge(true, false);
+    doc.insert("b").unwrap();
+    assert_eq!(doc.text(), "= Ab <x>");
+}
+
+#[test]
+fn a_new_row_starts_where_the_others_do() {
+    check(
+        "#figure(\n  table(\n    columns: 2,\n    [a], [b|],\n  ),\n)",
+        |d| d.next_cell(false).unwrap(),
+        "#figure(\n  table(\n    columns: 2,\n    [a], [b],\n    [|], [],\n  ),\n)",
+    );
 }
 
 #[test]

@@ -1,9 +1,10 @@
 //! The map between the laid out pages and the Typst text.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
+use typst::model::Destination;
 use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
 use typst_layout::PagedDocument;
 
@@ -22,6 +23,8 @@ pub struct Cell {
     pub editable: bool,
     /// Written in a rule: a header, or the words a function adds.
     pub aside: bool,
+    /// The same words are elsewhere, and this is only where they are listed.
+    pub copy: bool,
 }
 
 /// Where to draw the caret, in points.
@@ -61,6 +64,8 @@ struct Builder {
     foreign: Vec<(Area, FileId)>,
     /// The last node looked up: consecutive glyphs share it.
     last: Option<(Span, Option<Target>)>,
+    /// What leads to another place of the document, on this page.
+    links: Vec<Area>,
 }
 
 #[derive(Debug, Clone)]
@@ -84,18 +89,22 @@ impl PageMap {
             main: source.id(),
             foreign: Vec::new(),
             last: None,
+            links: Vec::new(),
         };
-        let (pages, foreign) = document
+        let mut links = Vec::new();
+        let (mut pages, foreign): (Vec<Vec<Cell>>, _) = document
             .pages()
             .iter()
             .map(|page| {
                 builder.walk(&page.frame, Transform::identity());
+                links.push(std::mem::take(&mut builder.links));
                 (
                     std::mem::take(&mut builder.cells),
                     std::mem::take(&mut builder.foreign),
                 )
             })
             .unzip();
+        leave_out_copies(&mut pages, &links);
         Self { pages, foreign }
     }
 
@@ -114,8 +123,8 @@ impl PageMap {
 
     /// Where the caret goes for a text offset.
     ///
-    /// The same text can be on several pages (a title and its table of contents):
-    /// the one closest to `near` wins.
+    /// The same text can be on several pages, as in a header: the one closest to `near`
+    /// wins.
     pub fn locate(&self, text: &str, offset: usize, near: Option<Spot>) -> Option<Spot> {
         let middle = |spot: &Spot| (spot.top + spot.bottom) / 2.0;
         let far = |spot: &Spot| {
@@ -128,7 +137,7 @@ impl PageMap {
         let mut left: Option<(f32, Spot, bool)> = None;
         let mut right: Option<(f32, Spot, bool)> = None;
         for (page, cells) in self.pages.iter().enumerate() {
-            for cell in cells.iter().filter(|c| c.editable) {
+            for cell in cells.iter().filter(|c| c.editable && !c.copy) {
                 let Range { start, end } = cell.range;
                 if offset < start || offset > end {
                     continue;
@@ -169,7 +178,7 @@ impl PageMap {
         let cells = || {
             let pages = self.pages.iter().enumerate();
             pages.flat_map(|(page, cells)| {
-                let cells = cells.iter().filter(|c| c.editable);
+                let cells = cells.iter().filter(|c| c.editable && !c.copy);
                 cells.map(move |c| (page, c))
             })
         };
@@ -280,7 +289,7 @@ impl PageMap {
             let line = self
                 .cells(page)
                 .iter()
-                .filter(|c| c.editable && (aside || !c.aside))
+                .filter(|c| c.editable && !c.copy && (aside || !c.aside))
                 .map(|c| (c.top + c.bottom) / 2.0)
                 .filter(|m| match limit {
                     Some(limit) if down => *m > limit + 3.0,
@@ -314,7 +323,7 @@ impl PageMap {
     fn nearest_on_line(&self, page: usize, x: f32, y: f32) -> Option<usize> {
         self.cells(page)
             .iter()
-            .filter(|c| c.editable && c.top <= y && y <= c.bottom)
+            .filter(|c| c.editable && !c.copy && c.top <= y && y <= c.bottom)
             .min_by(|a, b| (a.x0 - x).abs().total_cmp(&(b.x0 - x).abs()))
             .map(|c| c.range.start)
     }
@@ -335,7 +344,7 @@ impl PageMap {
         page: usize,
         places: &'a [Range<usize>],
     ) -> impl Iterator<Item = &'a Cell> {
-        self.cells(page).iter().filter(|cell| {
+        self.cells(page).iter().filter(|c| !c.copy).filter(|cell| {
             let after = places.partition_point(|place| place.end <= cell.range.start);
             places
                 .get(after)
@@ -348,7 +357,7 @@ impl PageMap {
         let mut merged: Vec<Cell> = Vec::new();
         for cell in self.cells(page) {
             let selected = cell.range.start < range.end && range.start < cell.range.end;
-            if !selected || (!cell.editable && cell.range.end > range.end) {
+            if !selected || cell.copy || (!cell.editable && cell.range.end > range.end) {
                 continue;
             }
             match merged.last_mut() {
@@ -359,6 +368,35 @@ impl PageMap {
             }
         }
         merged
+    }
+}
+
+/// The words of a heading are in the table of contents too, where they lead to it: they
+/// are written in their own place.
+fn leave_out_copies(pages: &mut [Vec<Cell>], links: &[Vec<Area>]) {
+    if links.iter().all(Vec::is_empty) {
+        return;
+    }
+    let under = |cell: &Cell, links: &[Area]| {
+        let (x, y) = ((cell.x0 + cell.x1) / 2.0, (cell.top + cell.bottom) / 2.0);
+        links
+            .iter()
+            .any(|[x0, top, x1, bottom]| *x0 <= x && x <= *x1 && *top <= y && y <= *bottom)
+    };
+    let mut places = HashSet::new();
+    let mut copies = Vec::new();
+    for (page, cells) in pages.iter().enumerate() {
+        for (i, cell) in cells.iter().enumerate().filter(|(_, c)| c.editable) {
+            if under(cell, &links[page]) {
+                copies.push((page, i));
+            } else {
+                places.insert(cell.range.start);
+            }
+        }
+    }
+    for (page, i) in copies {
+        let cell = &mut pages[page][i];
+        cell.copy = places.contains(&cell.range.start);
     }
 }
 
@@ -445,6 +483,10 @@ impl Builder {
                         self.push(ts, bounds, range, false, false);
                     }
                 }
+                FrameItem::Link(Destination::Location(_) | Destination::Position(_), size) => {
+                    let bounds = [0.0, 0.0, size.x.to_pt(), size.y.to_pt()];
+                    self.links.push(area(ts, bounds));
+                }
                 _ => {}
             }
         }
@@ -467,6 +509,7 @@ impl Builder {
             range,
             editable,
             aside,
+            copy: false,
         });
     }
 

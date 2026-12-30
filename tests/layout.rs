@@ -47,6 +47,30 @@ fn code_that_does_not_work_leaves_the_rest_on_the_page() {
 }
 
 #[test]
+fn the_words_of_a_heading_are_not_in_the_table_of_contents() {
+    let mut engine = Engine::new(None);
+    let text = "#outline()\n\n= Title <a>\n\n#link(<a>)[there]";
+    let layout = engine.layout(&Document::new(text)).unwrap();
+    let title = text.find("Title").unwrap();
+    let copies: Vec<_> = layout.map.cells(0).iter().filter(|c| c.copy).collect();
+    assert_eq!(copies.len(), 5);
+    let spot = layout.map.locate(text, title, None).unwrap();
+    assert!(spot.top > copies[0].bottom);
+    // Also when the caret comes from there, or a click is on them.
+    let near = Spot {
+        page: 0,
+        x: copies[0].x0,
+        top: copies[0].top,
+        bottom: copies[0].bottom,
+    };
+    assert_eq!(layout.map.locate(text, title, Some(near)), Some(spot));
+    assert_eq!(layout.map.vertical(text, spot, spot.x, false), None);
+    // The words of a link are in their own place.
+    let there = text.find("there").unwrap();
+    assert!(layout.map.locate(text, there, None).is_some());
+}
+
+#[test]
 fn every_character_can_be_clicked() {
     let mut engine = Engine::new(None);
     let doc = Document::new(

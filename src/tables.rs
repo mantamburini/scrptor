@@ -185,6 +185,7 @@ impl Table {
     pub fn change(
         &self,
         root: &LinkedNode,
+        text: &str,
         cell: usize,
         change: TableChange,
     ) -> Option<Vec<Replacement>> {
@@ -193,9 +194,19 @@ impl Table {
         let line = vec!["[]"; self.columns].join(", ");
         let first = &self.cells[row * self.columns];
         let last = &self.cells[(row + 1) * self.columns - 1];
+        // The new row starts where the others do.
+        let indent = |at: usize| {
+            let line = &text[text[..at].rfind('\n').map_or(0, |i| i + 1)..at];
+            let blank = line.len() - line.trim_start_matches([' ', '\t']).len();
+            match blank {
+                0 => "  ",
+                _ => &line[..blank],
+            }
+        };
         Some(match change {
             TableChange::RowAbove => {
-                vec![(first.start..first.start, format!("{line},\n  "))]
+                let indent = indent(first.start);
+                vec![(first.start..first.start, format!("{line},\n{indent}"))]
             }
             TableChange::RowBelow => {
                 // After the header, not in it.
@@ -203,7 +214,11 @@ impl Table {
                     Some((header, cells)) if (row + 1) * self.columns == *cells => header.end,
                     _ => last.end,
                 };
-                vec![(end..end, format!(",\n  {line}"))]
+                let indent = indent(match &self.header {
+                    Some((header, _)) if header.end == end => header.start,
+                    _ => first.start,
+                });
+                vec![(end..end, format!(",\n{indent}{line}"))]
             }
             TableChange::ColumnBefore | TableChange::ColumnAfter => {
                 let before = change == TableChange::ColumnBefore;

@@ -283,6 +283,9 @@ impl Document {
         {
             pos += 1;
         }
+        if let Some(tail) = label_of_heading(&root, pos) {
+            pos = tail.start;
+        }
         while let Some(w) = ending_at(&root, pos) {
             pos = w.inner.end;
         }
@@ -627,6 +630,10 @@ impl Document {
         // Where the code we are in is seen from: inside it, once entered.
         let mut origin = from;
         loop {
+            if let Some(tail) = label_of_heading(&root, pos).filter(|t| pos < t.end) {
+                pos = tail.end;
+                continue;
+            }
             if let Some(w) = closed_at(&root, pos)
                 && pos >= w.inner.end
             {
@@ -753,6 +760,10 @@ impl Document {
         let mut pos = from;
         let mut origin = from;
         loop {
+            if let Some(tail) = label_of_heading(&root, pos).filter(|t| t.start < pos) {
+                pos = tail.start;
+                continue;
+            }
             if let Some(w) = opened_at(&root, pos) {
                 pos = w.outer.start;
                 continue;
@@ -1045,6 +1056,7 @@ impl Document {
         });
         let after_code = left.is_some_and(|l| {
             !is_textual(l)
+                && l.kind() != SyntaxKind::RefMarker
                 && l.parent_kind() != Some(SyntaxKind::Markup)
                 && !l.kind().is_trivia()
                 && !matches!(
@@ -1117,6 +1129,17 @@ impl Document {
                 end = label.range().end;
             }
             return self.commit(vec![Edit::new(end..end, "\n\n")], Some(end + 2), false);
+        }
+
+        // At the end of a heading the label stays with it.
+        let words_end = wrappers_at(&root, self.caret)
+            .into_iter()
+            .take_while(|w| w.inner.end == self.caret)
+            .last()
+            .map_or(self.caret, |w| w.outer.end);
+        if let Some(tail) = label_of_heading(&root, words_end).filter(|t| t.start == words_end) {
+            let edit = Edit::new(tail.end..tail.end, "\n\n");
+            return self.commit(vec![edit], Some(tail.end + 2), false);
         }
 
         // Leave the formatting we are at the edge of; split the one we are inside of.
@@ -1222,7 +1245,14 @@ impl Document {
             let caret = pos + line.len();
             return self.commit(vec![Edit::new(pos..pos, line)], Some(caret), false);
         }
-        self.split(pos, &format!("{close}\n\n{open}"))
+        // Both halves of a heading are one.
+        let sign = after(&root, pos)
+            .and_then(|l| ancestor(&l, |k| k == SyntaxKind::Heading))
+            .filter(|h| h.offset() < pos && !self.text()[pos..h.range().end].trim().is_empty())
+            .map_or("", |h| {
+                &self.text()[h.offset()..skip_markers(&root, h.offset())]
+            });
+        self.split(pos, &format!("{close}\n\n{sign}{open}"))
     }
 
     fn split(&mut self, pos: usize, lead: &str) -> Outcome {
@@ -1373,6 +1403,7 @@ impl Document {
                         || ending_at(&root, start).is_some()
                         || is_marker(p.kind())
                         || p.kind() == SyntaxKind::Linebreak
+                        || p.kind() == SyntaxKind::Label && label_of_heading(&root, start).is_some()
                 });
                 if !joins_text {
                     return if previous.is_some() {
@@ -1532,6 +1563,7 @@ impl Document {
                 && !is_marker(l.kind())
                 && l.kind() != SyntaxKind::Linebreak
                 && !wrapping
+                && label_of_heading(&root, l.offset()).is_none()
                 && code_around(&l).is_some_and(|c| c.start >= origin)
             {
                 if let Some(space) = self.space_around(&l) {
@@ -2781,7 +2813,7 @@ impl Document {
     pub fn change_table(&mut self, change: TableChange) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let (table, cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
-        let Some(edits) = table.change(&root, cell, change) else {
+        let Some(edits) = table.change(&root, self.text(), cell, change) else {
             // Nothing would be left: the table goes, with the figure around it if any.
             let call = after(&root, table.range.start).ok_or(Refusal::Nothing)?;
             let code = code_around(&call).ok_or(Refusal::Code)?;
@@ -2913,7 +2945,10 @@ impl Document {
             return Err(Refusal::Code);
         }
         let last = code.len() - code.chars().next_back().map_or(0, char::len_utf8);
-        let end = close_call(self.text(), pos).trim_start_matches(']');
+        let end = match code.starts_with('@') {
+            true => "",
+            false => close_call(self.text(), pos).trim_start_matches(']'),
+        };
         let new = format!("{}{}{end}", &code[..last], &code[last..]);
         let after = pos + code.len();
         self.anchor = self.caret;
@@ -2942,6 +2977,12 @@ impl Document {
         let code = references::label_code(&label);
         let link = if place.kind == PlaceKind::Heading && !numbered {
             format!("#link({code})[{}]", escape_all(&place.text))
+        } else if let Some(name) = code.strip_prefix('<').and_then(|c| c.strip_suffix('>'))
+            && !self.text()[pos..]
+                .trim_start_matches(['.', ':', '-', '_'])
+                .starts_with(|c: char| c.is_alphanumeric() || c == '[')
+        {
+            format!("@{name}")
         } else {
             format!("#ref({code})")
         };
@@ -4012,6 +4053,8 @@ impl Document {
         if candidate.text() != old {
             for fixes in [
                 part_code(&self.source, &candidate, &edits),
+                grown_references(&self.source, &candidate, &edits),
+                label_last(&candidate, &edits),
                 unpaired(&self.source, &candidate, &edits),
             ] {
                 caret = shift(caret, &fixes);
@@ -4931,6 +4974,72 @@ fn part_code(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
         }
     }
     fixes
+}
+
+/// A name such as `@fig` goes on with the letters after it: when some are written there
+/// the reference becomes a command, which has an end.
+fn grown_references(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let (old_root, root) = (LinkedNode::new(old.root()), LinkedNode::new(new.root()));
+    let mut fixes = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let at = edit.range.start;
+        let Some(name) = before(&old_root, at).filter(|l| l.kind() == SyntaxKind::RefMarker) else {
+            continue;
+        };
+        if name.range().end != at || edits[..i].iter().any(|e| name.offset() < e.range.end) {
+            continue;
+        }
+        let (start, end) = (shift(name.offset(), &edits[..i]), shift(at, &edits[..i]));
+        if after(&root, start)
+            .is_some_and(|l| l.kind() == SyntaxKind::RefMarker && l.range().end > end)
+        {
+            let code = format!("#ref(<{}>)", &new.text()[start + 1..end]);
+            fixes.push(Edit::new(start..end, code));
+        }
+    }
+    fixes
+}
+
+/// The label of a heading is after all of its words, also of the ones just added.
+fn label_last(new: &Source, edits: &[Edit]) -> Vec<Edit> {
+    let root = LinkedNode::new(new.root());
+    let mut fixes: Vec<Edit> = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let at = shift(edit.range.start, &edits[..i]);
+        let Some(tail) = label_of_heading(&root, at).filter(|t| t.end == at) else {
+            continue;
+        };
+        let line = &new.text()[tail.end..];
+        let rest = &line[..line.find('\n').unwrap_or(line.len())];
+        if !rest.trim().is_empty() && !fixes.iter().any(|f| f.range == tail) {
+            let end = tail.end + rest.trim_end().len();
+            fixes.push(Edit::new(tail.clone(), ""));
+            fixes.push(Edit::new(end..end, &new.text()[tail]));
+        }
+    }
+    fixes
+}
+
+/// The label of the heading at `pos` with the space before, if `pos` is there.
+fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
+    let label = [before(root, pos), after(root, pos)]
+        .into_iter()
+        .flatten()
+        .find_map(|leaf| match leaf.kind() {
+            SyntaxKind::Label => Some(leaf),
+            SyntaxKind::Space => {
+                after(root, leaf.range().end).filter(|l| l.kind() == SyntaxKind::Label)
+            }
+            _ => None,
+        })?;
+    // It is next to the heading, not in it.
+    let heading = label
+        .prev_sibling()
+        .filter(|h| h.kind() == SyntaxKind::Heading && body(h).is_some_and(|b| !b.is_empty()))?;
+    // A space more is one just typed, before the next word.
+    let start = heading.range().end.max(label.offset() - 1);
+    let tail = start..label.range().end;
+    (tail.start <= pos && pos <= tail.end).then_some(tail)
 }
 
 /// Square brackets in the text go in pairs: the ones that lose the other, or that would

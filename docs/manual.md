@@ -44,7 +44,7 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) appear as they are: the editor takes care of writing them correctly in the file.
 
-- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away. At the start of a heading it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
+- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away. In the middle of a heading it makes two headings; at the start it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
@@ -168,7 +168,7 @@ All in the **Insert** menu.
 
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
 - **Page Break** (Ctrl+Enter) starts a new page.
-- **Table of Contents** adds the list of the headings, always up to date.
+- **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
 
 **Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back. Enter on an empty paragraph at the end of the quote goes on after it.
