@@ -31,6 +31,22 @@ impl Editor {
         self.view.add_controller(focus);
     }
 
+    /// More visible edges, if the system asks for more contrast.
+    pub(super) fn connect_contrast(&self) {
+        let window = self.window.downgrade();
+        let choose = move |style: &adw::StyleManager| {
+            if let Some(window) = window.upgrade() {
+                match style.is_high_contrast() {
+                    true => window.add_css_class("contrast"),
+                    false => window.remove_css_class("contrast"),
+                }
+            }
+        };
+        let style = adw::StyleManager::default();
+        choose(&style);
+        style.connect_high_contrast_notify(choose);
+    }
+
     /// In full screen the menus are out of sight, and GTK does not open them.
     pub(super) fn show_menus(&self) {
         self.bars.set_reveal_top_bars(true);

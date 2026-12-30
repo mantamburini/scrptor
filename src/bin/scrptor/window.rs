@@ -746,6 +746,7 @@ impl Editor {
                 editor.navigate(|d| d.set_caret(place, false));
             }
         });
+        editor.connect_contrast();
         editor.connect_leaving([&bottom, &toolbar, &below]);
         editor.connect_keyboard();
         editor.connect_mouse();
@@ -1460,7 +1461,8 @@ impl Editor {
         let editor = Rc::downgrade(self);
         glib::timeout_add_local(Duration::from_millis(600), move || match editor.upgrade() {
             Some(editor) => {
-                editor.view.blink();
+                let blinks = gtk::Settings::default().is_none_or(|s| s.is_gtk_cursor_blink());
+                editor.view.blink(blinks);
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,

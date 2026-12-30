@@ -101,6 +101,8 @@ mod imp {
             let (top, bottom) = self.visible.get();
             // The style gives it the colour chosen in the system.
             let accent = view.color();
+            // More contrast, if the system asks for it.
+            let strong = adw::StyleManager::default().is_high_contrast();
             // Neutral grey desk, readable with both light and dark themes.
             let desk = graphene::Rect::new(0.0, 0.0, view.width() as f32, view.height() as f32);
             snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.16), &desk);
@@ -113,7 +115,10 @@ mod imp {
                 }
                 let outline = gsk::RoundedRect::from_rect(rect, 0.0);
                 // A thin edge and a soft shadow, as of a sheet on a desk.
-                let edge = gdk::RGBA::new(0.0, 0.0, 0.0, 0.12);
+                let edge = match strong {
+                    true => gdk::RGBA::new(0.5, 0.5, 0.5, 1.0),
+                    false => gdk::RGBA::new(0.0, 0.0, 0.0, 0.12),
+                };
                 snapshot.append_outset_shadow(&outline, &edge, 0.0, 0.0, 1.0, 0.0);
                 let shadow = gdk::RGBA::new(0.0, 0.0, 0.0, 0.18);
                 snapshot.append_outset_shadow(&outline, &shadow, 0.0, 3.0, 0.0, 14.0);
@@ -171,7 +176,7 @@ mod imp {
                             }
                         }
                     }
-                    let color = accent.with_alpha(0.30);
+                    let color = accent.with_alpha(if strong { 0.5 } else { 0.3 });
                     for cell in layout.map.highlight(page, range) {
                         let area = graphene::Rect::new(
                             rect.x() + cell.x0 * zoom,
@@ -189,7 +194,8 @@ mod imp {
                         let y = rect.y() + cell.bottom * zoom;
                         let mut x = (cell.x0 * zoom / 4.0).ceil() * 4.0;
                         while x < cell.x1 * zoom {
-                            let dot = graphene::Rect::new(rect.x() + x, y, 2.0, 1.5);
+                            let size = if strong { (3.0, 2.5) } else { (2.0, 1.5) };
+                            let dot = graphene::Rect::new(rect.x() + x, y, size.0, size.1);
                             snapshot.append_color(&red, &dot);
                             x += 4.0;
                         }
@@ -201,7 +207,13 @@ mod imp {
                     && !object
                     && view.has_focus()
                 {
-                    snapshot.append_color(&gdk::RGBA::BLACK, &view.spot_rect(rect, spot));
+                    let caret = view.spot_rect(rect, spot);
+                    let caret = if strong {
+                        caret.inset_r(-0.5, 0.0)
+                    } else {
+                        caret
+                    };
+                    snapshot.append_color(&gdk::RGBA::BLACK, &caret);
                 }
             }
         }
@@ -219,6 +231,12 @@ impl PageView {
         let view: Self = glib::Object::builder().property("focusable", true).build();
         view.add_css_class("pages");
         view.set_cursor_from_name(Some("text"));
+        let page = view.downgrade();
+        adw::StyleManager::default().connect_high_contrast_notify(move |_| {
+            if let Some(page) = page.upgrade() {
+                page.queue_draw();
+            }
+        });
         view
     }
 
@@ -377,9 +395,12 @@ impl PageView {
             .then(|| (frame, at(x, x1), at(y, bottom)))
     }
 
-    pub fn blink(&self) {
-        self.imp().caret_on.set(!self.imp().caret_on.get());
-        self.queue_draw();
+    /// Shows or hides the caret in turn; it stays there if the system wants it still.
+    pub fn blink(&self, blinks: bool) {
+        let on = !blinks || !self.imp().caret_on.get();
+        if self.imp().caret_on.replace(on) != on {
+            self.queue_draw();
+        }
     }
 
     pub fn zoom(&self) -> f64 {

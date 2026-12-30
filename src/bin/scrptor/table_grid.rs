@@ -42,7 +42,7 @@ pub fn button(insert: impl Fn(usize, usize, bool) + 'static) -> gtk::MenuButton 
                 }
                 context.set_source_color(&match inside {
                     true => accent,
-                    false => gdk::RGBA::new(0.5, 0.5, 0.5, 0.5),
+                    false => gdk::RGBA::new(0.5, 0.5, 0.5, 1.0),
                 });
                 context.set_line_width(1.0);
                 _ = context.stroke();

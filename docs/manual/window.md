@@ -30,6 +30,8 @@ In a narrow window, such as one that takes half of the screen, the buttons of th
 
 Every command is in the menus, which open with **F10**; the keys that go from one part of the window to another are in [Shortcuts](shortcuts.md#window).
 
+If the system asks for more contrast, the edges, the selection and the caret are more visible. The caret does not blink if the system says so.
+
 [Back to the manual](index.md)
 
 ## Help

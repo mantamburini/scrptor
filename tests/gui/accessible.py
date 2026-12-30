@@ -8,6 +8,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from gi.repository import GdkPixbuf
+
 OUT = Path(sys.argv[1])
 
 
@@ -156,3 +158,25 @@ def bars_by_keys(session) -> None:
         time.sleep(0.4)
         session.picture(program, "98-full-screen-again.png")
         assert saved().startswith("ABSome"), repr(saved())
+
+
+def high_contrast(session) -> None:
+    """Light and dark with more contrast: the panels have an edge, the selection is darker."""
+    text = "= Title\n\nSome wrongg words, and #strong[others].\n"
+    for scheme in ("prefer-light", "prefer-dark"):
+        environment = {"ADW_DEBUG_HIGH_CONTRAST": "1", "ADW_DEBUG_COLOR_SCHEME": scheme}
+        with opened(session, "contrast.typ", text, **environment) as (program, _):
+            session.key("F9")
+            session.key("Control_L", "Home")
+            session.key("Shift_L", "Down")
+            time.sleep(0.8)
+            name = f"99-contrast-{scheme}.png"
+            session.picture(program, name)
+            image = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+            data, stride, step = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+            edge, inside = data[600 * stride], data[600 * stride + 10 * step]
+            assert abs(edge - inside) > 100, (scheme, edge, inside)
+            # On the white page; the paler blue of every day has more red.
+            row = data[205 * stride : 205 * stride + 700 * step]
+            reds = [row[i] for i in range(270 * step, len(row), step) if row[i + 2] > 230]
+            assert min(reds) < 165, (scheme, min(reds))

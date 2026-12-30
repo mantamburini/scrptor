@@ -10,14 +10,14 @@ use typst::syntax::{LinkedNode, Source, Tag, highlight};
 
 /// The colours, for a light and for a dark window.
 const COLORS: [(&str, &str, &str); 8] = [
-    ("comment", "#6e7781", "#8b949e"),
+    ("comment", "#5c646d", "#a3abb3"),
     ("strong", "", ""),
     ("emph", "", ""),
-    ("title", "#8a3ffc", "#c9a0ff"),
-    ("sign", "#b35900", "#f0a35e"),
+    ("title", "#7a2ff0", "#c9a0ff"),
+    ("sign", "#9c4a00", "#f0a35e"),
     ("keyword", "#c01c5c", "#ff7eb0"),
     ("function", "#1a5fb4", "#78aeed"),
-    ("value", "#1b7a3d", "#7ed69b"),
+    ("value", "#18703a", "#7ed69b"),
 ];
 
 /// Behind the paragraph being edited.
@@ -182,5 +182,32 @@ fn collect(node: &LinkedNode, seen: &Range<usize>, found: &mut Vec<(Range<usize>
     }
     for child in node.children() {
         collect(&child, seen, found);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The contrast between two colours, as the rules for web pages count it.
+    fn contrast(a: &str, b: &str) -> f32 {
+        let light = |color: &str| {
+            let color = gdk::RGBA::parse(color).expect("a colour");
+            let part = |v: f32| match v <= 0.04 {
+                true => v / 12.92,
+                false => ((v + 0.055) / 1.055).powf(2.4),
+            };
+            0.2126 * part(color.red()) + 0.7152 * part(color.green()) + 0.0722 * part(color.blue())
+        };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn colours_are_read_also_on_the_current_paragraph() {
+        for (name, light, dark) in COLORS.iter().filter(|(_, light, _)| !light.is_empty()) {
+            assert!(contrast(light, CURRENT.0) >= 4.5, "{name}, light");
+            assert!(contrast(dark, CURRENT.1) >= 4.5, "{name}, dark");
+        }
     }
 }

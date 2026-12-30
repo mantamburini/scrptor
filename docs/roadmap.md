@@ -319,3 +319,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |
 | 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with projects of more files. |
 | 2026-12-30 | 5.3 | Everything is reached from the keyboard: the menu under the right button keeps the selection, an image selected with the arrows takes another width, F6 and the arrows go through the outline, Alt+C and Alt+W choose how to search, F10 opens the menus in full screen too, Esc goes back to the page. |
+| 2026-12-30 | 5.3 | More contrast when the system asks for it; darker colours in the code panel; the caret does not blink if the system says so. |
