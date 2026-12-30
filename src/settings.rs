@@ -487,6 +487,18 @@ pub(crate) fn without_comma(args: &LinkedNode, pair: &LinkedNode) -> Range<usize
                 _ => break,
             }
         }
+    } else if children[index + 1..]
+        .iter()
+        .find(|c| c.kind() != SyntaxKind::Space && c.kind() != SyntaxKind::Comma)
+        .is_some_and(|c| c.kind() == SyntaxKind::RightParen)
+        && let Some(space) = index.checked_sub(1).map(|i| &children[i])
+        && space.kind() == SyntaxKind::Space
+        && let Some(end) = children[index + 1..]
+            .iter()
+            .find(|c| c.kind() == SyntaxKind::Comma)
+    {
+        // The last one of a list with lines: the bracket stays where it is.
+        range = space.offset()..end.range().end;
     }
     range
 }

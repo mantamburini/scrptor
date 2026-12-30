@@ -1688,6 +1688,22 @@ impl Document {
             // A note that ends the document.
             return self.select_code(origin).map_err(|_| Refusal::Nothing);
         }
+        // What is under a figure does not come in its caption.
+        let mut node = before(&LinkedNode::new(self.source.root()), origin);
+        while let Some(n) = node {
+            node = n.parent().cloned();
+            if n.kind() != SyntaxKind::ContentBlock || n.range().end > next {
+                continue;
+            }
+            let args = n
+                .parent()
+                .filter(|p| p.kind() == SyntaxKind::Named)
+                .or(Some(&n));
+            let call = args.and_then(|a| a.parent()?.parent());
+            if call.is_some_and(|c| is_block_call(c) && !call_name_is(c, "quote")) {
+                return Err(Refusal::Nothing);
+            }
+        }
         // The paragraph under a quote joins it.
         if let Some((quote, content)) = self.call_around("quote")
             && self.text()[origin..content.end].trim().is_empty()
@@ -3050,7 +3066,12 @@ impl Document {
                 let name = call_name(&n).unwrap_or_default();
                 let alone = n.parent_kind() == Some(SyntaxKind::Markup);
                 if name == "figure" || (alone && matches!(&*name, "table" | "image" | "grid")) {
-                    return Some(n);
+                    // It can be in the brackets of a figure: `#figure(..)[#image(..)]`.
+                    let outer = n
+                        .parent()
+                        .and_then(|markup| markup.parent()?.parent()?.parent())
+                        .filter(|call| alone && call_name_is(call, "figure"));
+                    return Some(outer.cloned().unwrap_or(n));
                 }
             }
             node = n.parent().cloned();
@@ -5939,6 +5960,10 @@ fn join_aligned(source: &Source, at: usize) -> Vec<Edit> {
         return edits;
     }
     if let Some(w) = &left {
+        // Nor does what follows an aligned image go next to it.
+        if is_after_block(&root, w.inner.end) && !ends_line(&root, w.outer.end) {
+            return vec![Edit::new(w.outer.end..w.outer.end, "\n\n")];
+        }
         if ends_line(&root, w.outer.end) || text[w.outer.end..].starts_with('\n') {
             return edits;
         }

@@ -2961,6 +2961,33 @@ fn the_colon_of_a_term_is_not_a_step() {
 }
 
 #[test]
+fn delete_at_the_end_of_a_figure() {
+    let from = "#figure(image(\"a\"), caption: [C *d|*])\n\nb";
+    check(from, delete, from);
+    let from = "#align(center)[#image(\"a\")]|\n\nb";
+    let mut doc = open(from);
+    _ = doc.delete_forward();
+    assert_eq!(doc.text(), from.replace('|', ""));
+}
+
+#[test]
+fn figures_written_by_hand() {
+    let to_caption = |d: &mut Document| {
+        let image = d.text().find("image").unwrap();
+        d.caption(Some(image - 1..image)).unwrap();
+    };
+    let from = "#figure(caption: [C])[#image(\"a\")]|\n\nb";
+    check(
+        from,
+        to_caption,
+        "#figure(caption: [C|])[#image(\"a\")]\n\nb",
+    );
+    let from = "#figure(\n  image(\"a\"),\n  caption: [C|],\n  placement: top,\n)";
+    let to = "#figure(\n  image(\"a\"),\n  caption: [C|],\n)";
+    check(from, |d| d.set_placement(None, "none").unwrap(), to);
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
