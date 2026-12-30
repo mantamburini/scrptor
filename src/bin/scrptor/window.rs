@@ -41,6 +41,7 @@ use crate::page_view::PageView;
 use crate::picker::pick;
 use crate::project_panel::ProjectPanel;
 use crate::setup;
+use crate::small_menus::Menus;
 use crate::symbols;
 use crate::table_grid;
 use crate::universe;
@@ -155,7 +156,7 @@ struct Editor {
     view: PageView,
     /// The bars above and below, which go away with the whole screen.
     bars: adw::ToolbarView,
-    menus: gtk::PopoverMenuBar,
+    menus: Menus,
     /// In full screen the menus were opened with the keys: the pointer does not hide them.
     in_menus: Cell<bool>,
     /// The line of the caret stays in the middle of the window.
@@ -501,9 +502,12 @@ impl Editor {
 
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         let recent = gio::Menu::new();
-        let bar = gtk::PopoverMenuBar::from_model(Some(&menus::bar(&recent)));
+        let model = menus::bar(&recent);
+        let bar = gtk::PopoverMenuBar::from_model(Some(&model));
         menus::give_back_focus(&bar);
+        let all_menus = Menus::new(&bar, &model, give_back.clone());
         header.pack_start(&bar);
+        header.pack_start(all_menus.button());
         let tools = gtk::Box::builder()
             .css_classes(["toolbar", "tools"])
             .build();
@@ -671,15 +675,17 @@ impl Editor {
             .width_request(360)
             .height_request(300)
             .build();
-        let narrow = adw::BreakpointCondition::new_length(
-            adw::BreakpointConditionLengthType::MaxWidth,
-            1080.0,
-            adw::LengthUnit::Sp,
-        );
-        let narrow = adw::Breakpoint::new(narrow);
-        for on in [true, false] {
+        let narrower = |width: f64, unit| {
+            let most = adw::BreakpointConditionLengthType::MaxWidth;
+            adw::Breakpoint::new(adw::BreakpointCondition::new_length(most, width, unit))
+        };
+        // Only the last that applies does: the second has what the first does too.
+        let narrow = narrower(1080.0, adw::LengthUnit::Sp);
+        let small = narrower(f64::from(all_menus.width()), adw::LengthUnit::Px);
+        for (point, on) in [&narrow, &small].into_iter().flat_map(|p| [(p, true), (p, false)]) {
             let place = [below.clone(), tools.clone()];
             let (more, fold, row) = (more.clone(), fold.clone(), below_scroller.clone());
+            let menus = (point == &small).then(|| all_menus.clone());
             let change = move |_: &adw::Breakpoint| {
                 let [from, to] = match on {
                     true => [&place[1], &place[0]],
@@ -696,6 +702,8 @@ impl Editor {
             };
         }
         window.add_breakpoint(narrow);
+        window.add_breakpoint(small);
+        all_menus.connect_letters(&window);
 
         let (jobs, answers) = worker::start();
         let editor = Rc::new_cyclic(|this| Self {
@@ -704,7 +712,7 @@ impl Editor {
             title,
             view,
             bars,
-            menus: bar,
+            menus: all_menus,
             in_menus: Cell::new(false),
             typewriter: Cell::new(false),
             scroller,

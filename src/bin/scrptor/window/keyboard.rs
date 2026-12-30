@@ -73,8 +73,7 @@ impl Editor {
         let (menus, tries) = (self.menus.clone(), Cell::new(0));
         self.bars.add_tick_callback(move |_, _| {
             tries.set(tries.get() + 1);
-            let first = menus.first_child().filter(gtk::Widget::is_mapped);
-            match first.is_some_and(|menu| menu.activate()) || tries.get() > 30 {
+            match menus.open() || tries.get() > 30 {
                 true => glib::ControlFlow::Break,
                 false => glib::ControlFlow::Continue,
             }

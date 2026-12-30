@@ -13,6 +13,7 @@ mod page_view;
 mod picker;
 mod project_panel;
 mod setup;
+mod small_menus;
 mod symbols;
 mod table_grid;
 mod universe;

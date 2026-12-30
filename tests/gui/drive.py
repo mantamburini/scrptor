@@ -1235,6 +1235,53 @@ def narrow_window(session: Session) -> None:
         program.wait(5)
 
 
+def narrow_menus(session: Session) -> None:
+    """The menus of a window that is too narrow for their bar are in one button."""
+    document = OUT / "narrow-menus.typ"
+    document.write_text("Text")
+    folder = Path(session.env["XDG_DATA_HOME"]) / "scrptor"
+    session.env |= {"LANGUAGE": "it", "LC_ALL": "it_IT.UTF-8"}
+    try:
+        for width in (620, 400):
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir(parents=True)
+            (folder / "window.txt").write_text(f"{width} 700\n")
+            document.write_text("Text")
+            program = session.start(document, recover=True)
+            try:
+                session.key("Control_L", "End")
+                session.key("Control_L", "a")
+                session.picture(program, f"97-menus-{width}.png")
+                shown = GdkPixbuf.Pixbuf.new_from_file(str(OUT / f"97-menus-{width}.png"))
+                assert shown.get_width() == width, shown.get_width()
+                # Format, then the entry with the letter of bold.
+                session.hold("Alt_L", "o")
+                time.sleep(0.5)
+                session.picture(program, f"97-menus-{width}-one.png")
+                session.key("e")
+                time.sleep(0.5)
+                session.type("Z")
+                session.key("Control_L", "s")
+                time.sleep(0.6)
+                assert document.read_text().strip() == "*Z*", repr(document.read_text())
+                # F10 opens them all, and Esc goes back to the page.
+                session.key("F10")
+                time.sleep(0.5)
+                session.picture(program, f"97-menus-{width}-all.png")
+                session.key("Escape")
+                time.sleep(0.4)
+                session.type("Y")
+                session.key("Control_L", "s")
+                time.sleep(0.6)
+                assert document.read_text().strip() == "*ZY*", repr(document.read_text())
+            finally:
+                program.terminate()
+                program.wait(5)
+    finally:
+        del session.env["LANGUAGE"]
+        session.env["LC_ALL"] = "C.UTF-8"
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -3398,7 +3445,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
