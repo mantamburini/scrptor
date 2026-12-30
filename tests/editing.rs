@@ -17,7 +17,7 @@ use typst::layout::{Frame, FrameItem};
 use typst::syntax::{Source, SyntaxKind};
 
 /// Where the sequences start.
-const STARTS: [&str; 7] = [
+const STARTS: [&str; 14] = [
     "",
     "Alpha beta gamma",
     "= Title\n\nFirst one here.\n\nSecond line there.\n\n",
@@ -25,6 +25,13 @@ const STARTS: [&str; 7] = [
     "Text above\n\n#figure(table(\n  columns: (1fr, 1fr),\n  [aa], [bb],\n  [], [dd],\n), caption: [Legend])\n\nBelow",
     "One *bold* and _slanted words_ here#footnote[Small note.] go on.\n\n#align(center)[Middle]\n\nEnd",
     "#set page(numbering: \"1\")\n#set heading(numbering: \"1.\")\n\n#outline()\n\n= First\n\ntext\n\n= Second\n\n#quote(block: true)[Said so.]\n\nlast",
+    "/ Term: what it means\n/ Other: more words\n\n+ one\n  + inner one\n  + inner two\n+ two\n\nend",
+    "Lines that are\nbroken in the file\nbut not on the page.\n\nWith $a + b$ in it.\n\n$ x^2 $\n\nAnd `raw` text.",
+    "#let note(body) = block(inset: 8pt, body)\n// About this\n\nFirst.\n\n#note[\n  Inside it.\n\n  - one\n  - two\n]\n\n// Last part\nEnd.",
+    "#columns(2)[\n  = Left\n\n  Some words here.\n\n  #colbreak()\n\n  Other words.\n]",
+    "#table(\n  columns: 3,\n  table.header([*A*], [B], [C]),\n  [a], table.cell(colspan: 2)[wide],\n  [- x\n  - y], [], [c],\n)\n\nBelow",
+    "#text(size: 14pt)[Big words] and #link(\"https://x.org\")[a site], https://y.org/a_b too.#footnote[One *note*.]\n\n#quote(block: true, attribution: [Someone])[\n  Quoted.\n\n  Twice.\n]\n",
+    "= One <one>\n\nSee @tab and #link(<one>)[there].\n\n#align(center)[\n  = Two\n\n  *Bold* line \\\n  second line\n]\n\n#figure(rect(), caption: [A box]) <tab>\n",
 ];
 
 /// The text and the place of the caret.

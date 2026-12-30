@@ -1242,6 +1242,8 @@ impl Document {
         let mut pos = self.caret;
         let mut close = String::new();
         let mut open = String::new();
+        // Where the formats that are split begin: they hide the item or the heading.
+        let mut outside = None;
         let slash = self.text()[..pos].ends_with('/') && !self.text()[..pos].ends_with("\\/");
         if slash && wrappers_at(&root, pos).iter().any(|w| w.inner.end > pos) {
             // With the sign that closes the bold it would start a comment.
@@ -1265,12 +1267,15 @@ impl Document {
             } else {
                 close.push_str(&self.text()[w.inner.end..w.outer.end]);
                 open.insert_str(0, &self.text()[w.outer.start..w.inner.start]);
+                outside = Some(&w)
+                    .filter(|w| !self.text()[w.inner.clone()].contains("\n\n"))
+                    .and_then(|w| after(&root, w.outer.start));
             }
         }
 
         let left = before(&root, pos);
         let marker = left.as_ref().and_then(|l| marker_before(&root, l));
-        let item = [marker, left, after(&root, pos)]
+        let item = [marker, left, after(&root, pos), outside.clone()]
             .into_iter()
             .flatten()
             .find_map(|leaf| ancestor(&leaf, |k| is_marked_block(k) && k != SyntaxKind::Heading));
@@ -1342,8 +1347,10 @@ impl Document {
             return self.commit(vec![Edit::new(pos..pos, line)], Some(caret), false);
         }
         // Both halves of a heading are one.
-        let sign = after(&root, pos)
-            .and_then(|l| ancestor(&l, |k| k == SyntaxKind::Heading))
+        let sign = [after(&root, pos), outside]
+            .into_iter()
+            .flatten()
+            .find_map(|l| ancestor(&l, |k| k == SyntaxKind::Heading))
             .filter(|h| h.offset() < pos && !self.text()[pos..h.range().end].trim().is_empty())
             .map_or("", |h| {
                 &self.text()[h.offset()..skip_markers(&root, h.offset())]
@@ -1361,10 +1368,9 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let text = after(&root, start).filter(|l| l.kind() == SyntaxKind::Text);
         let line = self.text()[start..].split('\n').next().unwrap_or_default();
-        let source = Source::detached(line);
-        let sign = after(&LinkedNode::new(source.root()), 0)
-            .filter(|l| text.is_some() && is_marker(l.kind()))
-            .map_or("", |l| &line[..l.len()]);
+        let sign = text
+            .and_then(|_| sign_at_start(line))
+            .map_or("", |end| &line[..end]);
         let last = sign.len().saturating_sub(1);
         let slash = if sign.is_empty() { "" } else { "\\" };
         let new = format!("{lead}{}{slash}{}", &sign[..last], &sign[last..]);
@@ -1882,6 +1888,12 @@ impl Document {
         let mut typst = String::new();
         collect_fragment(self.text(), &root, &range, &mut typst);
         let mut typst = with_paired_brackets(typst.trim_matches('\n'));
+        // What would start a heading or a list alone was only a sign among the words.
+        if after(&root, range.start).is_some_and(|l| l.kind() == SyntaxKind::Text)
+            && let Some(sign) = sign_at_start(&typst)
+        {
+            typst.insert(sign - 1, '\\');
+        }
         let source = Source::detached(typst.as_str());
         let mut plain = String::new();
         plain_text(&LinkedNode::new(source.root()), &mut plain);
@@ -2055,7 +2067,7 @@ impl Document {
             if d.selection().is_some() {
                 d.delete_selection()?;
             }
-            let copied = &Copied {
+            let mut copied = Copied {
                 typst: d.without_known_labels(&copied.typst),
                 plain: String::new(),
             };
@@ -2069,6 +2081,9 @@ impl Document {
                 .enclosing_markup(&LinkedNode::new(d.source.root()))
                 .offset()
                 > 0;
+            if inner {
+                copied.typst = without_page_breaks(&copied.typst);
+            }
             // A heading or an item ends with its line.
             let line = copied.typst.split('\n').next().unwrap_or_default();
             let inside = match inner {
@@ -2076,7 +2091,7 @@ impl Document {
                 false if d.heading_level() > 0 || d.list_kind().is_some() => line,
                 false => "",
             };
-            if ["#pagebreak(", "#outline(", "#colbreak(", "#bibliography("]
+            if ["#pagebreak(", "#outline(", "#bibliography("]
                 .iter()
                 .any(|code| inside.contains(code))
             {
@@ -4715,6 +4730,38 @@ fn complete_address(address: &str) -> String {
     }
 }
 
+/// Where the sign that makes a heading or an item of the text ends, if there is one.
+fn sign_at_start(text: &str) -> Option<usize> {
+    let source = Source::detached(text);
+    after(&LinkedNode::new(source.root()), 0)
+        .filter(|l| l.offset() == 0 && is_marker(l.kind()))
+        .map(|l| l.len())
+}
+
+/// The code without the page breaks and the lists of contents between its paragraphs.
+fn without_page_breaks(code: &str) -> String {
+    let source = Source::detached(code);
+    let root = LinkedNode::new(source.root());
+    let mut out = code.to_owned();
+    for node in root.children().rev() {
+        let alone = ["pagebreak", "outline", "bibliography"]
+            .iter()
+            .any(|name| call_name_is(&node, name));
+        if alone {
+            let start = out[..node.offset() - 1].trim_end().len();
+            let end = code_end(&node);
+            let end = end + out[end..].len() - out[end..].trim_start().len();
+            let gap = if start == 0 || end == out.len() {
+                ""
+            } else {
+                "\n\n"
+            };
+            out.replace_range(start..end, gap);
+        }
+    }
+    out
+}
+
 /// Text written so that Typst shows it as it is, inside square brackets.
 pub(crate) fn escape_all(text: &str) -> String {
     let mut out = String::new();
@@ -5683,7 +5730,7 @@ fn in_character_style(markup: &LinkedNode) -> bool {
 /// The `\\` before the open bracket in the address that ends `head`, if a closed one would
 /// make it a part of the address.
 fn bracket_in_address(head: &str) -> Option<usize> {
-    let start = head.rfind("https://").or_else(|| head.rfind("http://"))?;
+    let start = head.rfind("https://").max(head.rfind("http://"))?;
     let sign = start + head[start..].rfind("\\(")?;
     let address = format!("{}{})", &head[start..sign], &head[sign + 1..]);
     let source = Source::detached(address.as_str());

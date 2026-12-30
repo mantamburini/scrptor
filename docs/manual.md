@@ -215,7 +215,7 @@ The text *inside* a function, for example in a column or in a table cell, is edi
 
 ## Spelling
 
-Wrong words are underlined in red. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary with **Add to Dictionary**: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
+Wrong words are underlined in red; the addresses of web pages and of mail are left out. The **right button** on one of them proposes others to put in its place, or adds the word to the dictionary with **Add to Dictionary**: added words are kept in `~/.local/share/scrptor/words.txt`, one for each line. **View > Check Spelling** (F7) turns the check off and on.
 
 The language is the one in the [document settings](#document-settings). The dictionaries are those of Hunspell: on Arch Linux `sudo pacman -S hunspell-it hunspell-en_us`; the ones that come with Flatpak are used too. Otherwise copy the `.aff` and `.dic` files to `~/.local/share/scrptor/dictionaries`.
 

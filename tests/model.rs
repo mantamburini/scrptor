@@ -1,7 +1,7 @@
 //! Editing operations, checked on the resulting Typst text.
 //! In the examples `|` is the caret and `[[`..`]]` the selection.
 
-use scrptor::model::{Alignment, Document, ListKind, Look, Refusal};
+use scrptor::model::{Alignment, Copied, Document, ListKind, Look, Refusal};
 use scrptor::search::Query;
 use scrptor::syntax::Style;
 use scrptor::tables::TableChange;
@@ -2506,6 +2506,8 @@ fn brackets_in_an_address() {
     check("|", typed("(http://a.b/c) e"), "(http://a.b/c) e|");
     check("|", typed("http://a.b/c,(d) e"), "http://a.b/c,(d) e|");
     check("|", typed("http://a.b/c (d) e"), "http://a.b/c (d) e|");
+    let two = "https://a.b/c http://a.b/c_(d)|";
+    check("https://a.b/c |", typed("http://a.b/c_(d)"), two);
 }
 
 #[test]
@@ -2612,6 +2614,61 @@ fn a_table_pasted_back_in_its_block() {
         "{}",
         doc.text()
     );
+}
+
+#[test]
+fn enter_in_a_coloured_item() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    let red = |a: &str, b: &str| format!("#text(red)[{a}]{b}");
+    let to = format!("- {}\n- {}", red("on", ""), red("|e", " two"));
+    check("- #text(red)[on|e] two", enter, &to);
+    let to = format!("+ *a {}*\n+ *{}*", red("on", ""), red("|e", ""));
+    check("+ *a #text(red)[on|e]*", enter, &to);
+    let to = format!("/ {}:\n/ {}", red("T", ""), red("|erm", ": what"));
+    check("/ #text(red)[T|erm]: what", enter, &to);
+    let to = format!("= {}\n\n= {}", red("on", ""), red("|e", " two"));
+    check("= #text(red)[on|e] two", enter, &to);
+    let to = format!("a {}\n\n{}", red("on", ""), red("|e", " two"));
+    check("a #text(red)[on|e] two", enter, &to);
+}
+
+#[test]
+fn everything_in_a_box_is_cut_and_pasted_back() {
+    let again = |from: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        let cut = doc.cut().unwrap();
+        doc.paste(&cut).unwrap();
+        doc.text().to_owned()
+    };
+    let columns = "#columns(2)[\n  = One\n\n$ x $\n\n  Two\n\n  #colbreak()\n\n  Three.|]";
+    let columns = columns.replace('|', "");
+    assert_eq!(again(&columns), columns);
+    // A page break cannot be there: the rest can.
+    let mut doc = Document::new("#columns(2)[c ]");
+    doc.set_caret(14, false);
+    let copied = Copied {
+        plain: String::new(),
+        typst: "a $x$\n\n#pagebreak()\n\nb".into(),
+    };
+    doc.paste(&copied).unwrap();
+    assert_eq!(doc.text(), "#columns(2)[c a $x$\n\nb]");
+}
+
+#[test]
+fn a_sign_copied_from_the_middle_of_a_line() {
+    for (from, to) in [
+        ("= a [[/ k: v]]", "\\/ k: v|"),
+        ("a [[- b *c*]]", "\\- b *c|*"),
+        ("a [[1. b]]", "1\\. b|"),
+    ] {
+        let mut doc = open(from);
+        let copied = doc.copy().unwrap();
+        check("|", |d| d.paste(&copied).unwrap(), to);
+        doc.cut().unwrap();
+        doc.paste(&copied).unwrap();
+        assert!(!doc.text().contains("\n"), "{}", doc.text());
+    }
 }
 
 #[test]

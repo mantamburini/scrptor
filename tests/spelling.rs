@@ -55,6 +55,8 @@ fn wrong_words_are_found_through_styles() {
         wrong("$x y$ #f(aa: \"zz\") `qq` #let zz = 3", &speller),
         [""; 0]
     );
+    let addresses = "nerro https://zz.org/nerro_nerro www.nerro.it nerro\\@nerro.it cassa";
+    assert_eq!(wrong(addresses, &speller), ["nerro", "cassa"]);
     assert_eq!(speller.suggest("cana"), ["cane"]);
     assert_eq!(speller.suggest("dell'albro"), ["dell'albero"]);
 }

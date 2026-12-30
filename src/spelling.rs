@@ -195,16 +195,33 @@ pub(crate) fn wrong_words(root: &LinkedNode, speller: &Speller) -> Vec<Range<usi
         let text: String = places.iter().map(|(c, _)| c).collect();
         let mut at = 0;
         let mut position = 0;
+        let addresses = addresses(&text);
         for (start, word) in text.unicode_word_indices() {
             at += text[position..start].chars().count();
             position = start;
             let length = word.chars().count();
-            if !speller.check(word) {
+            if !addresses.iter().any(|a| a.contains(&start)) && !speller.check(word) {
                 wrong.push(places[at].1.start..places[at + length - 1].1.end);
             }
         }
     }
     wrong
+}
+
+/// Where the addresses of web pages and of mail are: they are not words.
+fn addresses(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for word in text.split_inclusive(char::is_whitespace) {
+        let mail = word
+            .split_once('@')
+            .is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
+        if word.contains("://") || word.contains("www.") || mail {
+            found.push(start..start + word.len());
+        }
+        start += word.len();
+    }
+    found
 }
 
 /// Moves places found in `old` to where they are in `new`, and leaves out those that
