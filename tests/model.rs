@@ -3015,6 +3015,35 @@ fn delete_before_a_space_at_the_start_of_a_command() {
 }
 
 #[test]
+fn enter_on_an_empty_item_goes_up_one_level() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    check("- a\n  - b\n  - |\n- c", enter, "- a\n  - b\n- |\n- c");
+    check("- a\n  - b\n- |", enter, "- a\n  - b\n\n|");
+    check("+ a\n  - b\n  - |", enter, "+ a\n  - b\n+ |");
+    check("- a\n  - |\n  - c", enter, "- a\n- |\n  - c");
+}
+
+#[test]
+fn an_item_that_changes_level_takes_the_sign_of_the_others() {
+    let up = |d: &mut Document| d.change_level(false).unwrap();
+    let down = |d: &mut Document| d.change_level(true).unwrap();
+    check("+ a\n  - b|\n+ c", up, "+ a\n+ b|\n+ c");
+    check("1. a\n   - b|", up, "1. a\n2. b|");
+    check("- a\n  + b\n- c|", down, "- a\n  + b\n  + c|");
+    check("- a\n- c|", down, "- a\n  - c|");
+}
+
+#[test]
+fn a_quote_of_a_list_with_an_empty_item() {
+    let quote = |d: &mut Document| d.toggle_quote().unwrap();
+    check(
+        "- a\n  - |\n- b",
+        quote,
+        "#quote(block: true)[- a\n  - |]\n- b",
+    );
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

@@ -44,7 +44,7 @@ Every few seconds the changes that are not saved are copied to a private folder 
 
 Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) appear as they are: the editor takes care of writing them correctly in the file.
 
-- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it ends the list. On an empty line it adds another one, which Backspace takes away. In the middle of a heading it makes two headings; at the start it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
+- **Enter:** new paragraph, aligned like the one before; in a list, new item. On an empty item it goes up one level, and from the first one it ends the list. On an empty line it adds another one, which Backspace takes away. In the middle of a heading it makes two headings; at the start it moves the heading down and leaves an empty line above, of the same style: until something is written in it or it is made Normal, Typst counts it as a heading, with its number and its place in the table of contents.
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
@@ -106,7 +106,7 @@ It finds the text as it is seen on the page: a word half in bold is found, Typst
 
 The two list buttons, or **Format > Bulleted List** and **Numbered List**, turn the selected paragraphs into a list. Pressing the button again turns them back into paragraphs; pressing the other one changes the kind of list.
 
-- **Enter** adds an item, or ends the list on an empty one. After a description (`/ Term: words`) it starts a paragraph.
+- **Enter** adds an item; on an empty one it goes up one level, or ends the list. After a description (`/ Term: words`) it starts a paragraph.
 - **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In the **Format** menu they are **Move to a Deeper Level** and **Move Back a Level**.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.

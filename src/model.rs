@@ -1341,10 +1341,12 @@ impl Document {
                 words = w.inner;
             }
             if self.text()[words].trim().is_empty() {
-                // Empty item: the list ends here.
-                let line_end = body_start.max(end);
-                let edit = Edit::new(marker.offset()..line_end, "\n");
+                // Empty item: up one level, or the list ends here.
+                let edit = Edit::new(marker.offset()..body_start.max(end), "\n");
                 let caret = marker.offset() + 1;
+                if self.change_level(false).is_ok() {
+                    return Ok(());
+                }
                 return self.commit(vec![edit], Some(caret), false);
             }
             let line = self.text()[..marker.offset()]
@@ -2995,9 +2997,12 @@ impl Document {
         if found.iter().any(|b| self.stands_alone(&root, b)) {
             return Err(Refusal::Code);
         }
+        // An empty item at the end needs the space after its sign.
+        let rest = &self.text()[last.end..];
+        let end = last.end + rest.len() - rest.trim_start_matches(' ').len();
         let edits = vec![
             Edit::new(first.start..first.start, open),
-            Edit::new(last.end..last.end, close_call(self.text(), last.end)),
+            Edit::new(end..end, close_call(self.text(), end)),
         ];
         // The caret stays in the quote, also at the end of the paragraph.
         let caret = self.selection().is_none().then(|| self.caret + open.len());
@@ -4230,10 +4235,14 @@ impl Document {
             })
             .collect();
         let from = column(first.offset());
+        // The items it goes with: it takes their sign.
+        let model;
         let to = if deeper {
             let previous = first.prev_sibling().ok_or(Refusal::Nothing)?;
             ListKind::of(previous.kind()).ok_or(Refusal::Nothing)?;
             let marker = previous.children().next().map_or(1, |m| m.len());
+            model = body(&previous)
+                .and_then(|b| b.children().rfind(|c| ListKind::of(c.kind()).is_some()));
             column(previous.offset()) + marker + 1
         } else {
             let mut parent = first.parent().cloned();
@@ -4243,11 +4252,15 @@ impl Document {
                     return Err(Refusal::Nothing);
                 }
                 if ListKind::of(node.kind()).is_some() {
-                    break column(node.offset());
+                    let place = column(node.offset());
+                    model = Some(node);
+                    break place;
                 }
                 parent = node.parent().cloned();
             }
         };
+        let sign = |item: &LinkedNode| item.children().next().map(|m| m.leaf_text().to_string());
+        let mut model = model.as_ref().and_then(sign);
         let mut edits = Vec::new();
         for item in &siblings {
             let r = item.range();
@@ -4263,6 +4276,17 @@ impl Document {
                 } else if from > to && !blank {
                     let spaces = part.len() - part.trim_start_matches([' ', '\t']).len();
                     edits.push(Edit::new(line..line + spaces.min(from - to), ""));
+                }
+                if line == start
+                    && let (Some(old), Some(new)) = (sign(item), model.as_mut())
+                {
+                    // Written numbers go on.
+                    if let Some(Ok(n)) = new.strip_suffix('.').map(str::parse::<u64>) {
+                        *new = format!("{}.", n + 1);
+                    }
+                    if old != *new {
+                        edits.push(Edit::new(r.start..r.start + old.len(), new.clone()));
+                    }
                 }
                 line += part.len();
             }
