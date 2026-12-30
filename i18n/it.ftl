@@ -309,6 +309,10 @@ place-top-right = In alto a destra
 setup-language = Lingua
 setup-language-use = Per sillabazione, virgolette e titoli automatici
 setup-justify = Testo giustificato
+setup-hyphens = Sillabazione
+hyphens-auto = Nel testo giustificato
+hyphens-always = Sempre
+hyphens-never = Mai
 setup-leading = Spazio tra le righe (em)
 
 ## Find and replace

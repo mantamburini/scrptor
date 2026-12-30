@@ -65,7 +65,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 **File > Document Settings**, or the last button of the toolbar, opens a window with the settings of the whole document, in four pages:
 
 - **Page**: paper, landscape, number of columns, and the margins in centimetres, one for each side;
-- **Text**: font, size, language, justified text, space between lines and between paragraphs, indentation of the first line;
+- **Text**: font, size, language, justified text, hyphenation (in justified text only, always or never), space between lines and between paragraphs, indentation of the first line;
 - **Headings**: numbers, font, colour; for the lists, the kind of numbers (1., a), I.…) and the signs of the others, level by level;
 - **Header**, with the footer and the page numbers: how pages are numbered and where, a line of text at the top and one at the bottom. A footer takes the place of the numbers at the bottom, a header of those at the top: this is how Typst works.
 

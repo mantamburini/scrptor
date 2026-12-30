@@ -313,6 +313,10 @@ place-top-right = Top right
 setup-language = Language
 setup-language-use = For hyphenation, quotes and automatic titles
 setup-justify = Justified text
+setup-hyphens = Hyphenation
+hyphens-auto = In justified text
+hyphens-always = Always
+hyphens-never = Never
 setup-leading = Space between lines (em)
 
 ## Find and replace

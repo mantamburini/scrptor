@@ -6,6 +6,7 @@
 - The files of a book in the outline, with commands to add, move, rename and take away a chapter.
 - References, citations and the language of the spelling go through the files of a book.
 - Format > Columns > Across the Page: the title of an article over the columns of the document.
+- Hyphenation in the Document Settings: in justified text, always or never.
 
 ## 0.1.0 (30 December 2026)
 

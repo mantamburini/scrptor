@@ -356,3 +356,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
 | 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
 | 2026-12-30 | 1.11 | Across the Page in Format > Columns: paragraphs over the columns of the document, as the title of an article. |
+| 2026-12-30 | 3.1 | Hyphenation in the Document Settings: in justified text only, always or never. |
