@@ -62,6 +62,8 @@ fn main() -> glib::ExitCode {
             ("win.setup", "<Ctrl><Shift>p"),
             ("win.character", "<Ctrl>d"),
             ("win.underline", "<Ctrl>u"),
+            ("win.raw", "<Ctrl><Shift>c"),
+            ("win.raw-block", "<Ctrl><Alt>k"),
             ("win.superscript", "<Ctrl>period"),
             ("win.subscript", "<Ctrl>comma"),
             ("win.clear-styles", "<Ctrl>backslash"),

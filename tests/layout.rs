@@ -237,8 +237,35 @@ fn generated_content_is_code() {
         .collect();
     assert_eq!(
         code.into_iter().collect::<Vec<_>>(),
-        ["#upper(\"str\")", "$x + y$", "`cod`"]
+        ["#upper(\"str\")", "$x + y$"]
     );
+}
+
+#[test]
+fn every_place_in_raw_text_is_on_the_page() {
+    let mut engine = Engine::new(None);
+    for text in [
+        "a `co de` b",
+        "```rust\nfn a() {\n  b`c\n\n}\n```\n\nend",
+        // The empty line has fewer spaces than the others.
+        "- i\n  ```\n  a\n\n    b\n  ```\n- j",
+    ] {
+        let mut doc = Document::new(text);
+        doc.set_caret(0, false);
+        let mut last = None;
+        loop {
+            let layout = engine.layout(&doc).unwrap();
+            let spot = layout.map.locate(doc.text(), doc.caret(), None);
+            let spot = spot.unwrap_or_else(|| panic!("{} in {text:?}", doc.caret()));
+            assert_ne!(last, Some(spot), "{} in {text:?}", doc.caret());
+            last = Some(spot);
+            let was = doc.caret();
+            doc.move_by(true, false);
+            if doc.caret() == was {
+                break;
+            }
+        }
+    }
 }
 
 #[test]

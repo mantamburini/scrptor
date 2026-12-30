@@ -17,7 +17,7 @@ use typst::layout::{Frame, FrameItem};
 use typst::syntax::{Source, SyntaxKind};
 
 /// Where the sequences start.
-const STARTS: [&str; 14] = [
+const STARTS: [&str; 15] = [
     "",
     "Alpha beta gamma",
     "= Title\n\nFirst one here.\n\nSecond line there.\n\n",
@@ -27,6 +27,7 @@ const STARTS: [&str; 14] = [
     "#set page(numbering: \"1\")\n#set heading(numbering: \"1.\")\n\n#outline()\n\n= First\n\ntext\n\n= Second\n\n#quote(block: true)[Said so.]\n\nlast",
     "/ Term: what it means\n/ Other: more words\n\n+ one\n  + inner one\n  + inner two\n+ two\n\nend",
     "Lines that are\nbroken in the file\nbut not on the page.\n\nWith $a + b$ in it.\n\n$ x^2 $\n\nAnd `raw` text.",
+    "Before.\n\n```rust\nfn a() {\n    b\n\n}\n```\n\n- Item\n  ```\n  c\n    d\n  ```\n\nAfter `e f` it.",
     "#let note(body) = block(inset: 8pt, body)\n// About this\n\nFirst.\n\n#note[\n  Inside it.\n\n  - one\n  - two\n]\n\n// Last part\nEnd.",
     "#columns(2)[\n  = Left\n\n  Some words here.\n\n  #colbreak()\n\n  Other words.\n]",
     "#table(\n  columns: 3,\n  table.header([*A*], [B], [C]),\n  [a], table.cell(colspan: 2)[wide],\n  [- x\n  - y], [], [c],\n)\n\nBelow",
@@ -131,6 +132,8 @@ const COMMANDS: &[Command] = &[
     ("center", |d, _| _ = d.set_alignment(Alignment::Center)),
     ("justify", |d, _| _ = d.set_alignment(Alignment::Justified)),
     ("align left", |d, _| _ = d.set_alignment(Alignment::Left)),
+    ("code", |d, _| _ = d.toggle_raw()),
+    ("code block", |d, _| _ = d.raw_block()),
     ("quote", |d, _| _ = d.toggle_quote()),
     ("table", |d, _| _ = d.insert_table(2, 2, false, Some(""))),
     ("caption", |d, _| _ = d.caption(None)),
@@ -325,7 +328,12 @@ fn judge(
     let after = look(engine, doc).map_err(|e| {
         let missing = |e: &str| e.starts_with("cannot reference") || e.starts_with("label `");
         // The heading or the figure of a reference is gone: the writer wanted it.
-        if e.split("; ").all(missing) && labels(doc) < old_labels {
+        if e.split("; ").all(missing) && (labels(doc) < old_labels || selected.is_some()) {
+            return String::new();
+        }
+        // It was already so.
+        let old = Document::new(&old_text);
+        if e.split("; ").all(missing) && look(engine, &old).is_err() {
             return String::new();
         }
         format!("{name}: does not compile ({e})")
@@ -362,6 +370,7 @@ fn judge(
             scrptor::syntax::after(&root, old_caret)
         };
         doc.in_footnote()
+            || doc.in_raw() == Some(true)
             || doc.in_table()
             || edge.is_some_and(|l| {
                 matches!(l.kind(), SyntaxKind::LeftBracket | SyntaxKind::RightBracket)
@@ -516,6 +525,7 @@ fn judge(
         || ["type", "word", "space", "undo", "redo"].contains(&name)
         || name.starts_with("phrase");
     let unused = [
+        "``",
         "**",
         "__",
         ")[]",

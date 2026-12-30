@@ -1122,7 +1122,9 @@ impl Editor {
                     d.insert(text)?;
                     if text == " " {
                         // It is not a sign of a list most of the times.
-                        let _ = d.start_list();
+                        let _ = d.start_block();
+                    } else if text == "`" {
+                        let _ = d.close_raw();
                     }
                     Ok(())
                 });
@@ -1619,6 +1621,8 @@ impl Editor {
                 }
             });
         });
+        add("raw", |e| e.edit(Document::toggle_raw));
+        add("raw-block", |e| e.edit(Document::raw_block));
         add("bold", |e| e.edit(|d| d.toggle(Style::Bold)));
         add("italic", |e| e.edit(|d| d.toggle(Style::Italic)));
         add("underline", |e| e.edit(|d| d.toggle(Style::Underline)));

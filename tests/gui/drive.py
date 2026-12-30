@@ -1115,6 +1115,42 @@ def between_programs(session: Session) -> None:
         source.wait(5)
 
 
+def raw_text(session: Session) -> None:
+    """Code is written on the page, among the words and in a block."""
+    document = OUT / "raw.typ"
+    document.write_text("Start.\n\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Return")
+        session.type("Call `f(#x)` now")
+        session.key("Return")
+        session.type("```rust")
+        session.key("Return")
+        session.type("fn a() {")
+        session.key("Return")
+        session.key("Tab")
+        session.type("b")
+        session.key("Return")
+        session.key("Return")
+        session.type("}")
+        time.sleep(0.8)
+        # Up over the empty line.
+        session.key("Up")
+        session.key("Up")
+        session.key("End")
+        session.type("();")
+        time.sleep(0.8)
+        session.picture(program, "48-code.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert "Call `f(#x)` now\n\n```rust\nfn a() {\n  b();\n  \n  }\n```" in text, repr(text)
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def templates(session: Session) -> None:
     """A new document from a template, in its own window."""
     document = OUT / "templates.typ"
@@ -1274,7 +1310,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

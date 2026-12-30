@@ -2,11 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::rc::Rc;
 
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::model::Destination;
 use typst::syntax::{FileId, Source, Span, SyntaxKind, SyntaxNode, VirtualRoot};
 use typst_layout::PagedDocument;
+
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::syntax::is_textual_kind;
 
@@ -82,6 +85,9 @@ struct Target {
     editable: bool,
     text: bool,
     aside: bool,
+    /// Where every byte of the page is in the file, for raw text with tabs: Typst makes
+    /// spaces of them.
+    tabs: Option<Rc<[usize]>>,
 }
 
 impl PageMap {
@@ -795,7 +801,15 @@ impl Builder {
                             // letters from the line below.
                             let hyphen = text.text.get(glyph.range()) == Some("\u{ad}");
                             let len = if hyphen { 0 } else { glyph.range().len() };
-                            let start = target.range.start + usize::from(glyph.span.1);
+                            let offset = usize::from(glyph.span.1);
+                            let (offset, len) = match &target.tabs {
+                                Some(tabs) => {
+                                    let at = |i: usize| tabs[i.min(tabs.len() - 1)];
+                                    (at(offset), at(offset + len) - at(offset))
+                                }
+                                None => (offset, len),
+                            };
+                            let start = target.range.start + offset;
                             start.min(target.range.end)..(start + len).min(target.range.end)
                         } else {
                             target.range.clone()
@@ -885,6 +899,25 @@ impl Builder {
     }
 }
 
+fn spaces_of_tabs(line: &str) -> Rc<[usize]> {
+    // As wide as Typst makes them, unless the document says otherwise.
+    const WIDTH: usize = 2;
+    let mut places = Vec::new();
+    let mut column = 0;
+    for (at, grapheme) in line.grapheme_indices(true) {
+        if grapheme == "\t" {
+            let width = WIDTH - column % WIDTH;
+            places.extend(std::iter::repeat_n(at, width));
+            column += width;
+        } else {
+            places.extend(at..at + grapheme.len());
+            column += 1;
+        }
+    }
+    places.push(line.len());
+    places.into()
+}
+
 /// What is around a node.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Place {
@@ -914,18 +947,22 @@ fn index_nodes(
             editable: false,
             text: false,
             aside: false,
+            tabs: None,
         },
-        None if visible && place != Place::Raw => Target {
+        None if visible => Target {
             range,
             editable: true,
             text: matches!(kind, SyntaxKind::Text | SyntaxKind::Link),
             aside: place == Place::Aside,
+            tabs: (place == Place::Raw && node.leaf_text().contains('\t'))
+                .then(|| spaces_of_tabs(node.leaf_text())),
         },
         None => Target {
             range,
             editable: false,
             text: false,
             aside: false,
+            tabs: None,
         },
     };
     index.insert(node.span(), target);
@@ -944,7 +981,7 @@ fn index_nodes(
         } else {
             matches!(
                 child.kind(),
-                SyntaxKind::Equation | SyntaxKind::Raw | SyntaxKind::Ref | SyntaxKind::Label
+                SyntaxKind::Equation | SyntaxKind::Ref | SyntaxKind::Label
             )
             .then_some(at..end)
         };

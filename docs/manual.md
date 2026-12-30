@@ -20,6 +20,7 @@
 - [References, citations, formulas](#references-citations-formulas)
 - [Links](#links)
 - [Packages](#packages)
+- [Code](#code)
 - [Typst code](#typst-code)
 - [Spelling](#spelling)
 - [Outline, page and words](#outline-page-and-words)
@@ -49,11 +50,10 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **Tab:** a space of 1.25 cm, the distance between the tab stops of Word; **Shift+Tab** or Backspace right after it take it away. With more paragraphs selected it goes at the start of each. In lists and tables Tab has [another](#lists) [use](#tables).
 - **Shift+Enter:** line break in the same paragraph, title or list item.
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
+- **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code. Undo works in the same way.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
-
-**Pasting from other programs** takes the words, not their fonts: every line is a paragraph, the lines that start with `•` are a list and the cells of a spreadsheet are a table. What was copied in Scrptor keeps its format.
 
 In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25cm)`. Typst has no double spaces: pressing Space more than once has no effect.
 
@@ -142,7 +142,7 @@ The four buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ct
 
 What is copied here is pasted in another program with its formats: headings, bold and the like, lists, links, tables, quotes. In the same way, what comes from a browser, from Word or from LibreOffice keeps them, written as Typst. Fonts, sizes, colours and images of the other program are left out: the text takes the look of the document. A table arrives in a figure, with its merged cells divided.
 
-**Edit > Paste Without Format** (Ctrl+Shift+V) takes only the words, also of what was copied here.
+**Edit > Paste Without Format** (Ctrl+Shift+V) takes only the words, also of what was copied here. When the other program gives only plain text it is the same: every line is a paragraph, the lines that start with `•` are a list and the cells of a spreadsheet are a table.
 
 Inside bold, a link or a cell, where several paragraphs or a table have no place, what is pasted arrives without format.
 
@@ -217,6 +217,14 @@ What is typed right after inserting a link is not part of it.
 
 The list is downloaded the first time and then once a day; the instructions come from GitHub, where the packages are published. A package is downloaded when it is added, and then it works without the internet.
 
+## Code
+
+Code to be read, in any programming language, is shown with letters of the same width and written on the page as it is: every space counts and no sign is special. Formats have no effect in it.
+
+- **Format > Code** (Ctrl+Shift+C) makes code of the selected words, and words again of code. Without a selection what is typed next is code, until the same keys, or End.
+- **Insert > Code Block** (Ctrl+Alt+K) adds lines of code, or takes the selected paragraphs. **Enter** starts a new line as far in as the one before; after two empty lines at the end it goes back to the text, as the arrow down does. **Tab** and **Shift+Tab** move the line, or all the selected ones, by two spaces.
+- With the name of a language the words have their colours: write it after the three backticks that start a block, or add it in the code panel (Ctrl+Shift+K).
+
 ## Typst code
 
 The text *inside* a function, for example in a column or in a table cell, is edited on the page as usual. Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them selects them, to delete or move them, and shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
@@ -280,6 +288,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Alt+R | cross-reference |
 | Ctrl+Alt+C | citation |
 | Ctrl+Alt+M | formula |
+| Ctrl+Shift+C, Ctrl+Alt+K | code, block of code |
 | Ctrl+Shift+T | new from template |
 | F7 | check spelling |
 | F9 | document outline |

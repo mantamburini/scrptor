@@ -13,6 +13,8 @@
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
 | `src/files.rs` | mark and ends of line of a file, to write it back as it was |
+| `src/model/raw.rs` | code written on the page, which has rules of its own |
+| `src/model/moving.rs` | paragraphs moved, duplicated and deleted |
 | `src/html.rs` | formatted text of the clipboard, from HTML to Typst and back |
 | `src/tables.rs` | rows and columns of tables and grids, with the place of every cell |
 | `src/references.rs` | places to refer to, labels, bibliography |

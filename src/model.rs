@@ -4,6 +4,7 @@
 //! whatever the editor does not understand is left exactly as it was.
 
 mod moving;
+mod raw;
 
 use std::ops::Range;
 
@@ -127,6 +128,8 @@ impl Document {
     pub fn selection(&self) -> Option<Range<usize>> {
         (self.caret != self.anchor)
             .then(|| self.caret.min(self.anchor)..self.caret.max(self.anchor))
+            .map(|range| self.with_whole_raw(range))
+            .filter(|range| !range.is_empty())
     }
 
     /// Whether there are unsaved changes.
@@ -173,6 +176,10 @@ impl Document {
         } else {
             Vec::new()
         };
+        if text.contains("```") {
+            raw::empty_lines(&LinkedNode::new(self.source.root()), &mut places);
+            places.sort_unstable();
+        }
         if self.needs_placeholder()
             && let Err(index) = places.binary_search(&self.caret)
         {
@@ -192,6 +199,9 @@ impl Document {
     fn needs_placeholder(&self) -> bool {
         if self.selection().is_some() {
             return false;
+        }
+        if let Some(raw) = self.raw() {
+            return raw.inner.is_empty();
         }
         let root = LinkedNode::new(self.source.root());
         let left = before(&root, self.caret);
@@ -245,19 +255,18 @@ impl Document {
     /// Removes the `**` left behind when bold was turned on and nothing was typed.
     fn drop_empty_wrapper(&mut self, target: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
-        let Some(w) = wrappers_at(&root, self.caret)
+        let raw = self.raw().filter(|raw| !raw.block && raw.inner.is_empty());
+        let empty = wrappers_at(&root, self.caret)
             .into_iter()
             .find(|w| w.inner.is_empty() && self.is_format(w))
-        else {
+            .map(|w| w.outer);
+        let Some(empty) = raw.map(|raw| raw.outer).or(empty) else {
             return target;
         };
         // What is around can change too: the place goes along with it.
         let (caret, anchor) = (self.caret, self.anchor);
         (self.caret, self.anchor) = (target, target);
-        if self
-            .commit(vec![Edit::new(w.outer, "")], None, false)
-            .is_ok()
-        {
+        if self.commit(vec![Edit::new(empty, "")], None, false).is_ok() {
             return self.caret;
         }
         (self.caret, self.anchor) = (caret, anchor);
@@ -300,6 +309,11 @@ impl Document {
     /// of the text on the left (as word processors do).
     fn canonical(&self, mut pos: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
+        if self.has_raw()
+            && let Some(place) = self.raw_place(&root, pos)
+        {
+            return place;
+        }
         pos = whole(&root, pos);
         // The semicolon that ends an expression belongs to it.
         if after(&root, pos).is_some_and(|l| l.kind() == SyntaxKind::Semicolon && l.offset() == pos)
@@ -479,8 +493,11 @@ impl Document {
     }
 
     fn leave_format(&mut self) {
-        let root = LinkedNode::new(self.source.root());
         let mut pos = self.caret;
+        if let Some(raw) = self.raw().filter(|raw| !raw.block && raw.inner.end == pos) {
+            pos = raw.outer.end;
+        }
+        let root = LinkedNode::new(self.source.root());
         while let Some(w) = wrappers_at(&root, pos)
             .into_iter()
             .find(|w| w.inner.end == pos && !w.inner.is_empty())
@@ -648,11 +665,14 @@ impl Document {
         let origin = self.caret;
         let word = self.next_word(forward);
         let edge = self.edge(origin, forward);
-        let target = if forward {
+        let mut target = if forward {
             word.min(edge)
         } else {
             word.max(edge)
         };
+        if let Some(raw) = self.raw() {
+            target = target.clamp(raw.inner.start, raw.inner.end);
+        }
         if target == origin {
             return if forward {
                 self.delete_forward()
@@ -668,9 +688,9 @@ impl Document {
         result
     }
 
-    /// Makes a list of a paragraph that starts with the sign of one, just typed. It is
-    /// a step of its own: Undo leaves the sign as it is.
-    pub fn start_list(&mut self) -> Outcome {
+    /// Makes a list, a heading or a quote of a paragraph that starts with the sign of one,
+    /// just typed. It is a step of its own: Undo leaves the sign as it is.
+    pub fn start_block(&mut self) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let markup = self.enclosing_markup(&root);
         let block = blocks(self.text(), &markup, &(self.caret..self.caret))
@@ -678,16 +698,36 @@ impl Document {
             .next()
             .filter(|b| !b.marked && starts_line(&root, b.start))
             .ok_or(Refusal::Nothing)?;
-        let sign = match &self.text()[block.start.min(self.caret)..self.caret] {
-            "\\- " | "\\* " | "• " => "- ",
-            "1\\. " | "1) " => "+ ",
-            _ => return Err(Refusal::Nothing),
-        };
         if self.in_header() || self.selection().is_some() {
             return Err(Refusal::Nothing);
         }
-        let edit = Edit::new(block.start..self.caret, sign);
-        self.commit(vec![edit], Some(block.start + sign.len()), false)
+        let typed = block.start.min(self.caret)..self.caret;
+        let written = &self.text()[typed.clone()];
+        let sign = match written {
+            "\\- " | "\\* " | "• " => "- ",
+            "1\\. " | "1) " => "+ ",
+            _ => "",
+        };
+        if !sign.is_empty() {
+            let caret = typed.start + sign.len();
+            return self.commit(vec![Edit::new(typed, sign)], Some(caret), false);
+        }
+        let written = written.replace('\\', "");
+        let level = ["= ", "== ", "=== "]
+            .iter()
+            .position(|sign| written == *sign);
+        let level = level.or_else(|| ["# ", "## ", "### "].iter().position(|s| written == *s));
+        if level.is_none() && written != "> " {
+            return Err(Refusal::Nothing);
+        }
+        self.as_one_step(|d| {
+            let start = typed.start;
+            d.commit(vec![Edit::new(typed, "")], Some(start), false)?;
+            match level {
+                Some(level) => d.set_heading(level + 1),
+                None => d.toggle_quote(),
+            }
+        })
     }
 
     fn word_at(&self, pos: usize) -> Option<Range<usize>> {
@@ -736,6 +776,21 @@ impl Document {
                 return from;
             };
             let end = leaf.range().end;
+            if leaf.parent_kind() == Some(SyntaxKind::Raw)
+                && let Some(raw) = raw::raw_at(&root, pos)
+                && pos <= raw.inner.end
+            {
+                // Before the words of code there is the place before their first letter.
+                let inside = match raw.block {
+                    true if pos < raw.inner.start => Some(raw.inner.start),
+                    _ => raw.step(self.text(), pos, true),
+                };
+                if let Some(next) = inside {
+                    return next;
+                }
+                (pos, origin) = (raw.outer.end, raw.outer.end);
+                continue;
+            }
             if is_textual(&leaf) {
                 return match leaf.kind() {
                     SyntaxKind::Text | SyntaxKind::Link => {
@@ -885,6 +940,22 @@ impl Document {
                 return from;
             };
             let start = leaf.offset();
+            if leaf.parent_kind() == Some(SyntaxKind::Raw)
+                && let Some(raw) = raw::raw_at(&root, pos)
+                && pos >= raw.inner.start
+            {
+                if pos > raw.inner.end && (raw.block || self.text()[pos..from].contains('\n')) {
+                    return raw.inner.end;
+                }
+                match raw.step(self.text(), pos, false) {
+                    Some(next) if !raw.block && next == raw.inner.start => return raw.outer.start,
+                    Some(next) => return next,
+                    None => {
+                        (pos, origin) = (raw.outer.start, raw.outer.start);
+                        continue;
+                    }
+                }
+            }
             // The colon of a term is not on the page: from the description to the term.
             let colon = match leaf.kind() {
                 SyntaxKind::Space => before(&root, start),
@@ -1053,6 +1124,9 @@ impl Document {
 
     /// Types text as the user means it: characters special to Typst are escaped.
     pub fn insert(&mut self, typed: &str) -> Outcome {
+        if let Some(result) = self.raw_insert(typed, true) {
+            return result;
+        }
         if self.selection().is_some() {
             self.as_one_step(|d| {
                 d.delete_selected(true)?;
@@ -1284,6 +1358,9 @@ impl Document {
 
     /// Enter: new paragraph, new list item, or end of the list.
     pub fn enter(&mut self) -> Outcome {
+        if let Some(result) = self.raw_enter() {
+            return result;
+        }
         if self.selection().is_some() {
             return self.as_one_step(|d| {
                 d.delete_selection()?;
@@ -1493,6 +1570,9 @@ impl Document {
 
     /// Shift+Enter: line break inside the paragraph.
     pub fn line_break(&mut self) -> Outcome {
+        if self.in_raw() == Some(true) {
+            return self.enter();
+        }
         if self.selection().is_some() {
             return self.as_one_step(|d| {
                 d.delete_selection()?;
@@ -1521,6 +1601,9 @@ impl Document {
 
     /// Backspace.
     pub fn backspace(&mut self) -> Outcome {
+        if let Some(result) = self.raw_delete(false) {
+            return result;
+        }
         if self.selection().is_some() {
             return self.delete_selection();
         }
@@ -1744,6 +1827,10 @@ impl Document {
 
     /// Delete key.
     pub fn delete_forward(&mut self) -> Outcome {
+        self.beside_raw();
+        if let Some(result) = self.raw_delete(true) {
+            return result;
+        }
         if self.selection().is_some() {
             return self.delete_selection();
         }
@@ -1896,6 +1983,9 @@ impl Document {
     /// Tab in the text: a space as wide as the tab stops of word processors. With more
     /// paragraphs selected, it goes at the start of each. `back` takes it away.
     pub fn tab(&mut self, back: bool) -> Outcome {
+        if let Some(result) = self.raw_tab(back) {
+            return result;
+        }
         let root = LinkedNode::new(self.source.root());
         let mut places = vec![self.caret];
         if let Some(range) = self.selection() {
@@ -1972,6 +2062,11 @@ impl Document {
 
     /// Deletes the selection; with `keep`, what is typed next has the format it had.
     fn delete_selected(&mut self, keep: bool) -> Outcome {
+        if self.selection().is_some()
+            && let Some(result) = self.raw_delete(false)
+        {
+            return result;
+        }
         let Some(mut range) = self.selection() else {
             return Err(Refusal::Nothing);
         };
@@ -2074,6 +2169,9 @@ impl Document {
 
     /// The selection as plain text and as Typst text, to paste it elsewhere.
     pub fn copy(&self) -> Option<Copied> {
+        if let Some(copied) = self.raw_copy() {
+            return Some(copied);
+        }
         let mut range = self.selection()?;
         let root = LinkedNode::new(self.source.root());
         // With more paragraphs the first one keeps its style.
@@ -2188,6 +2286,9 @@ impl Document {
 
     /// Pastes text from another program: every line is a paragraph.
     pub fn paste_plain(&mut self, text: &str) -> Outcome {
+        if let Some(result) = self.raw_insert(text, false) {
+            return result;
+        }
         if let Some(rows) = spreadsheet(text)
             && !self.in_table()
             && self.paste_cells(&rows).is_ok()
@@ -2280,6 +2381,9 @@ impl Document {
 
     /// Pastes something copied from the editor, with its formatting.
     pub fn paste(&mut self, copied: &Copied) -> Outcome {
+        if let Some(result) = self.raw_insert(&copied.plain, false) {
+            return result;
+        }
         let alone = copied.typst.trim();
         let alone_calls = ["#pagebreak(", "#outline("];
         if alone_calls.iter().any(|call| alone.starts_with(call))
@@ -5614,6 +5718,7 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
                 || words && !BLOCKS.contains(&name.as_str())
         }),
         SyntaxKind::FuncCall => false,
+        SyntaxKind::Raw => !raw::is_block(c),
         _ => true,
     })
 }
@@ -7283,6 +7388,12 @@ fn first_text(node: &LinkedNode) -> Option<usize> {
             return first_text(&child).or(Some(w.inner.start));
         }
         if is_statement(child.kind()) {
+            continue;
+        }
+        if child.kind() == SyntaxKind::Raw {
+            if let Some(start) = raw::first_place(&child) {
+                return Some(start);
+            }
             continue;
         }
         if call_name_is(&child, "footnote") {

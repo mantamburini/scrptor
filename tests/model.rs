@@ -2072,7 +2072,7 @@ fn signs_typed_first_start_a_list() {
             for c in s.chars() {
                 d.insert(&c.to_string()).unwrap();
             }
-            _ = d.start_list();
+            _ = d.start_block();
         }
     };
     check("|", sign("- "), "- |");
@@ -3411,6 +3411,109 @@ fn an_item_is_cut_and_pasted_in_its_list() {
     assert_eq!(d.text(), "- one\n- three");
     d.paste(&copied).unwrap();
     assert_eq!(d.text(), text);
+}
+
+#[test]
+fn writing_in_code() {
+    let insert = |new: &'static str| move |d: &mut Document| d.insert(new).unwrap();
+    // No sign is special, and spaces count.
+    check("a `b|c` d", insert("#*  $"), "a `b#*  $|c` d");
+    // Backticks inside need more of them around.
+    check("a `b|c` d", insert("`"), "a ``` b`|c``` d");
+    check("a `b|` d", insert("`"), "a ``` b`| ``` d");
+    check("```\na|\n```", insert("```"), "````\na```|\n````");
+    let enter = |d: &mut Document| d.enter().unwrap();
+    check("```\n  a|b\n```", enter, "```\n  a\n  |b\n```");
+    check(
+        "- x\n  ```\n  a|\n  ```",
+        enter,
+        "- x\n  ```\n  a\n  |\n  ```",
+    );
+    // After two empty lines at the end the block is over.
+    check("```\na\n|\n```", enter, "```\na\n\n|\n```");
+    check("```\na\n\n|\n```\n\nb", enter, "```\na\n```\n\n|~\n\nb");
+    let backspace = |d: &mut Document| d.backspace().unwrap();
+    check("```\na\n|b\n```", backspace, "```\na|b\n```");
+    check("a `b|` c", backspace, "a | c");
+    check("```\n|\n```\n\nb", backspace, "|\n\nb");
+    let tab = |d: &mut Document| d.tab(false).unwrap();
+    check("```\n|a\n```", tab, "```\n  |a\n```");
+    let back = |d: &mut Document| d.tab(true).unwrap();
+    check("```\n   a|\n```", back, "```\n a|\n```");
+    let mut d = open("```\na|\n```");
+    assert!(d.toggle(Style::Bold).is_err());
+    assert!(d.set_heading(1).is_err());
+}
+
+#[test]
+fn words_become_code() {
+    let code = |d: &mut Document| d.toggle_raw().unwrap();
+    check("a [[*b* c]] d", code, "a `b c|` d");
+    check("a `b|c` d", code, "a bc| d");
+    check("a `bc|` d", code, "a `bc`| d");
+    check("a|", code, "a`|`");
+    let block = |d: &mut Document| d.raw_block().unwrap();
+    check("[[a\n\n*b*]]\n\nc", block, "```\na\n\nb|\n```\n\nc");
+    // Nothing is left if nothing was written.
+    let mut d = open("a|b");
+    code(&mut d);
+    d.set_caret(0, false);
+    assert_eq!(d.text(), "ab");
+}
+
+#[test]
+fn code_in_a_selection() {
+    // From the words on it is taken as a whole.
+    let mut d = Document::new("x `ab` y");
+    d.set_caret(0, false);
+    d.set_caret(4, true);
+    assert_eq!(d.selection(), Some(0..6));
+    let copied = d.cut().unwrap();
+    assert_eq!((d.text(), copied.plain.as_str()), (" y", "x `ab`"));
+    // Inside, it is only some of its letters.
+    let mut d = open("- ```\n  a[[b\n  c]]d\n  ```");
+    let copied = d.cut().unwrap();
+    assert_eq!(
+        (d.text(), copied.plain.as_str()),
+        ("- ```\n  ad\n  ```", "b\nc")
+    );
+    d.paste(&copied).unwrap();
+    assert_eq!(d.text(), "- ```\n  ab\n  cd\n  ```");
+}
+
+#[test]
+fn signs_typed_at_the_start_or_around_words() {
+    let typed = |text: &str, keys: &str, expected: &str| {
+        let mut d = open(text);
+        for c in keys.chars() {
+            if c == '\n' {
+                d.enter().unwrap();
+                continue;
+            }
+            d.insert(&c.to_string()).unwrap();
+            // As the window does.
+            if c == ' ' {
+                _ = d.start_block();
+            } else if c == '`' {
+                _ = d.close_raw();
+            }
+        }
+        let mut text = d.text().to_owned();
+        text.insert(d.caret(), '|');
+        assert_eq!(text, expected, "from {keys:?}");
+    };
+    typed("|", "## A\nb", "== A\n\nb|");
+    typed("|", "=== A", "=== A|");
+    typed("|", "> a", "#quote(block: true)[a|]");
+    typed("|", "see `a*b` c", "see `a*b` c|");
+    typed("|", "``a`` b", "\\`\\`a\\`\\` b|");
+    typed(
+        "|\n\nz",
+        "```rust\nf\n  g\n\n\nb",
+        "```rust\nf\n  g\n```\n\nb|\n\nz",
+    );
+    // Among the words they are only signs.
+    typed("a|", " # b", "a \\# b|");
 }
 
 #[test]

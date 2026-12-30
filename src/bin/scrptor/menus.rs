@@ -152,6 +152,7 @@ pub fn bar() -> gio::Menu {
     let more = section(&[
         ("menu-underline", "win.underline"),
         ("menu-strike", "win.strike"),
+        ("menu-raw", "win.raw"),
         ("menu-superscript", "win.superscript"),
         ("menu-subscript", "win.subscript"),
         ("menu-clear-styles", "win.clear-styles"),
@@ -175,6 +176,7 @@ pub fn bar() -> gio::Menu {
             ("menu-table", "win.table"),
             ("menu-image", "win.image"),
             ("menu-footnote", "win.footnote"),
+            ("menu-raw-block", "win.raw-block"),
             ("menu-page-break", "win.page-break"),
         ]),
     );
