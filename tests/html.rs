@@ -1,0 +1,136 @@
+//! Text from and to other programs.
+
+use scrptor::html::{from_typst, to_typst};
+use scrptor::model::Document;
+
+fn read(html: &str, typst: &str) {
+    assert_eq!(to_typst(html).as_deref(), Some(typst), "from {html:?}");
+}
+
+#[test]
+fn text_of_a_browser() {
+    read(
+        "<meta charset='utf-8'><h2>Title</h2>\n<p>See <a href=\"https://a.org/?x=1&amp;y=2\">this\npage</a>, \
+         <strong>bold </strong>and par<em>tial</em>.</p>",
+        "== Title\n\nSee #link(\"https://a.org/?x=1&y=2\")[this page], *bold* and par#emph[tial].",
+    );
+    read(
+        "<ul>\n<li>one</li>\n<li><p>two</p><ol><li>in</li></ol></li>\n</ul><blockquote><p>a</p><p>b</p></blockquote>",
+        "- one\n- two\n  + in\n\n#quote(block: true)[a\n\nb]",
+    );
+    read(
+        "<pre><code>let x;\n  y</code></pre>",
+        "```\nlet x;\n  y\n```",
+    );
+    read("H<sub>2</sub>O <code>f(x)</code>", "H#sub[2]O `f(x)`");
+}
+
+#[test]
+fn text_of_a_word_processor() {
+    // The lists are paragraphs with a sign of their own.
+    let item = |level: usize, sign: &str, words: &str| {
+        format!(
+            "<p class=MsoListParagraph style='mso-list:l0 level{level} lfo1'><![if !supportLists]>\
+             <span>{sign}<span>&nbsp;&nbsp; </span></span><![endif]>{words}<o:p></o:p></p>"
+        )
+    };
+    let list = item(1, "·", "First") + &item(2, "1.", "Second");
+    let html = format!(
+        "<html><head><style><!-- p {{ a: b }} --></style></head><body><!--StartFragment-->\
+         <p class=MsoNormal>Some <b>bold</b>.<o:p></o:p></p>{list}<!--EndFragment--></body></html>"
+    );
+    read(&html, "Some *bold*.\n\n- First\n  + Second");
+    read(
+        "<b style=\"font-weight:normal\"><p><span style=\"font-weight:700\">a</span> \
+         <span style=\"font-style:italic\">b</span></p></b>",
+        "*a* _b_",
+    );
+}
+
+#[test]
+fn tables() {
+    read(
+        "<table><tr><th>A</th><th>B</th></tr><tr><td colspan=2>x</td></tr></table>",
+        "#figure(table(\n  columns: (1fr, 1fr),\n  table.header([A], [B]),\n  [x], [],\n))",
+    );
+}
+
+#[test]
+fn nothing_to_keep() {
+    for html in [
+        "just <span>words</span>",
+        "",
+        "<p> </p>",
+        "a &lt; b",
+        "<table></table>",
+    ] {
+        assert_eq!(to_typst(html), None, "{html:?}");
+    }
+    // The lines of an editor of code are better in the plain text.
+    let code = "<div style=\"font-family: monospace; white-space: pre;\"><b>a</b></div>";
+    assert_eq!(to_typst(code), None);
+}
+
+#[test]
+fn signs_are_words() {
+    read(
+        "<p>#a *b* _c_ $d</p><p>- e</p><p>1. f</p>",
+        "\\#a \\*b\\* \\_c\\_ \\$d\n\n\\- e\n\n1\\. f",
+    );
+    read(
+        "<u>a</u>(b) <u>c</u>.d",
+        "#underline[a]\\(b) #underline[c]\\.d",
+    );
+}
+
+#[test]
+fn broken_html_is_read_as_well() {
+    for html in [
+        "<b>x",
+        "</p></b><i>x",
+        "<a href=>x</a><",
+        "<td><li><tr></table>x<b>y",
+        "<b a=\"x",
+    ] {
+        let _ = to_typst(html);
+    }
+}
+
+#[test]
+fn back_to_html() {
+    let check = |typst: &str, html: &str| assert_eq!(from_typst(typst), html, "from {typst:?}");
+    check(
+        "= A & b\n\nSome *bold* and _it_ #underline[u].",
+        "<h1>A &amp; b</h1><p>Some <b>bold</b> and <i>it</i> <u>u</u>.</p>",
+    );
+    check(
+        "- a\n  + b\n- c",
+        "<ul><li>a<ol><li>b</li></ol></li><li>c</li></ul>",
+    );
+    check(
+        "#figure(table(columns: 2, [a], [b], table.cell(colspan: 2)[c]), caption: [d])",
+        "<table><tr><td>a</td><td>b</td></tr><tr><td colspan=\"2\">c</td></tr></table><p>d</p>",
+    );
+    check(
+        "#link(\"https://a.org\")[x] #set text(red)",
+        "<p><a href=\"https://a.org\">x</a></p>",
+    );
+}
+
+#[test]
+fn pasted_among_words() {
+    let paste = |text: &str, at: usize, html: &str| {
+        let mut document = Document::new(text);
+        document.set_caret(at, false);
+        document.paste_html(html, "plain").unwrap();
+        document.text().to_owned()
+    };
+    assert_eq!(paste("one two", 4, "<b>x</b> "), "one #strong[x]two");
+    // A quote is a paragraph of its own.
+    assert_eq!(
+        paste("one two", 4, "<blockquote>q</blockquote>"),
+        "one \n\n#quote(block: true)[q]\n\ntwo"
+    );
+    // Where paragraphs cannot be, only the words.
+    assert_eq!(paste("*ab*", 2, "<p>x</p><p>y</p>"), "*aplainb*");
+}

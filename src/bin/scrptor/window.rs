@@ -55,6 +55,9 @@ enum Move {
 /// How often what is not saved is copied.
 const SAFETY_COPY_SECONDS: u32 = 5;
 
+/// The formatted text of the clipboard.
+const HTML: &str = "text/html";
+
 thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
@@ -1362,14 +1365,51 @@ impl Editor {
     }
 
     fn copy(&self, copied: Copied) {
-        self.view.clipboard().set_text(&copied.plain);
+        let html = format!(
+            "<meta charset=\"utf-8\">{}",
+            scrptor::html::from_typst(&copied.typst)
+        );
+        let both = gdk::ContentProvider::new_union(&[
+            gdk::ContentProvider::for_bytes(HTML, &glib::Bytes::from_owned(html)),
+            gdk::ContentProvider::for_value(&copied.plain.to_value()),
+        ]);
+        if self.view.clipboard().set_content(Some(&both)).is_err() {
+            self.view.clipboard().set_text(&copied.plain);
+        }
         COPIED.with(|c| c.replace(Some(copied)));
     }
 
-    async fn paste(&self) {
+    /// What another program copied with its formats.
+    async fn copied_html(&self) -> Option<String> {
+        let clipboard = self.view.clipboard();
+        if !clipboard.formats().contain_mime_type(HTML) {
+            return None;
+        }
+        let priority = glib::Priority::DEFAULT;
+        let (stream, _) = clipboard.read_future(&[HTML], priority).await.ok()?;
+        let mut bytes = Vec::new();
+        loop {
+            let part = stream.read_bytes_future(1 << 16, priority).await.ok()?;
+            if part.is_empty() {
+                break;
+            }
+            bytes.extend_from_slice(&part);
+        }
+        // Some programs write it in UTF-16.
+        let encoding = match &bytes[..] {
+            [0xfe, 0xff, ..] => encoding_rs::UTF_16BE,
+            [0xff, 0xfe, ..] | [_, 0, _, 0, ..] => encoding_rs::UTF_16LE,
+            _ => encoding_rs::UTF_8,
+        };
+        let text = encoding.decode(&bytes).0;
+        Some(text.trim_end_matches('\0').to_owned())
+    }
+
+    async fn paste(&self, formatted: bool) {
         let clipboard = self.view.clipboard();
         let formats = clipboard.formats();
         if !formats.contains_type(glib::Type::STRING)
+            && !formats.contain_mime_type(HTML)
             && formats.contains_type(gdk::Texture::static_type())
         {
             match clipboard.read_texture_future().await {
@@ -1379,15 +1419,19 @@ impl Editor {
             }
             return;
         }
-        let Ok(Some(text)) = clipboard.read_text_future().await else {
-            return;
-        };
+        let text = clipboard.read_text_future().await.ok().flatten();
+        let text = text.unwrap_or_default();
         let own = COPIED
             .with(|c| c.borrow().clone())
             .filter(|c| c.plain == text.as_str());
-        self.edit(|d| match &own {
-            Some(copied) => d.paste(copied),
-            None => d.paste_plain(&text),
+        let html = match formatted && own.is_none() {
+            true => self.copied_html().await,
+            false => None,
+        };
+        self.edit(|d| match (&own, &html) {
+            (Some(copied), _) if formatted => d.paste(copied),
+            (_, Some(html)) => d.paste_html(html, &text),
+            _ => d.paste_plain(&text),
         });
     }
 
@@ -1616,7 +1660,14 @@ impl Editor {
                 return;
             }
             let editor = e.clone();
-            glib::spawn_future_local(async move { editor.paste().await });
+            glib::spawn_future_local(async move { editor.paste(true).await });
+        });
+        add("paste-plain", |e| {
+            if e.in_field("clipboard.paste") {
+                return;
+            }
+            let editor = e.clone();
+            glib::spawn_future_local(async move { editor.paste(false).await });
         });
         let heading = gio::SimpleAction::new("heading", Some(glib::VariantTy::INT32));
         let editor = Rc::downgrade(self);

@@ -1078,6 +1078,43 @@ def writing(session: Session) -> None:
         program.wait(5)
 
 
+def between_programs(session: Session) -> None:
+    """What is copied keeps its formats in another program, or loses them on request."""
+    first, second = OUT / "copied.typ", OUT / "pasted.typ"
+    first.write_text("= Title\n\nSome *bold* words.\n\n- one\n- two\n\n#table(columns: 2, [a], [b])")
+    second.write_text("Start\n\n")
+    source = session.start(first)
+    try:
+        session.key("Control_L", "a")
+        session.key("Control_L", "c")
+        time.sleep(0.5)
+        # Another process: it only has what is in the clipboard.
+        program = session.start(second)
+        try:
+            session.key("Control_L", "End")
+            session.key("Return")
+            session.key("Control_L", "v")
+            time.sleep(1)
+            session.picture(program, "47-pasted.png")
+            session.key("Control_L", "s")
+            time.sleep(0.6)
+            text = second.read_text()
+            assert "= Title\n\nSome *bold* words.\n\n- one\n- two\n\n#figure(table(" in text, repr(text)
+            session.key("Control_L", "z")
+            session.key("Control_L", "Shift_L", "v")
+            time.sleep(1)
+            session.key("Control_L", "s")
+            time.sleep(0.6)
+            text = second.read_text()
+            assert "Some bold words." in text and "= Title" not in text, repr(text)
+        finally:
+            program.terminate()
+            program.wait(5)
+    finally:
+        source.terminate()
+        source.wait(5)
+
+
 def templates(session: Session) -> None:
     """A new document from a template, in its own window."""
     document = OUT / "templates.typ"
@@ -1237,7 +1274,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, templates, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -211,3 +211,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | End takes the caret out of a format that ends with the line: a question mark typed after words just made italic is not italic. The format of a whole paragraph goes on. |
 | 2026-12-30 | 3.2 | Justify, next to the other alignments in the bar and in the menu, for single paragraphs and items of lists. |
 | 2026-12-30 | 1.11 | Paragraphs, items, tables and quotes are moved up and down, duplicated and deleted with a key. Bold and the other formats work in the description of a term. |
+| 2026-12-30 | 1.11 | Text is pasted from browsers and word processors with its headings, lists, links, tables and formats, and copied to them in the same way. Paste Without Format takes only the words. |

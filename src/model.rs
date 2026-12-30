@@ -10,6 +10,7 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::html;
 use crate::references::{self, Place, PlaceKind};
 use crate::search::{self, Query};
 use crate::settings::{self, Setting, Settings};
@@ -2109,7 +2110,13 @@ impl Document {
         }
         let selected = &self.text()[range.clone()];
         if !typst.is_empty() && selected.starts_with('\n') {
-            if ends(range.start) {
+            // The items of a list are one under the other.
+            let next = selected.trim_start_matches([' ', '\t']);
+            let close = !next[1..].trim_start_matches([' ', '\t']).starts_with('\n')
+                && sign_at_start(typst.trim_start()).is_some();
+            if ends(range.start) && close {
+                typst.insert(0, '\n');
+            } else if ends(range.start) {
                 typst.insert_str(0, "\n\n");
             } else {
                 typst.insert(0, ' ');
@@ -2152,6 +2159,31 @@ impl Document {
             d.insert_block(&code)?;
             d.break_tables()
         })
+    }
+
+    /// Pastes the formatted text of another program, which also gives it as plain text.
+    pub fn paste_html(&mut self, html: &str, plain: &str) -> Outcome {
+        let typst = html::to_typst(html)
+            .filter(|_| !self.in_table() || !plain.contains('\t'))
+            .map(|typst| {
+                // They are not part of the paragraph where they come.
+                let alone = |line: &str| {
+                    let signs = ["#figure(", "#quote(", "#line(", "```"];
+                    signs.iter().any(|sign| line.starts_with(sign))
+                };
+                let first = if alone(&typst) { "\n\n" } else { "" };
+                let end = typst.rsplit("\n\n").next().unwrap_or_default();
+                let closed = ["\n))", "\n```"].iter().any(|sign| typst.ends_with(sign));
+                let last = if closed || alone(end) { "\n\n" } else { "" };
+                format!("{first}{typst}{last}")
+            });
+        match typst {
+            Some(typst) => self.paste(&Copied {
+                plain: plain.to_owned(),
+                typst,
+            }),
+            None => self.paste_plain(plain),
+        }
     }
 
     /// Pastes text from another program: every line is a paragraph.

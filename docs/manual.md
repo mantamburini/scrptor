@@ -140,11 +140,15 @@ The four buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ct
 
 ## Copying and pasting
 
-Formatting is kept between documents open in the same program. From other programs only the text arrives: every line becomes a paragraph.
+What is copied here is pasted in another program with its formats: headings, bold and the like, lists, links, tables, quotes. In the same way, what comes from a browser, from Word or from LibreOffice keeps them, written as Typst. Fonts, sizes, colours and images of the other program are left out: the text takes the look of the document. A table arrives in a figure, with its merged cells divided.
+
+**Edit > Paste Without Format** (Ctrl+Shift+V) takes only the words, also of what was copied here.
+
+Inside bold, a link or a cell, where several paragraphs or a table have no place, what is pasted arrives without format.
 
 ## Right button
 
-It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
+It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Paste, Paste Without Format, Bold, Italic, Style, Size, Font and Colour, and Select All. If the click is on the selection, the commands apply to it; otherwise the caret moves to the point clicked.
 
 ## Tables
 
@@ -255,6 +259,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+W | close |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | cut, copy, paste |
+| Ctrl+Shift+V | paste without format |
 | Home, End | start and end of the line, or of the line in a cell or a column |
 | Ctrl+A | select all |
 | Alt+Up, Alt+Down | move the paragraph up or down |

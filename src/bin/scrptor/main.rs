@@ -36,6 +36,7 @@ fn main() -> glib::ExitCode {
             ("win.cut", "<Ctrl>x"),
             ("win.copy", "<Ctrl>c"),
             ("win.paste", "<Ctrl>v"),
+            ("win.paste-plain", "<Ctrl><Shift>v"),
             ("win.export", "<Ctrl><Shift>e"),
             ("win.print", "<Ctrl>p"),
             ("win.find", "<Ctrl>f"),

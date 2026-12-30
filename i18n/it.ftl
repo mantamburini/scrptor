@@ -19,6 +19,7 @@ menu-redo = _Ripeti
 menu-cut = _Taglia
 menu-copy = _Copia
 menu-paste = _Incolla
+menu-paste-plain = Incolla sen_za formato
 menu-select-all = _Seleziona tutto
 menu-paragraph = P_aragrafo
 menu-move-up = Sposta _su

@@ -3402,6 +3402,18 @@ fn formats_in_the_description_of_a_term() {
 }
 
 #[test]
+fn an_item_is_cut_and_pasted_in_its_list() {
+    let text = "- one\n- two\n- three";
+    let mut d = Document::new(text);
+    d.set_caret(5, false);
+    d.set_caret(11, true);
+    let copied = d.cut().unwrap();
+    assert_eq!(d.text(), "- one\n- three");
+    d.paste(&copied).unwrap();
+    assert_eq!(d.text(), text);
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

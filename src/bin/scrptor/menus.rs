@@ -48,6 +48,7 @@ fn clipboard() -> gio::Menu {
         ("menu-cut", "win.cut"),
         ("menu-copy", "win.copy"),
         ("menu-paste", "win.paste"),
+        ("menu-paste-plain", "win.paste-plain"),
     ])
 }
 

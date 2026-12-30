@@ -113,6 +113,11 @@ const COMMANDS: &[Command] = &[
     ("move down", |d, _| _ = d.move_block(true)),
     ("duplicate", |d, _| _ = d.duplicate_block()),
     ("delete paragraph", |d, _| _ = d.delete_block()),
+    ("paste a page", |d, _| {
+        let html = "<h2>Ti<b>t</b>le</h2><p>a <i>b</i>c</p><ul><li>d</li></ul><table><tr><td>e</td><td>f</td></tr></table>";
+        _ = d.paste_html(html, "Title a bc d e f");
+    }),
+    ("paste a word", |d, _| _ = d.paste_html("<b>g</b>", "g")),
     ("ctrl home", |d, _| d.move_to_edge(false, false)),
     ("ctrl end", |d, _| d.move_to_edge(true, false)),
     ("bold", |d, _| _ = d.toggle(Style::Bold)),

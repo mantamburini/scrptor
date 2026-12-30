@@ -270,6 +270,36 @@ pub(crate) fn read(call: &LinkedNode) -> Option<Table> {
     })
 }
 
+/// A cell for who only wants its words.
+pub(crate) struct Words<'a> {
+    pub content: Option<LinkedNode<'a>>,
+    pub wide: usize,
+    pub tall: usize,
+}
+
+/// The cells of a table, row by row.
+pub(crate) fn cells<'a>(call: &LinkedNode<'a>) -> Option<Vec<Vec<Words<'a>>>> {
+    let table = read(call)?;
+    let mut rows: Vec<Vec<Words>> = Vec::new();
+    rows.resize_with(table.rows, Vec::new);
+    for cell in &table.cells {
+        let mut node = call.clone();
+        if let Some(content) = &cell.content {
+            while node.range() != *content {
+                node = node
+                    .children()
+                    .find(|c| c.offset() <= content.start && content.end <= c.range().end)?;
+            }
+        }
+        rows[cell.row].push(Words {
+            content: node.children().find(|c| c.kind() == SyntaxKind::Markup),
+            wide: cell.wide.size,
+            tall: cell.tall.size,
+        });
+    }
+    Some(rows)
+}
+
 /// Gives the cells their places, as Typst does: each in the first one that is free. None
 /// if some place stays empty; otherwise how many rows there are.
 fn place(cells: &mut [Cell], columns: usize) -> Option<usize> {

@@ -23,6 +23,7 @@ menu-redo = _Redo
 menu-cut = Cu_t
 menu-copy = _Copy
 menu-paste = _Paste
+menu-paste-plain = Paste Without F_ormat
 menu-select-all = Select _All
 menu-paragraph = P_aragraph
 menu-move-up = Move _Up
