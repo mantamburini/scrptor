@@ -6,11 +6,10 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
+use gtk::gio;
 use gtk::prelude::*;
-use gtk::{gio, glib};
-use scrptor::files::Shape;
+use scrptor::files::{self, Shape, Version};
 use scrptor::recovery::{Orphan, Slot};
 
 use crate::i18n::tr;
@@ -26,8 +25,8 @@ pub enum Unwritten {
 /// The file of a text.
 pub struct OnDisk {
     file: Option<gio::File>,
-    /// Identifies the version on disk, to notice changes made by other programs.
-    etag: Option<glib::GString>,
+    /// The version read or written last, to notice changes made by other programs.
+    version: Option<Version>,
     shape: Shape,
     /// The folder of the safety copies.
     folder: PathBuf,
@@ -40,7 +39,7 @@ impl OnDisk {
     pub fn new(folder: &Path) -> Self {
         Self {
             file: None,
-            etag: None,
+            version: None,
             shape: Shape::default(),
             slot: Slot::new(folder).ok(),
             folder: folder.to_owned(),
@@ -68,12 +67,11 @@ impl OnDisk {
 
     /// Takes another file and gives its text. If it cannot be read nothing changes.
     pub fn open(&mut self, file: &gio::File) -> Result<String, String> {
-        let loaded = file.load_contents(gio::Cancellable::NONE);
-        let (bytes, etag) = loaded.map_err(|error| error.message().to_owned())?;
+        let (bytes, version) = read(file)?;
         let content = std::str::from_utf8(&bytes).map_err(|_| tr("not-utf8"))?;
         let (shape, text) = Shape::read(content);
         self.shape = shape;
-        self.etag = etag;
+        self.version = version;
         self.file = Some(file.clone());
         Ok(text)
     }
@@ -81,7 +79,7 @@ impl OnDisk {
     /// Leaves the file: the text is a new one.
     pub fn forget(&mut self) {
         self.file = None;
-        self.etag = None;
+        self.version = None;
         self.shape = Shape::default();
     }
 
@@ -89,19 +87,22 @@ impl OnDisk {
     pub fn recover(&mut self, orphan: &Orphan) {
         self.forget();
         let Some(path) = &orphan.path else { return };
-        let file = gio::File::for_path(path);
-        let flags = gio::FileQueryInfoFlags::NONE;
-        let info = file.query_info("etag::value", flags, gio::Cancellable::NONE);
-        let time = path.metadata().and_then(|data| data.modified());
         if let Ok(content) = std::fs::read_to_string(path) {
             self.shape = Shape::read(&content).0;
         }
-        // With an impossible tag, saving asks before overwriting newer changes.
-        self.etag = match time.unwrap_or(UNIX_EPOCH) > orphan.time {
-            true => Some("changed".into()),
-            false => info.ok().and_then(|info| info.etag()),
+        self.version = match path.metadata().and_then(|data| data.modified()) {
+            // No file has the version without a name: saving will ask before overwriting
+            // newer changes.
+            Ok(time) if time > orphan.time => Some(Version::known("")),
+            _ => Version::of(path).ok(),
         };
-        self.file = Some(file);
+        self.file = Some(gio::File::for_path(path));
+    }
+
+    /// Whether another program has changed the file.
+    fn is_changed(&self) -> bool {
+        let now = self.file.as_ref().and_then(version);
+        now.is_some() && self.version.is_some() && now != self.version
     }
 
     /// Writes the text in its file, or in another one that becomes its own. With `over`,
@@ -114,18 +115,11 @@ impl OnDisk {
     ) -> Result<(), Unwritten> {
         let file = other.or(self.file.as_ref());
         let file = file.cloned().ok_or(Unwritten::Failed(String::new()))?;
-        let etag = self.etag.as_deref().filter(|_| other.is_none() && !over);
-        let result = file.replace_contents(
-            self.shape.write(text).as_bytes(),
-            etag,
-            false,
-            gio::FileCreateFlags::NONE,
-            gio::Cancellable::NONE,
-        );
-        self.etag = result.map_err(|error| match error.matches(gio::IOErrorEnum::WrongEtag) {
-            true => Unwritten::Changed,
-            false => Unwritten::Failed(error.message().to_owned()),
-        })?;
+        if other.is_none() && !over && self.is_changed() {
+            return Err(Unwritten::Changed);
+        }
+        let content = self.shape.write(text);
+        self.version = write(&file, content.as_bytes()).map_err(Unwritten::Failed)?;
         self.file = Some(file);
         Ok(())
     }
@@ -151,4 +145,43 @@ impl OnDisk {
     pub fn close(&mut self) {
         self.slot = None;
     }
+}
+
+/// What went wrong, in the words of the system.
+fn words(error: &io::Error) -> String {
+    let text = error.to_string();
+    let end = text.find(" (os error").unwrap_or(text.len());
+    text[..end].to_owned()
+}
+
+/// The version of a file now. Those that are not on this computer say it themselves.
+fn version(file: &gio::File) -> Option<Version> {
+    if let Some(path) = file.path() {
+        return Version::of(&path).ok();
+    }
+    let flags = gio::FileQueryInfoFlags::NONE;
+    let info = file.query_info("etag::value", flags, gio::Cancellable::NONE);
+    info.ok()?.etag().map(Version::known)
+}
+
+fn read(file: &gio::File) -> Result<(Vec<u8>, Option<Version>), String> {
+    if let Some(path) = file.path() {
+        let (content, version) = files::read(&path).map_err(|error| words(&error))?;
+        return Ok((content, Some(version)));
+    }
+    let loaded = file.load_contents(gio::Cancellable::NONE);
+    let (content, etag) = loaded.map_err(|error| error.message().to_owned())?;
+    Ok((content.to_vec(), etag.map(Version::known)))
+}
+
+fn write(file: &gio::File, content: &[u8]) -> Result<Option<Version>, String> {
+    if let Some(path) = file.path() {
+        let version = files::write(&path, content).map_err(|error| words(&error))?;
+        return Ok(Some(version));
+    }
+    let flags = gio::FileCreateFlags::NONE;
+    let none = gio::Cancellable::NONE;
+    let etag = file.replace_contents(content, None, false, flags, none);
+    let etag = etag.map_err(|error| error.message().to_owned())?;
+    Ok(etag.map(Version::known))
 }
