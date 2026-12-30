@@ -51,7 +51,14 @@ fn text_of_a_word_processor() {
 fn tables() {
     read(
         "<table><tr><th>A</th><th>B</th></tr><tr><td colspan=2>x</td></tr></table>",
-        "#figure(table(\n  columns: (1fr, 1fr),\n  table.header([A], [B]),\n  [x], [],\n))",
+        "#figure(table(\n  columns: (1fr, 1fr),\n  table.header([A], [B]),\n  table.cell(colspan: 2)[x],\n))",
+    );
+    // Merged cells, also larger than the table, and a row that is too short.
+    read(
+        "<table><tr><td rowspan=2>a</td><td>b</td><td>c</td></tr><tr><td colspan=2>d</td></tr>\
+         <tr><td rowspan=5>e</td></tr></table>",
+        "#figure(table(\n  columns: (1fr, 1fr, 1fr),\n  table.cell(rowspan: 2)[a], [b], [c],\n  \
+         table.cell(colspan: 2)[d],\n  [e], [], [],\n))",
     );
 }
 

@@ -208,9 +208,18 @@ enum Piece {
         spans: Vec<Span>,
     },
     Table {
-        rows: Vec<Vec<Vec<Piece>>>,
+        columns: usize,
+        rows: Vec<Vec<TableCell>>,
         header: bool,
     },
+}
+
+#[derive(Debug, Clone)]
+struct TableCell {
+    words: Vec<Piece>,
+    /// How many columns and rows it takes.
+    wide: usize,
+    tall: usize,
 }
 
 struct Open {
@@ -221,9 +230,10 @@ struct Open {
 /// A table being read, with what there was before.
 struct Rows {
     before: Vec<Piece>,
-    rows: Vec<Vec<Vec<Piece>>>,
-    /// Empty cells to add for one that takes more columns.
-    more: usize,
+    rows: Vec<Vec<TableCell>>,
+    /// The columns and the rows of the cell being read.
+    wide: usize,
+    tall: usize,
     in_cell: bool,
     headings: usize,
 }
@@ -374,7 +384,8 @@ impl Reader {
                 self.table = Some(Rows {
                     before: std::mem::take(&mut self.pieces),
                     rows: Vec::new(),
-                    more: 0,
+                    wide: 1,
+                    tall: 1,
                     in_cell: false,
                     headings: 0,
                 });
@@ -389,13 +400,10 @@ impl Reader {
                 self.end_cell();
                 if let Some(table) = &mut self.table {
                     table.in_cell = true;
-                    table.more = get("colspan")
-                        .parse::<usize>()
-                        .map_or(0, |n| n.min(50))
-                        .max(1)
-                        - 1;
+                    let size = |name| get(name).parse::<usize>().map_or(1, |n| n.clamp(1, 50));
+                    (table.wide, table.tall) = (size("colspan"), size("rowspan"));
                     if name == "th" && table.rows.len() <= 1 {
-                        table.headings += 1;
+                        table.headings += table.wide;
                     }
                 }
             }
@@ -480,8 +488,11 @@ impl Reader {
             table.rows.push(Vec::new());
         }
         if let Some(row) = table.rows.last_mut() {
-            row.push(cell);
-            row.extend(std::iter::repeat_n(Vec::new(), table.more));
+            row.push(TableCell {
+                words: cell,
+                wide: table.wide,
+                tall: table.tall,
+            });
         }
     }
 
@@ -492,19 +503,20 @@ impl Reader {
         };
         self.pieces = std::mem::take(&mut table.before);
         table.rows.retain(|row| !row.is_empty());
-        let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let columns = fill_rows(&mut table.rows);
         match (table.rows.len(), columns) {
             (0, _) | (_, 0) => {}
             // It only keeps things in place.
-            (1, 1) => self
-                .pieces
-                .extend(table.rows.into_iter().flatten().flatten()),
+            (1, 1) => {
+                let cells = table.rows.into_iter().flatten();
+                self.pieces.extend(cells.flat_map(|c| c.words));
+            }
             _ => {
-                let header = table.headings == columns && table.rows.len() > 1;
-                for row in &mut table.rows {
-                    row.resize(columns, Vec::new());
-                }
+                let header = table.headings == columns
+                    && table.rows.len() > 1
+                    && table.rows[0].iter().all(|c| c.tall == 1);
                 self.pieces.push(Piece::Table {
+                    columns,
                     rows: table.rows,
                     header,
                 });
@@ -529,6 +541,45 @@ impl Reader {
             _ => self.spans.push(Span { text, look }),
         }
     }
+}
+
+/// Gives empty cells to the rows that have too few, and takes the merged ones back inside
+/// the table. How many columns there are.
+fn fill_rows(rows: &mut [Vec<TableCell>]) -> usize {
+    let count = rows.len();
+    // How many more rows are taken in every column by the cells above.
+    let mut above: Vec<usize> = Vec::new();
+    let mut taken = Vec::new();
+    for (i, row) in rows.iter_mut().enumerate() {
+        let mut column = 0;
+        let mut now = above.clone();
+        for cell in row.iter_mut() {
+            while above.get(column).is_some_and(|rows| *rows > 0) {
+                column += 1;
+            }
+            // It stops at one that comes from above.
+            let free = (column..column + cell.wide)
+                .take_while(|c| above.get(*c).is_none_or(|rows| *rows == 0))
+                .count();
+            cell.wide = free;
+            cell.tall = cell.tall.min(count - i);
+            now.resize(now.len().max(column + free), 0);
+            now[column..column + free].fill(cell.tall);
+            column += free;
+        }
+        above = now.iter().map(|rows| rows.saturating_sub(1)).collect();
+        taken.push(now.iter().filter(|rows| **rows > 0).count());
+    }
+    let columns = taken.iter().copied().max().unwrap_or(0);
+    for (row, taken) in rows.iter_mut().zip(taken) {
+        let empty = TableCell {
+            words: Vec::new(),
+            wide: 1,
+            tall: 1,
+        };
+        row.extend(std::iter::repeat_n(empty, columns - taken));
+    }
+    columns
 }
 
 fn is_title(name: &str) -> bool {
@@ -708,15 +759,19 @@ fn write_piece(piece: &Piece, out: &mut String) {
             }
             Kind::Rule => out.push_str("#line(length: 100%)"),
         },
-        Piece::Table { rows, header } => {
-            let columns = vec!["1fr"; rows[0].len()].join(", ");
-            let one = if rows[0].len() == 1 { "," } else { "" };
+        Piece::Table {
+            columns,
+            rows,
+            header,
+        } => {
+            let one = if *columns == 1 { "," } else { "" };
+            let columns = vec!["1fr"; *columns].join(", ");
             let _ = write!(out, "#figure(table(\n  columns: ({columns}{one}),\n");
             for (i, row) in rows.iter().enumerate() {
-                let cells: Vec<_> = row
-                    .iter()
-                    .map(|c| format!("[{}]", write_pieces(c)))
-                    .collect();
+                if row.is_empty() {
+                    continue;
+                }
+                let cells: Vec<_> = row.iter().map(write_cell).collect();
                 let line = cells.join(", ");
                 if i == 0 && *header {
                     let _ = writeln!(out, "  table.header({line}),");
@@ -726,6 +781,20 @@ fn write_piece(piece: &Piece, out: &mut String) {
             }
             out.push_str("))");
         }
+    }
+}
+
+fn write_cell(cell: &TableCell) -> String {
+    let words = write_pieces(&cell.words);
+    let sizes = [("colspan", cell.wide), ("rowspan", cell.tall)];
+    let sizes: Vec<_> = sizes
+        .iter()
+        .filter(|(_, size)| *size > 1)
+        .map(|(name, size)| format!("{name}: {size}"))
+        .collect();
+    match sizes.is_empty() {
+        true => format!("[{words}]"),
+        false => format!("table.cell({})[{words}]", sizes.join(", ")),
     }
 }
 

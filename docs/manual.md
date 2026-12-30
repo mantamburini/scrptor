@@ -52,6 +52,8 @@ Click on the page and write. The special characters of Typst (`#`, `*`, `$`...) 
 - **`-` or `1.` and a space at the start of a paragraph:** a list starts, as in Word. If the sign was wanted as it is, one Undo brings it back.
 - **`#`, `##`, `###` and a space**, or as many `=`: a heading of that level. **`>` and a space:** a quote. **Three hyphens and Enter:** a line across the page. **Three backticks and Enter:** a [block of code](#code), also with the name of a language after them. A word between two backticks becomes code.
 - **`*bold*`** or `**bold**`, **`_italic_`**, `~~strikethrough~~` and `==highlight==`: the words between the signs take the format when the last one is typed. Undo works in the same way.
+- **`$x^2$`:** a formula, when the second sign is typed; `$ x^2 $`, with the spaces and alone in its paragraph, is a formula on a line of its own. Prices such as $5 stay as they are.
+- **`[words](address)`:** a link. **`| a | b |` and Enter:** a table with these words in the first row.
 - **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.

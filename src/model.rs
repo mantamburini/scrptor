@@ -11,6 +11,7 @@ mod marks;
 pub use marks::Format;
 mod moving;
 mod raw;
+mod typed;
 
 use std::ops::Range;
 
@@ -1397,7 +1398,11 @@ impl Document {
 
     /// Enter: new paragraph, new list item, or end of the list.
     pub fn enter(&mut self) -> Outcome {
-        if let Some(result) = self.raw_enter().or_else(|| self.start_rule()) {
+        if let Some(result) = self
+            .raw_enter()
+            .or_else(|| self.start_rule())
+            .or_else(|| self.start_table())
+        {
             return result;
         }
         if self.selection().is_some() {

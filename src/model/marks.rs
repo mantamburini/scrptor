@@ -2,13 +2,10 @@
 
 use std::ops::Range;
 
-use typst::syntax::{LinkedNode, Source, SyntaxKind};
+use typst::syntax::{LinkedNode, Source};
 
-use super::raw::leaves;
-use super::{
-    Document, Edit, Look, Looks, Outcome, Refusal, blocks, close_call, keep_marks, text_leaves,
-};
-use crate::syntax::{Style, Wrapper, after, before, is_textual, styles_at, wrapper, wrappers_at};
+use super::{Document, Edit, Look, Looks, Outcome, Refusal, close_call, keep_marks, text_leaves};
+use crate::syntax::{Style, Wrapper, after, before, styles_at, wrapper, wrappers_at};
 
 /// Whether two formats of two texts are the same.
 fn alike(a: (&str, &Wrapper), b: (&str, &Wrapper)) -> bool {
@@ -140,6 +137,8 @@ impl Document {
         let _ = match typed {
             " " => self.start_block(),
             "`" => self.close_raw(),
+            "$" => self.close_formula(),
+            ")" => self.close_link(),
             "*" | "_" | "~" | "=" => self.close_marks(typed.chars().next().unwrap_or_default()),
             _ => Ok(()),
         };
@@ -149,31 +148,7 @@ impl Document {
     /// sign has been typed.
     fn close_marks(&mut self, sign: char) -> Outcome {
         let end = self.caret;
-        let root = LinkedNode::new(self.source.root());
-        let markup = self.enclosing_markup(&root);
-        let block = blocks(self.text(), &markup, &(end..end));
-        let start = block.first().ok_or(Refusal::Nothing)?.body.min(end);
-        let mut signs: Vec<(char, Range<usize>)> = Vec::new();
-        for leaf in leaves(&markup, &(start..end)) {
-            let range = leaf.range();
-            match leaf.kind() {
-                SyntaxKind::Escape => {
-                    let c = leaf.leaf_text().chars().nth(1).unwrap_or_default();
-                    signs.push((c, range));
-                }
-                SyntaxKind::Space => signs.push((' ', range)),
-                _ if is_textual(&leaf) => {
-                    let text = &self.text()[range.start..range.end.min(end)];
-                    let chars = text.char_indices();
-                    signs.extend(chars.map(|(i, c)| {
-                        let at = range.start + i;
-                        (c, at..at + c.len_utf8())
-                    }));
-                }
-                // Only words: what else there is could be in the way.
-                _ => signs.clear(),
-            }
-        }
+        let signs = self.signs_before()?;
         let run = |to: usize| {
             let signs = signs[..to].iter().rev();
             signs.take_while(|(c, _)| *c == sign).count()

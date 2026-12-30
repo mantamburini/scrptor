@@ -3,7 +3,7 @@
 ## Limitations of the prototype
 
 - In the editor an empty row of a table is as tall as a line of text; Typst, and so the PDF, makes it thinner until something is written in it.
-- What is pasted from other programs loses fonts, sizes, colours, images and merged cells.
+- What is pasted from other programs loses fonts, sizes, colours and images.
 - Colours are recognised when written as `rgb("#rrggbb")` or `black`; others stay as they are until a new one is chosen.
 - For a language with more variants the check uses the most common one: American English, for example, also if the document says `region: "gb"`.
 - Spelling is checked in one language for the whole document: `#text(lang: …)` on a part is not considered.

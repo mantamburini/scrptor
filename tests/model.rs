@@ -3900,6 +3900,55 @@ fn an_indented_list_stays_under_its_paragraph() {
 }
 
 #[test]
+fn formulas_links_and_tables_are_typed() {
+    let page = |keys: &str| {
+        let mut d = Document::new("");
+        for c in keys.chars() {
+            if c == '\n' {
+                d.enter().unwrap();
+            } else {
+                d.insert(&c.to_string()).unwrap();
+                d.read_signs(&c.to_string());
+            }
+        }
+        d
+    };
+    for (keys, expected) in [
+        ("so $x^2_1$ is", "so $x^2_1$ is"),
+        ("$ sum_(i=1)^n i $", "$ sum_(i=1)^n i $"),
+        ("($a*b$)", "($a*b$)"),
+        // Prices, and what Typst would not understand.
+        ("$5 and $6", "\\$5 and \\$6"),
+        ("5$ and 6$", "5\\$ and 6\\$"),
+        ("$USD$ ", "\\$USD\\$ "),
+        ("$alpha + #$ ", "\\$alpha + \\#\\$ "),
+        ("so $ a $", "so \\$ a \\$"),
+        ("[my *own* site](x.org), ", "\\[my *own* site\\](x.org), "),
+        (
+            "[my site](x.org), ok",
+            "#link(\"https://x.org\")[my site], ok",
+        ),
+        (
+            "[site](https://x.org/a_b).",
+            "#link(\"https://x.org/a_b\")[site].",
+        ),
+        ("[1](see)", "\\[1\\](see)"),
+        (
+            "| a | b* |\nc",
+            "#figure(table(\n  columns: (1fr, 1fr),\n  table.header([a], [b\\*]),\n  [c], [],\n))",
+        ),
+        ("|a|\nb", "|a|\n\nb"),
+    ] {
+        let d = page(keys);
+        assert!(d.text().contains(expected), "from {keys:?}: {}", d.text());
+    }
+    // One Undo brings the signs back.
+    let mut d = page("$x$");
+    d.undo();
+    assert_eq!(d.text(), "\\$x\\$");
+}
+
+#[test]
 fn an_empty_aligned_line_goes_away_alone() {
     let delete = |d: &mut Document| _ = d.delete_forward();
     let backspace = |d: &mut Document| _ = d.backspace();
