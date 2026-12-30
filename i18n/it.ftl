@@ -142,6 +142,7 @@ menu-spelling = C_ontrollo ortografico
 menu-learn = _Aggiungi al dizionario
 menu-code = Modifica _codice
 menu-zoom-reset = _Dimensione reale
+menu-zoom-width = _Larghezza pagina
 
 ## Paragraph styles
 
@@ -159,7 +160,7 @@ tip-undo = Annulla (Ctrl+Z)
 tip-redo = Ripeti (Ctrl+Maiusc+Z)
 tip-zoom-out = Riduci (Ctrl+-)
 tip-zoom-in = Ingrandisci (Ctrl++)
-tip-zoom-reset = Dimensione reale (Ctrl+0)
+tip-zoom = Zoom
 tip-setup = Impostazioni del documento (Ctrl+Maiusc+P)
 tip-size = Dimensione del carattere, in punti
 tip-style = Stile del paragrafo

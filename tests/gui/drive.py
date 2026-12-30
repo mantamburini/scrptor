@@ -709,6 +709,34 @@ def squares(session: Session) -> None:
         program.wait(5)
 
 
+def bottom_bar(session: Session) -> None:
+    """The menu of the zoom, and a refusal that is seen."""
+    document = OUT / "bottom.typ"
+    document.write_text("Some words here.\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.click(1027, 985)
+        time.sleep(0.6)
+        session.picture(program, "77-zoom-menu.png")
+        session.key("Return")
+        time.sleep(0.8)
+        # A command for tables where there is none.
+        session.click(288, 23)
+        time.sleep(0.4)
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.6)
+        session.picture(program, "78-refused.png")
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text() == "Some words here.!\n", "the keyboard was lost"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -1208,6 +1236,9 @@ def typing_after_commands(session: Session) -> None:
             before = page()
             session.click(x, y)
             time.sleep(0.4)
+            if name == "zoom-label":
+                session.key("Escape")
+                time.sleep(0.4)
             check(name, before)
         before = page()
         session.click(325, 63)
@@ -1775,7 +1806,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

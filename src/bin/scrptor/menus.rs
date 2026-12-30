@@ -343,6 +343,7 @@ pub fn bar() -> gio::Menu {
         ("menu-zoom-in", "win.zoom-in"),
         ("menu-zoom-out", "win.zoom-out"),
         ("menu-zoom-reset", "win.zoom-reset"),
+        ("menu-zoom-width", "win.zoom-width"),
     ]);
 
     let zoom = view;
@@ -367,6 +368,20 @@ pub fn bar() -> gio::Menu {
     bar.append_submenu(Some(&tr("menu-format")), &format);
     bar.append_submenu(Some(&tr("menu-table-change")), &table(true));
     bar
+}
+
+/// The menu of the zoom at the bottom.
+pub fn zoom() -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append_section(None, &section(&[("menu-zoom-width", "win.zoom-width")]));
+    let sizes = gio::Menu::new();
+    for percent in [50, 75, 100, 125, 150, 200] {
+        let item = gio::MenuItem::new(Some(&format!("{percent}%")), None);
+        item.set_action_and_target_value(Some("win.zoom"), Some(&percent.to_variant()));
+        sizes.append_item(&item);
+    }
+    menu.append_section(None, &sizes);
+    menu
 }
 
 /// What there is where the right button is pressed.

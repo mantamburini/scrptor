@@ -89,3 +89,10 @@ row.goes-after {
 .squares {
   color: @accent_bg_color;
 }
+
+/* Why something was not done. */
+.status .notice {
+  background-color: alpha(@warning_bg_color, 0.3);
+  border-radius: 6px;
+  padding: 1px 8px;
+}

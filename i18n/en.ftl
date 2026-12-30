@@ -146,6 +146,7 @@ menu-spelling = Check _Spelling
 menu-learn = _Add to Dictionary
 menu-code = Edit _Code
 menu-zoom-reset = _Actual Size
+menu-zoom-width = Page _Width
 
 ## Paragraph styles
 
@@ -163,7 +164,7 @@ tip-undo = Undo (Ctrl+Z)
 tip-redo = Redo (Ctrl+Shift+Z)
 tip-zoom-out = Zoom out (Ctrl+-)
 tip-zoom-in = Zoom in (Ctrl++)
-tip-zoom-reset = Actual size (Ctrl+0)
+tip-zoom = Zoom
 tip-setup = Document settings (Ctrl+Shift+P)
 tip-size = Character size, in points
 tip-style = Paragraph style

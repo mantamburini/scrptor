@@ -368,6 +368,13 @@ impl PageView {
         self.imp().zoom.get() / FULL_SIZE
     }
 
+    /// The zoom at which the widest page takes all of a width.
+    pub fn zoom_for_width(&self, width: i32) -> Option<f64> {
+        let pages = self.page_sizes().into_iter().map(|(w, _)| w);
+        let widest = pages.reduce(f32::max).filter(|w| *w > 0.0)?;
+        Some(self.zoom() * f64::from((width as f32 - 2.0 * MARGIN) / widest))
+    }
+
     pub fn set_zoom(&self, zoom: f64) {
         self.imp().zoom.set(zoom.clamp(0.4, 4.0) * FULL_SIZE);
         self.queue_resize();

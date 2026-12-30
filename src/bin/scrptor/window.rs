@@ -110,7 +110,7 @@ struct Editor {
     /// Page and words, at the bottom right.
     counts: gtk::Label,
     /// How large the page is shown, between the buttons that change it.
-    zoom_label: gtk::Button,
+    zoom_label: gtk::MenuButton,
     counting: Cell<bool>,
     outline: Rc<Outline>,
     spelling: Cell<bool>,
@@ -316,7 +316,10 @@ impl Editor {
             .margin_bottom(4)
             .css_classes(["caption"])
             .hexpand(true)
+            .halign(gtk::Align::Start)
             .build();
+        // What comes after a warning is not one.
+        status.connect_label_notify(|status| status.remove_css_class("notice"));
         let counts = gtk::Label::builder()
             .margin_end(12)
             .css_classes(["caption", "numeric"])
@@ -324,10 +327,11 @@ impl Editor {
         let bottom = gtk::Box::builder().css_classes(["status"]).build();
         bottom.append(&status);
         bottom.append(&counts);
-        let zoom_label = gtk::Button::builder()
+        let zoom_label = gtk::MenuButton::builder()
             .label("100%")
-            .tooltip_text(tr("tip-zoom-reset"))
-            .action_name("win.zoom-reset")
+            .tooltip_text(tr("tip-zoom"))
+            .menu_model(&menus::zoom())
+            .direction(gtk::ArrowType::Up)
             .focus_on_click(false)
             .width_request(56)
             .css_classes(["flat", "caption", "numeric"])
@@ -338,10 +342,11 @@ impl Editor {
             .build();
         let smaller = button("list-remove-symbolic", &tr("tip-zoom-out"), "win.zoom-out");
         let larger = button("list-add-symbolic", &tr("tip-zoom-in"), "win.zoom-in");
-        for button in [&smaller, &zoom_label, &larger] {
-            button.add_css_class("flat");
-            zoom.append(button);
-        }
+        smaller.add_css_class("flat");
+        larger.add_css_class("flat");
+        zoom.append(&smaller);
+        zoom.append(&zoom_label);
+        zoom.append(&larger);
         bottom.append(&zoom);
         let formats: Vec<_> = [
             (Style::Bold, "scrptor-bold-symbolic", "tip-bold"),
@@ -493,7 +498,7 @@ impl Editor {
             })
         };
         tools.append(&table);
-        for button in [&sizes, &position, &table] {
+        for button in [&sizes, &position, &table, &zoom_label] {
             let give_back = give_back.clone();
             button.connect_active_notify(move |button| {
                 if !button.is_active() {
@@ -721,8 +726,7 @@ impl Editor {
                 if version == self.version.get() {
                     self.failed.set(true);
                     self.pending.borrow_mut().clear();
-                    self.status
-                        .set_text(&tr_with("status-error", "message", &message));
+                    self.warn(&tr_with("status-error", "message", &message));
                     self.code.show_error(Some(&message));
                 }
             }
@@ -936,13 +940,21 @@ impl Editor {
 
     // -------------------------------------------------------------- editing
 
+    /// Says at the bottom why something was not done, so that it is seen.
+    fn warn(&self, message: &str) {
+        self.status.set_text(message);
+        if !message.is_empty() {
+            self.status.add_css_class("notice");
+        }
+    }
+
     fn edit(&self, operation: impl FnOnce(&mut Document) -> Result<(), Refusal>) {
         let result = operation(&mut self.document.borrow_mut());
         self.column.set(None);
         match result {
             Ok(()) => self.refresh(),
             Err(refusal) => {
-                self.status.set_text(&match refusal {
+                self.warn(&match refusal {
                     Refusal::Code => tr("status-is-code"),
                     Refusal::Invalid => tr("status-invalid"),
                     Refusal::Nothing => String::new(),
@@ -2018,6 +2030,20 @@ impl Editor {
         add("zoom-in", |e| e.zoom(1.1));
         add("zoom-reset", |e| e.zoom(1.0 / e.view.zoom()));
         add("zoom-out", |e| e.zoom(1.0 / 1.1));
+        add("zoom-width", |e| {
+            if let Some(zoom) = e.view.zoom_for_width(e.scroller.width()) {
+                e.zoom(zoom / e.view.zoom());
+            }
+        });
+        let zoom = gio::SimpleAction::new("zoom", Some(glib::VariantTy::INT32));
+        let editor = Rc::downgrade(self);
+        zoom.connect_activate(move |_, percent| {
+            let percent = percent.and_then(|p| p.get::<i32>());
+            if let (Some(e), Some(percent)) = (editor.upgrade(), percent) {
+                e.zoom(f64::from(percent) / 100.0 / e.view.zoom());
+            }
+        });
+        self.window.add_action(&zoom);
         add("bulleted", |e| {
             e.edit(|d| d.toggle_list(ListKind::Bulleted))
         });
@@ -2211,7 +2237,7 @@ impl Editor {
             done
         });
         if done == Err(Refusal::Nothing) {
-            self.status.set_text(&tr("figure-none"));
+            self.warn(&tr("figure-none"));
         }
         self.view.grab_focus();
     }
@@ -2232,13 +2258,13 @@ impl Editor {
         if self.document.borrow().in_table() {
             self.edit(change);
         } else {
-            self.status.set_text(&tr("table-none"));
+            self.warn(&tr("table-none"));
         }
     }
 
     async fn choose_list_start(&self) {
         let Some(now) = self.document.borrow().list_start() else {
-            self.status.set_text(&tr("list-none"));
+            self.warn(&tr("list-none"));
             return;
         };
         let number = adw::SpinRow::with_range(0.0, 9999.0, 1.0);
@@ -2266,7 +2292,7 @@ impl Editor {
 
     async fn choose_cell_color(&self) {
         if !self.document.borrow().in_table() {
-            self.status.set_text(&tr("table-none"));
+            self.warn(&tr("table-none"));
             return;
         }
         let now = self.document.borrow().cell_color();
@@ -2284,7 +2310,7 @@ impl Editor {
 
     async fn edit_column_width(&self) {
         let Some(now) = self.document.borrow().column_width() else {
-            self.status.set_text(&tr("table-none"));
+            self.warn(&tr("table-none"));
             return;
         };
         let fixed = now
@@ -2563,7 +2589,7 @@ impl Editor {
     async fn open_link(&self) {
         let link = self.document.borrow().link();
         let Some(address) = link.and_then(|l| l.address) else {
-            self.status.set_text(&tr("link-none"));
+            self.warn(&tr("link-none"));
             return;
         };
         let launcher = gtk::UriLauncher::new(&address);

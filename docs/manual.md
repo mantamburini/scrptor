@@ -73,7 +73,7 @@ If Typst refuses a piece of code, the page shows **⚠** in its place and the st
 
 With the mouse, by dragging, with a double click on the word or a triple click on the paragraph; if the button stays down after a double or a triple click, the selection goes on word by word or paragraph by paragraph, and near the edges of the window the page scrolls; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
 
-The selected text can be **carried** elsewhere: drag it, and the caret shows where it goes; with **Ctrl** held when the button is released, a copy goes there. The **middle button** pastes what is selected, here or in another program. **Ctrl** with the wheel changes the zoom.
+The selected text can be **carried** elsewhere: drag it, and the caret shows where it goes; with **Ctrl** held when the button is released, a copy goes there. The **middle button** pastes what is selected, here or in another program. **Ctrl** with the wheel changes the zoom; the number at the bottom right opens a list of sizes, with **Page Width**, which is also in the **View** menu.
 
 If the selection spans more cells of a table, the text is deleted and the cells stay; an alignment, a heading, a list or a quote is given to the words of each cell. Rules such as `#set` inside the selection are not deleted.
 
