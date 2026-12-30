@@ -405,13 +405,48 @@ fn figures_compile() {
 #[test]
 fn templates_compile() {
     use scrptor::templates::Template;
-    for template in Template::ALL {
+    let alone = |t: &Template| t.files("en").is_none();
+    for template in Template::ALL.into_iter().filter(alone) {
         for language in ["en", "it", "xx"] {
             let doc = Document::new(template.text(language));
             let result = Engine::new(None).layout(&doc).map(|_| ());
             assert_eq!(result, Ok(()), "{template:?} {language}");
         }
     }
+}
+
+#[test]
+fn the_book_is_made_in_a_new_folder() {
+    use scrptor::project::{Project, from_disk};
+    use scrptor::templates::{Template, make};
+    let base = std::env::temp_dir().join(format!("scrptor-new-book-{}", std::process::id()));
+    std::fs::create_dir(&base).unwrap();
+    for (language, title) in [("en", "The First Day"), ("it", "Il primo giorno")] {
+        let files = Template::Book.files(language).unwrap();
+        let folder = base.join(language);
+        let main = make(files, &folder).unwrap();
+        let doc = Document::new(&std::fs::read_to_string(&main).unwrap());
+        let layout = Engine::new(Some(&main)).layout(&doc).unwrap();
+        // Cover, contents, two chapters, bibliography.
+        assert_eq!(layout.document.pages().len(), 5, "{language}");
+        let project = Project::read(&main, &from_disk);
+        assert_eq!(project.files().len(), 3);
+        assert_eq!(project.outline()[0].1.text, title);
+        assert_eq!(project.bibliographies().len(), 1);
+
+        // What is there is not touched, and nothing is added to it.
+        std::fs::write(&main, "mine").unwrap();
+        std::fs::remove_file(folder.join(files[3].0)).unwrap();
+        assert!(make(files, &folder).is_err());
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), "mine");
+        assert!(!folder.join(files[3].0).exists());
+    }
+    let empty = base.join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    assert!(make(Template::Book.files("en").unwrap(), &empty).is_ok());
+    std::fs::write(base.join("file"), "mine").unwrap();
+    assert!(make(Template::Book.files("en").unwrap(), &base.join("file")).is_err());
+    std::fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]

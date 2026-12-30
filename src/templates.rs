@@ -1,7 +1,7 @@
 //! Templates for new documents: the ones of the program and those of Typst Universe.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
 use crate::universe::{Package, obtain};
@@ -12,27 +12,87 @@ pub enum Template {
     Letter,
     Report,
     Article,
+    /// More files: see [`Template::files`].
+    Book,
 }
 
-impl Template {
-    pub const ALL: [Self; 3] = [Self::Letter, Self::Report, Self::Article];
+macro_rules! template {
+    ($name:literal) => {
+        include_str!(concat!("../templates/", $name))
+    };
+}
 
-    /// The text of the template, in English if it is not there in `language`.
-    pub fn text(self, language: &str) -> &'static str {
-        macro_rules! template {
-            ($language:literal, $name:literal) => {
-                include_str!(concat!("../templates/", $language, "/", $name, ".typ"))
-            };
-        }
+/// The files of the book, the main one first.
+const BOOK: [(&str, &str); 4] = [
+    ("book.typ", template!("en/book/book.typ")),
+    (
+        "chapters/01-the-first-day.typ",
+        template!("en/book/chapters/01-the-first-day.typ"),
+    ),
+    (
+        "chapters/02-the-road-back.typ",
+        template!("en/book/chapters/02-the-road-back.typ"),
+    ),
+    ("books.bib", template!("en/book/books.bib")),
+];
+const LIBRO: [(&str, &str); 4] = [
+    ("libro.typ", template!("it/book/libro.typ")),
+    (
+        "capitoli/01-il-primo-giorno.typ",
+        template!("it/book/capitoli/01-il-primo-giorno.typ"),
+    ),
+    (
+        "capitoli/02-la-via-del-ritorno.typ",
+        template!("it/book/capitoli/02-la-via-del-ritorno.typ"),
+    ),
+    ("libri.bib", template!("it/book/libri.bib")),
+];
+
+impl Template {
+    pub const ALL: [Self; 4] = [Self::Letter, Self::Report, Self::Article, Self::Book];
+
+    /// The files of a template that needs a folder, the main one first.
+    pub fn files(self, language: &str) -> Option<&'static [(&'static str, &'static str)]> {
         match (self, language) {
-            (Self::Letter, "it") => template!("it", "letter"),
-            (Self::Report, "it") => template!("it", "report"),
-            (Self::Article, "it") => template!("it", "article"),
-            (Self::Letter, _) => template!("en", "letter"),
-            (Self::Report, _) => template!("en", "report"),
-            (Self::Article, _) => template!("en", "article"),
+            (Self::Book, "it") => Some(&LIBRO),
+            (Self::Book, _) => Some(&BOOK),
+            _ => None,
         }
     }
+
+    /// The text of the template, or of its main file, in English if it is not there in
+    /// `language`.
+    pub fn text(self, language: &str) -> &'static str {
+        match (self, language) {
+            (Self::Letter, "it") => template!("it/letter.typ"),
+            (Self::Report, "it") => template!("it/report.typ"),
+            (Self::Article, "it") => template!("it/article.typ"),
+            (Self::Letter, _) => template!("en/letter.typ"),
+            (Self::Report, _) => template!("en/report.typ"),
+            (Self::Article, _) => template!("en/article.typ"),
+            (Self::Book, "it") => LIBRO[0].1,
+            (Self::Book, _) => BOOK[0].1,
+        }
+    }
+}
+
+/// Writes the files of a template in `folder`, which is made now or is empty: what is there
+/// is never touched. Returns the main file.
+pub fn make(files: &[(&str, &str)], folder: &Path) -> io::Result<PathBuf> {
+    if let Err(error) = fs::create_dir(folder) {
+        let empty = fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_none());
+        if !empty {
+            return Err(error);
+        }
+    }
+    for (name, text) in files {
+        let path = folder.join(name);
+        if let Some(inside) = path.parent() {
+            fs::create_dir_all(inside)?;
+        }
+        fs::File::create_new(path)?.write_all(text.as_bytes())?;
+    }
+    Ok(folder.join(files.first().map_or("", |(name, _)| name)))
 }
 
 /// Starts a project from a template of Typst Universe, in a new folder inside `folder`.

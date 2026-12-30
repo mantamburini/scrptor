@@ -30,6 +30,9 @@ const CACHE_AGE: usize = 10;
 /// How many pieces of code that do not work are set aside to show the rest.
 const MOST_PROBLEMS: usize = 8;
 
+/// The wrong words of a text, and the text they were found in.
+pub type Misspelled = (String, Vec<Range<usize>>);
+
 /// A laid out project with the map of its active file to the text.
 #[derive(Clone)]
 pub struct Layout {
@@ -312,8 +315,8 @@ impl Layout {
         &self,
         file: &Path,
         speller: &Speller,
-        known: Option<(String, Vec<Range<usize>>)>,
-    ) -> Option<(String, Vec<Range<usize>>)> {
+        known: Option<Misspelled>,
+    ) -> Option<Misspelled> {
         let source = self.sources.get(&self.root.id(file)?)?;
         known.filter(|(text, _)| text == source.text()).or_else(|| {
             let words = wrong_words(&LinkedNode::new(source.root()), speller);

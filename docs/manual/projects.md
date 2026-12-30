@@ -13,6 +13,8 @@ A long document can be in more files: a main one, with the settings, the cover a
 
 ## Opening
 
+To begin a new one, **File > New from Template** has a [book](files.md#templates) with two chapters.
+
 Open the main file or any chapter: in both cases the window shows the whole book, and with a chapter the caret is in it. The main file is looked for in the folder of the chapter and in the three above it.
 
 If the chapter is part of more than one book, the window asks once which one to open, and remembers the answer for that file. **File > Open This File Alone** shows only the active file, without the look and the numbers that come from the main one; the same command, now with a tick, goes back to the book. This choice is remembered too.

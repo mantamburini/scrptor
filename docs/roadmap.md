@@ -130,7 +130,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
   - the PDF is always of the whole book, or of one chapter if asked;
   - writing in a chapter of a long book is not slower than in a document of the same length.
 
-  Open: a trial of the window on the whole invented book, with three bibliographies; a template for a book.
+  Open: a trial of the window on the whole invented book, with three bibliographies.
 
 ## Phase 5: publication
 
@@ -355,3 +355,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
 | 2026-12-30 | 4.6 | The panel of a book scrolls to the file being written, when it opens and when that changes. |
 | 2026-12-30 | 4.6 | Wrong words are underlined in all the files of a book on the pages in sight. They are looked for once for each text, and placed only on those pages: under 1 ms at every layout, on 29 pages. |
+| 2026-12-30 | 3.5, 4.6 | Template for a book: main file, two chapters and a bibliography, written in a new folder that the user names. |
+| 2026-12-30 | 3.6 | The arrows move in the window of the templates: they did nothing, and Enter always gave the letter. |

@@ -50,7 +50,7 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
     let list = gtk::FlowBox::builder()
         .css_classes(["gallery"])
         .homogeneous(true)
-        .max_children_per_line(4)
+        .max_children_per_line(3)
         .min_children_per_line(2)
         .column_spacing(12)
         .row_spacing(12)
@@ -66,6 +66,7 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
             Template::Letter => ("template-letter", "template-letter-about"),
             Template::Report => ("template-report", "template-report-about"),
             Template::Article => ("template-article", "template-article-about"),
+            Template::Book => ("template-book", "template-book-about"),
         };
         list.append(&card(picture.upcast_ref(), name, about));
         picture
@@ -90,16 +91,17 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
     content.set_content(Some(&scroller));
     let dialog = adw::Dialog::builder()
         .title(tr("template-title"))
-        .content_width(840)
+        .content_width(720)
         .child(&content)
         .build();
 
-    // The pages are drawn while the window opens.
+    // The pages are drawn while the window opens. The chapters of the book are not there:
+    // its first page is the cover.
     glib::spawn_future_local(async move {
         let scale = f64::from(pictures[0].scale_factor());
         let drawn = gio::spawn_blocking(move || {
             texts.map(|text| {
-                let layout = Engine::new(None).layout_text(text, Vec::new()).ok()?;
+                let layout = Engine::new(None).layout_anyway(text, Vec::new()).ok()?.0;
                 let page = layout.document.pages().first()?;
                 let width = page.frame.width().to_pt();
                 Some(render(page, f64::from(WIDTH) / width * scale))
@@ -126,7 +128,9 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
     dialog.present(Some(window));
     if let Some(first) = list.child_at_index(0) {
         list.select_child(&first);
-        first.grab_focus();
+        // As with the Tab key: with `grab_focus` the list does not know where it is, and the
+        // arrows do nothing.
+        list.child_focus(gtk::DirectionType::TabForward);
     }
     wait.recv().await.ok()
 }

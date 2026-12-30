@@ -4,6 +4,7 @@
 
 - Books in more files: a chapter is written on the pages of its book, Save writes every file that changed, and Undo, search and recovery go through all of them.
 - The files of a book in the outline, with commands to add, move, rename and take away a chapter.
+- A template for a book, with a cover, two chapters and a bibliography in a new folder.
 - The panel with the files of a book follows the one being written.
 - References, citations and spelling go through the files of a book.
 

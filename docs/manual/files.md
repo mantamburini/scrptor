@@ -24,7 +24,9 @@ Every few seconds, and when you leave the window, the changes that are not saved
 
 ![The window with the templates](../images/templates.png)
 
-**File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report or an article, in the language of the system (Italian and English for now). The window shows the first page of each: a click takes it. The text in it is only an example to write over.
+**File > New from Template** (Ctrl+Shift+T) opens a new document that is already set up: a letter, a report, an article or a book, in the language of the system (Italian and English for now). The window shows the first page of each: a click takes it. The text in it is only an example to write over.
+
+**Book** has more files: the main one, with the rules, the cover and the table of contents, two chapters and a bibliography. It asks for the name of a new folder and writes them there; if there is already something with that name, nothing is written. How to go on is in [Books and projects](projects.md).
 
 **Typst Universe** in the same list opens the [templates made by others](https://typst.app/universe): theses, articles, curricula, presentations. Search by name or by subject, or choose a category; the arrows and the mouse go from one to the other, and on the right there are the picture of the first page, the author, the licence and the instructions, in the language of who wrote them. **Create Document** makes a new folder with the template in the folder written next to it, the one of the open document or Documents; **Change Folder…** chooses another. The new document opens in its own window.
 

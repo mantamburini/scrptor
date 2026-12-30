@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use scrptor::engine::Reached;
+use scrptor::engine::{Misspelled, Reached};
 use scrptor::images;
 use scrptor::map::{Hit, Spot};
 use scrptor::model::{
@@ -27,7 +27,7 @@ use scrptor::remembered;
 use scrptor::spelling::{Speller, dictionary, folders, follow};
 use scrptor::syntax::Style;
 use scrptor::tables::{Lines, TableChange};
-use scrptor::templates::from_universe;
+use scrptor::templates::{from_universe, make};
 use scrptor::universe::obtain;
 
 use crate::code_panel::CodePanel;
@@ -152,7 +152,7 @@ struct Editor {
     /// The wrong words and the text they were found in.
     misspelled: RefCell<(Vec<Range<usize>>, String)>,
     /// The same for the other files of the book that were on the pages.
-    misspelled_elsewhere: RefCell<HashMap<PathBuf, (String, Vec<Range<usize>>)>>,
+    misspelled_elsewhere: RefCell<HashMap<PathBuf, Misspelled>>,
     /// The wrong word the context menu is about.
     clicked_word: RefCell<Option<Range<usize>>>,
     find_bar: FindBar,
@@ -3527,9 +3527,14 @@ impl Editor {
         };
         let language = document_language();
         match gallery::choose(&self.window, &language).await {
-            Some(gallery::Chosen::Own(template)) => {
-                open_window(&app, None, template.text(&language));
-            }
+            Some(gallery::Chosen::Own(template)) => match template.files(&language) {
+                Some(files) => {
+                    if let Some(path) = self.make_book(files).await {
+                        open(&app, Some(gio::File::for_path(path)));
+                    }
+                }
+                None => open_window(&app, None, template.text(&language)),
+            },
             Some(gallery::Chosen::Universe) => {
                 if let Some(path) = self.template_from_universe().await {
                     open(&app, Some(gio::File::for_path(path)));
@@ -3541,14 +3546,45 @@ impl Editor {
         }
     }
 
+    /// Asks for the name of a new folder and writes there the files of a book.
+    async fn make_book(&self, files: &[(&str, &str)]) -> Option<PathBuf> {
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("template-book-folder"))
+            .accept_label(tr("template-book-create"))
+            .initial_name(tr("template-book-name"))
+            .initial_folder(&gio::File::for_path(self.near()))
+            .build();
+        let chosen = dialog.save_future(Some(&self.window)).await;
+        let Some(folder) = chosen.ok().and_then(|file| file.path()) else {
+            self.view.grab_focus();
+            return None;
+        };
+        match make(files, &folder) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                let reason = if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+                    tr_with("template-book-exists", "name", &name)
+                } else {
+                    error.to_string()
+                };
+                self.alert(&tr("universe-failed"), &reason);
+                None
+            }
+        }
+    }
+
+    /// The folder of this document, or where documents usually are.
+    fn near(&self) -> PathBuf {
+        let folder = self.disk.borrow().parent();
+        folder
+            .or_else(|| glib::user_special_dir(glib::UserDirectory::Documents))
+            .unwrap_or_else(glib::home_dir)
+    }
+
     /// Asks for a template of Typst Universe and makes a project with it.
     async fn template_from_universe(&self) -> Option<PathBuf> {
-        // Next to this document, or where documents usually are.
-        let folder = self.disk.borrow().parent();
-        let folder = folder
-            .or_else(|| glib::user_special_dir(glib::UserDirectory::Documents))
-            .unwrap_or_else(glib::home_dir);
-        let choice = universe::choose(&self.window, true, folder).await;
+        let choice = universe::choose(&self.window, true, self.near()).await;
         let Some(universe::Choice::Template(package, folder)) = choice else {
             self.view.grab_focus();
             return None;
