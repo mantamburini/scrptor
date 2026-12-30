@@ -140,7 +140,11 @@ mod tests {
     /// Every command of the menus is in the manual, with the name it has there.
     #[test]
     fn the_manual_has_every_command() {
-        let manual = include_str!("../../../docs/manual.md").to_lowercase();
+        let pages = std::fs::read_dir("docs/manual").expect("the manual");
+        let manual: String = pages
+            .map(|page| std::fs::read_to_string(page.expect("a page").path()).expect("its text"))
+            .collect();
+        let manual = manual.to_lowercase();
         for key in keys(LANGUAGES[0].1) {
             if key.starts_with("menu-") {
                 let label = format(&bundle(0), key, None).expect("a label");

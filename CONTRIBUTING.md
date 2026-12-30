@@ -23,7 +23,7 @@ tests/gui/run.sh OUTPUT_FOLDER    # drives the real program in a hidden session
 markdownlint-cli2
 ```
 
-A change in behaviour comes with a test and with the [manual](docs/manual.md) updated. For labels and new languages see [docs/translations.md](docs/translations.md).
+A change in behaviour comes with a test and with the [manual](docs/manual/index.md) updated. For labels and new languages see [docs/translations.md](docs/translations.md).
 
 ## Licence
 

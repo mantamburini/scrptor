@@ -737,6 +737,35 @@ def bottom_bar(session: Session) -> None:
         program.wait(5)
 
 
+def above_the_contents(session: Session) -> None:
+    """Ctrl+Home goes above a table of contents; all deleted, one page is left."""
+    document = OUT / "above.typ"
+    rules = '#set page(paper: "a4")\n#set text(lang: "it")\n\n'
+    document.write_text(rules + "#outline()\n\n= Start\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Home")
+        time.sleep(0.5)
+        session.picture(program, "79-above.png")
+        session.type("Cover")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        assert document.read_text() == rules + "Cover\n\n#outline()\n\n= Start\n", repr(document.read_text())
+        session.key("Control_L", "Return")
+        time.sleep(0.5)
+        session.key("Control_L", "a")
+        session.key("Delete")
+        time.sleep(1)
+        session.picture(program, "80-emptied.png")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        assert document.read_text().strip() == rules.strip(), repr(document.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -977,6 +1006,7 @@ def columns_of_a_table(session: Session) -> None:
 
     try:
         session.key("Control_L", "Home")
+        session.key("Right")
         command("w")
         session.picture(program, "51-column-width.png")
         # From a share of the space to a fixed width. The button is ready: the kind is next.
@@ -1780,25 +1810,49 @@ def new_document(session: Session) -> None:
         program.wait(5)
 
 
-def readme_picture(session: Session) -> None:
-    """The picture of the README: copy it to docs/images when the window changes."""
+def documentation_pictures(session: Session) -> None:
+    """The pictures of README and manual: copy them to docs/images when the window changes."""
     # The title shows the folder: a neutral one.
     home = OUT / "home"
-    document = home / "Documents" / "path.typ"
-    document.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(Path(__file__).parents[2] / "docs/images/window.typ", document)
+    folder = home / "Documents"
+    folder.mkdir(parents=True, exist_ok=True)
+    images = Path(__file__).parents[2] / "docs/images"
     before = dict(session.env)
-    session.env["HOME"] = str(home)
-    program = session.start(document)
-    session.env.clear()
-    session.env.update(before)
-    try:
-        session.key("F9")
-        time.sleep(1.2)
-        session.picture(program, "readme.png")
-    finally:
-        program.terminate()
-        program.wait(5)
+
+    def picture(name: str, source: str, keys: list, dark: bool = False) -> None:
+        document = folder / f"{source}.typ"
+        shutil.copy(images / f"{source}.typ", document)
+        session.env["HOME"] = str(home)
+        if dark:
+            session.env["ADW_DEBUG_COLOR_SCHEME"] = "prefer-dark"
+        program = session.start(document)
+        session.env.clear()
+        session.env.update(before)
+        try:
+            time.sleep(0.5)
+            for key in keys:
+                if isinstance(key, str):
+                    session.type(key)
+                elif isinstance(key[0], int):
+                    session.click(*key)
+                else:
+                    session.key(*key)
+                time.sleep(0.5)
+            time.sleep(1)
+            session.picture(program, f"docs-{name}.png")
+        finally:
+            program.terminate()
+            program.wait(5)
+
+    panel = ("Control_L", "Shift_L", "k")
+    picture("window", "path", [("F9",)])
+    picture("dark", "path", [("F9",)], dark=True)
+    picture("code", "path", [panel, (150, 420)])
+    picture("table", "path", [("Control_L", "End"), ("Return",), (895, 63), ("Down",)])
+    picture("settings", "path", [("Control_L", "Shift_L", "p")])
+    picture("templates", "path", [("Control_L", "Shift_L", "t")])
+    picture("cover", "cover", [("F9",)])
+    picture("formula", "path", [("Control_L", "End"), ("Return",), ("Control_L", "Alt_L", "m"), "x^2 + y^2"])
 
 
 def main() -> None:
@@ -1806,7 +1860,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

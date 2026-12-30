@@ -19,7 +19,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 1. **One item at a time**, in this order.
 2. Every session starts by reading [Status](#status) and the last entry of the [Log](#log).
-3. An item is finished when its "Done when" is true, the tests pass (`cargo test` and `tests/gui/run.sh`) and everything in `docs/`, starting with the [manual](manual.md), is updated in the same commit.
+3. An item is finished when its "Done when" is true, the tests pass (`cargo test` and `tests/gui/run.sh`) and everything in `docs/`, starting with the [manual](manual/index.md), is updated in the same commit.
 4. At the end of an item: tick the box, update the Status, add a line to the Log.
 5. Numbers do not change: a new item takes the first free number of its phase, an abandoned one stays with the reason.
 6. Every finished item ends with a local commit. Publishing is decided separately.
@@ -106,7 +106,7 @@ Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 - [ ] **5.2 Public repository on Codeberg.** Check that there are no personal data, contribution guide, automatic tests.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.
-- [ ] **5.5 Manual review.** The manual grows with the program; here it is read again from start to end, with pictures.
+- [x] **5.5 Manual review.** The manual grows with the program; here it is read again from start to end, with pictures.
 - [ ] **5.6 Version 1.0.** *Done when:* a real long document has been written entirely with the editor.
 
 ## Phase 6: other systems
@@ -253,3 +253,6 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.12 | Measured on a document of 1600 sections: the code panel takes 2 thousandths of a second for each key, but the editor took almost 5 seconds, because it looked for the start of each paragraph from the top of the file. Now it is 50 thousandths, and a test keeps watch. |
 | 2026-12-30 | 3.6 | The menu of the right button has only what applies where it is opened. Selection and frames on the page have the accent colour of the system. Carrying all the text out of its format no longer stops the program. |
 | 2026-12-30 | 3.6 | The zoom at the bottom is a menu, with the width of the page. What the editor refuses to do is said with a coloured background. |
+| 2026-12-30 | 1.11 | A dash at the start of a line, `---` or `--`, is saved as it is written and shown as a dash. The panel of a formula says so; a search with no results is red; the zoom does not move the top of the document. |
+| 2026-12-30 | 1.11 | Ctrl+Home, the left arrow and the up arrow reach the place above a table of contents, a table or an image that starts the document. With the caret on the first lines the window shows the top of the page. |
+| 2026-12-30 | 5.5 | Documentation rebuilt: a README with a tour, the manual in pages with pictures, a first document step by step, questions, development, and how the program was made: all by an AI. The pictures come from a graphical test. |

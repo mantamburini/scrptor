@@ -1,41 +1,77 @@
 # Scrptor
 
-![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) ![Status](https://img.shields.io/badge/status-prototype-red)
+**Write on the page, get a clean Typst file.** A native editor for Linux that looks familiar to those who come from Word: no code to learn, no format of its own.
 
-![The window of Scrptor with a document](docs/images/window.png)
+![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) ![Status](https://img.shields.io/badge/status-prototype-red) [![Code written by AI](https://img.shields.io/badge/code-written%20by%20AI-8a3ffc)](docs/how-it-was-made.md)
 
-Prototype of a visual editor for Typst: you write directly on the typeset page and get a plain `.typ` file.
+![The window of Scrptor with a document and its outline](docs/images/window.png)
 
-The page on the screen is the one produced by the Typst compiler, which is built into the program. There is no intermediate format: every key is a small change to the text of the `.typ` file, so the code that the editor cannot edit stays as it is and is still shown typeset.
+[A tour](#a-tour) · [Why Scrptor](#why-scrptor) · [What works today](#what-works-today) · [Quick start](#quick-start) · [How it was made](#how-it-was-made) · [Documentation](#documentation)
 
-## Requirements
+> [!WARNING]
+> Scrptor is a prototype. It keeps a safety copy of what is not saved, but keep your own copy of the documents that matter.
 
-- Linux with GTK 4.14 and libadwaita 1.5, or later
-- Rust 1.92 or later
-- OpenSSL and `pkg-config`
+## A tour
 
-On Arch Linux: `sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf`.
+| | |
+| --- | --- |
+| ![A cover, with the title in the middle of the page and the outline on the left](docs/images/cover.png) **Real pages.** What is on the screen is the page made by Typst, breaks and notes included. | ![The code panel beside the page, with the current paragraph in grey](docs/images/code.png) **The code, if wanted.** The panel follows the caret and shows the Typst that is being written. |
+| ![The squares to choose the size of a table](docs/images/table.png) **Tables and images** in a figure, with number and caption. | ![The panel where a formula is written, with its signs](docs/images/formula.png) **Formulas** seen on the page while they are written. |
+| ![The templates with their first page](docs/images/templates.png) **Templates** of the program and of Typst Universe. | ![The window in the dark theme](docs/images/dark.png) **Dark theme**, the one of the system. |
 
-## Usage
+## Why Scrptor
+
+[Typst](https://typst.app) makes beautiful documents from a text full of signs. Scrptor keeps the documents and hides the signs.
+
+| | |
+| --- | --- |
+| **The page is the real one** | The Typst compiler is inside the program. What is seen while writing is what will be in the PDF. |
+| **The file is plain Typst** | Each key is a small change to the text of a `.typ` file. There is no other format, and the file can be opened anywhere. |
+| **Unknown code is safe** | What the editor cannot edit is shown on the page and stays as it was, byte by byte. |
+| **Readable code** | The editor writes the Typst that a person would write. |
+| **Native** | Rust and GTK: no browser inside, no account, no network, except to download packages and templates. |
+
+## What works today
+
+| | |
+| --- | --- |
+| **Text** | headings, bold and the like, fonts, sizes, colours, lists, quotes, alignment, columns, position on the page |
+| **Objects** | tables with merged cells, images, captions, footnotes, formulas, code, links |
+| **Long documents** | table of contents, lists of figures and tables, cross-references, bibliography, outline with sections to drag |
+| **Whole document** | paper, margins, headers and footers, page numbers, look of headings, templates |
+| **Tools** | find and replace, spelling, PDF, printing, formatted text from and to other programs, packages of Typst Universe |
+
+What is missing, and what is known not to work, is in [Limitations](docs/limitations.md); what comes next in the [Roadmap](docs/roadmap.md).
+
+## Quick start
+
+There are no packages yet: the program is built from the source. It needs Linux with GTK 4.14 and libadwaita 1.5, and Rust 1.92, or later. On Arch Linux:
 
 ```bash
-cargo build --release                      # the first time takes several minutes
-target/release/scrptor                     # new document
-target/release/scrptor document.typ        # opens a file
+sudo pacman -S --needed rust gtk4 libadwaita glib2-devel openssl pkgconf
+cargo build --release                 # the first time takes several minutes
+target/release/scrptor                # new document
+target/release/scrptor document.typ   # opens a file
+data/install.sh                       # optional: adds it to the applications
 ```
 
-The interface is in English, or in Italian on Italian systems. Commands and shortcuts: [docs/manual.md](docs/manual.md).
+Then follow [Getting started](docs/getting-started.md): a document with a cover, contents and a table, in ten minutes. The interface is in English, or in Italian on Italian systems.
 
-To have it among the applications, with its icon and for `.typ` files: `data/install.sh` copies the program to `~/.local/bin`; `data/install.sh --remove` takes it away.
+## How it was made
 
-## Contributing
+**All the code of Scrptor was written by an AI**, Claude by Anthropic. The person who directs the project has not written a single line of it: they decide what the program must do, use it, and say what is wrong. How that works, how the code is checked and what it means for those who use it: [How it was made](docs/how-it-was-made.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and, for the working rules, [AGENTS.md](AGENTS.md).
+## Documentation
+
+| For | Read |
+| --- | --- |
+| Starting | [Getting started](docs/getting-started.md), [Questions](docs/faq.md) |
+| Writing | [Manual](docs/manual/index.md), [Shortcuts](docs/manual/shortcuts.md) |
+| Knowing what to expect | [Limitations and measurements](docs/limitations.md), [Roadmap](docs/roadmap.md) |
+| Changing the program | [Contributing](CONTRIBUTING.md), [Development](docs/development.md), [Architecture](docs/architecture.md), [Translations](docs/translations.md) |
+
+The index of everything: [docs/index.md](docs/index.md).
 
 ## License
 
 GPL-3.0-only, see [LICENSE](LICENSE). Typst is a separate project, distributed under Apache-2.0; Scrptor is not affiliated with it.
-
-## Documentation
-
-Roadmap, limitations, architecture and measurements: [docs/index.md](docs/index.md).

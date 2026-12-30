@@ -1,0 +1,25 @@
+# Outline, zoom, words
+
+What helps to find the way in a document, long or short.
+
+![The outline of a document with a cover](../images/cover.png)
+
+## Outline, page and words
+
+**View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
+
+A heading **dragged** to another place of the panel takes there its whole **section**: the text under it and the smaller headings. The right button on a heading has the same commands as **Edit > Section**, which work on the section with the caret:
+
+- **Move Up** and **Move Down** (Alt+Page Up and Page Down) exchange it with the one beside it in the same chapter;
+- **One Level Deeper** and **One Level Back** (Alt+Shift+Right and Left) change its headings and those inside of it.
+
+At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
+
+## Zoom and full screen
+
+- **View > Zoom In** and **Zoom Out** (Ctrl++, Ctrl+-), or **Ctrl** with the wheel. **Actual Size** is Ctrl+0.
+- The number at the bottom right opens a list of sizes, with **Page Width**, which is also in the **View** menu.
+- **View > Full Screen** (F11) leaves only the page: the bars come back when the pointer goes to the top, and Esc or F11 end it.
+- **View > Typewriter Scrolling** keeps the line that is being written in the middle of the window.
+
+[Back to the manual](index.md)
