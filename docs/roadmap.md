@@ -242,3 +242,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Empty cells are seen in a selection. |
 | 2026-12-30 | 1.1 | A `$` typed in a block of code no longer closes the program. |
 | 2026-12-30 | 1.11 | The first row of a table is made a header, or a normal row again, from the menu. |
+| 2026-12-30 | 1.12 | The code panel has colours, a grey background under the paragraph being edited, and follows the caret of the page. Still to do: measure it on a long document. |

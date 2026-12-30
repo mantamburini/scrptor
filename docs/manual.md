@@ -248,6 +248,8 @@ Code to be read, in any programming language, is shown with letters of the same 
 
 The text *inside* a function, for example in a column or in a table cell, is edited on the page as usual. Formulas, tables, functions and rules written in Typst are shown on the page as they will be printed. A click on them selects them, to delete or move them, and shows their code in the bar at the bottom; a **double click** opens it in the code panel, on the right.
 
+The code has **colours**, and the paragraph being edited has a **grey background**. While you write or move on the page the panel follows the caret, so that its code is always in view; if the caret leaves the piece of code shown, the panel goes on with the whole document.
+
 - The page changes while the code is written. If the code is wrong or not finished, the panel says why and the document stays as it was: incomplete code is not kept when the panel is closed.
 - The arrow at the top shows the code around the current one, up to the whole document.
 - **Ctrl+Shift+K**, or **View > Edit Code**, opens the panel on the code around the caret; where there is none, on the whole document. The same keys close it.

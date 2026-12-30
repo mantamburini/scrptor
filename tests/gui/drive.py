@@ -613,6 +613,33 @@ def code_panel(session: Session) -> None:
         program.wait(5)
 
 
+def code_follows(session: Session) -> None:
+    """The panel shows the code of the paragraph with the caret, also far away."""
+    document = OUT / "follows.typ"
+    lines = "".join(f"== Part {i}\n\nSome *bold* words, $x^2$ and `code`.\n\n" for i in range(60))
+    document.write_text("#set page(paper: \"a4\") // the paper\n\n" + lines + "The end.\n")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "Shift_L", "k")
+        time.sleep(1)
+        session.click(300, 212)
+        time.sleep(0.6)
+        session.key("Down")
+        time.sleep(0.6)
+        session.picture(program, "70-code-start.png")
+        session.key("Control_L", "End")
+        time.sleep(1)
+        session.type(" Word")
+        time.sleep(1)
+        session.picture(program, "71-code-end.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text().endswith("The end. Word\n"), "the keyboard was lost"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def fields(session: Session) -> None:
     """Clipboard and undo commands act on the field that has the keyboard."""
     document = OUT / "fields.typ"
@@ -1651,7 +1678,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, readme_picture):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

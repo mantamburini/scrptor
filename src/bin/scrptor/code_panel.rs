@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
+use crate::code_colors::Colors;
 use crate::i18n::tr;
 
 /// Label and code of the pieces of formula; `|` is where the caret goes.
@@ -47,6 +48,7 @@ pub struct CodePanel {
     pieces: gtk::FlowBox,
     pub view: gtk::TextView,
     pub wider: gtk::Button,
+    colors: Rc<Colors>,
     error: gtk::Label,
     range: RefCell<Range<usize>>,
     /// The whole document is shown, however long it becomes.
@@ -96,6 +98,7 @@ impl CodePanel {
             .vexpand(true)
             .has_frame(true)
             .build();
+        let colors = Colors::new(&view, &scroller);
         let error = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)
@@ -127,6 +130,7 @@ impl CodePanel {
             pieces,
             view,
             wider,
+            colors,
             error,
             range: RefCell::default(),
             whole: Cell::new(false),
@@ -189,6 +193,29 @@ impl CodePanel {
         self.shown.replace(code);
         self.range.replace(range);
         self.show_error(None);
+    }
+
+    /// The place of the caret of the panel in the document.
+    pub fn caret(&self) -> usize {
+        let buffer = self.view.buffer();
+        let place = buffer.iter_at_mark(&buffer.get_insert());
+        let before = buffer.text(&buffer.start_iter(), &place, true);
+        self.range.borrow().start + before.len()
+    }
+
+    /// Marks the paragraph being edited; with `caret`, that of the page, goes there.
+    pub fn track(&self, block: &Range<usize>, caret: Option<usize>) {
+        let own = self.range.borrow().clone();
+        let inside = |pos: usize| pos.clamp(own.start, own.end) - own.start;
+        self.colors.mark(&(inside(block.start)..inside(block.end)));
+        let shown = self.shown.borrow();
+        if let Some(before) = caret.and_then(|caret| shown.get(..inside(caret))) {
+            let buffer = self.view.buffer();
+            let place = buffer.iter_at_offset(before.chars().count() as i32);
+            buffer.place_cursor(&place);
+            self.view
+                .scroll_to_mark(&buffer.get_insert(), 0.15, false, 0.0, 0.0);
+        }
     }
 
     /// Changes only what is different, so that the rest stays where it is.

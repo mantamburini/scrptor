@@ -37,6 +37,7 @@
 | `src/map.rs` | map between page and text |
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
 | `src/bin/scrptor/` | GTK interface |
+| `src/bin/scrptor/code_colors.rs` | colours of the code panel, only for the lines that are seen |
 | `i18n/` | labels, see [Translations](translations.md) |
 
 ## The placeholder

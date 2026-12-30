@@ -4070,6 +4070,24 @@ fn the_first_row_becomes_a_header() {
 }
 
 #[test]
+fn the_block_of_a_place() {
+    let d = open(
+        "= Title\n\n#set par(justify: true)\nOne *bold*\nline.\n\n- a\n- b\n\n```\nx\ny\n```\n\n#table([c], [d])|",
+    );
+    let block = |word: &str| {
+        let at = d.text().find(word).unwrap();
+        &d.text()[d.block_at(at)]
+    };
+    assert_eq!(block("Title"), "= Title");
+    assert_eq!(block("bold"), "One *bold*\nline.");
+    assert_eq!(block("\n\n- a"), "One *bold*\nline.");
+    assert_eq!(block("b\n\n`"), "- b");
+    assert_eq!(block("y\n"), "```\nx\ny\n```");
+    assert_eq!(block("justify"), "#set par(justify: true)");
+    assert_eq!(block("d]"), "d");
+}
+
+#[test]
 fn an_empty_aligned_line_goes_away_alone() {
     let delete = |d: &mut Document| _ = d.delete_forward();
     let backspace = |d: &mut Document| _ = d.backspace();

@@ -692,6 +692,7 @@ impl Editor {
             caret: self.document.borrow().caret(),
         });
         self.update_state();
+        self.track_code();
     }
 
     fn is_current(&self) -> bool {
@@ -1055,6 +1056,7 @@ impl Editor {
             self.refresh();
         } else {
             self.update_state();
+            self.track_code();
             if self.is_current() {
                 self.place_caret(true);
             }
@@ -2472,6 +2474,19 @@ impl Editor {
             });
         });
         let editor = Rc::downgrade(self);
+        self.code
+            .view
+            .buffer()
+            .connect_cursor_position_notify(move |_| {
+                if let Some(editor) = editor.upgrade()
+                    && editor.code.view.has_focus()
+                    // While something is being changed it waits for the end.
+                    && editor.document.try_borrow_mut().is_ok()
+                {
+                    editor.track_code();
+                }
+            });
+        let editor = Rc::downgrade(self);
         self.code.wider.connect_clicked(move |_| {
             if let Some(editor) = editor.upgrade() {
                 editor.apply_code();
@@ -2517,6 +2532,7 @@ impl Editor {
         self.code.root.set_visible(true);
         self.load_code();
         self.code.view.grab_focus();
+        self.track_code();
     }
 
     fn load_code(&self) {
@@ -2562,6 +2578,7 @@ impl Editor {
                 self.code.accepted(new, range);
                 self.code_length.set(self.document.borrow().text().len());
                 self.refresh();
+                self.track_code();
             }
             Err(message) => self.code.show_error(Some(&message)),
         }
@@ -2579,6 +2596,28 @@ impl Editor {
                 .unwrap_or(0..doc.text().len());
             self.code.load(doc.text(), range, doc.caret());
         }
+    }
+
+    /// Shows in the panel the code of the paragraph with the caret.
+    fn track_code(&self) {
+        if !self.code.is_open() {
+            return;
+        }
+        self.follow_code();
+        if self.code.changed().is_some() {
+            return;
+        }
+        let doc = self.document.borrow();
+        if self.code.view.has_focus() {
+            self.code.track(&doc.block_at(self.code.caret()), None);
+            return;
+        }
+        let range = self.code.range();
+        let caret = doc.caret();
+        if self.clicked_code.borrow().is_none() && (caret < range.start || range.end < caret) {
+            self.code.load(doc.text(), 0..doc.text().len(), caret);
+        }
+        self.code.track(&doc.block_at(caret), Some(caret));
     }
 
     // --------------------------------------------------------------- search

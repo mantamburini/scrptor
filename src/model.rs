@@ -3846,6 +3846,41 @@ impl Document {
         self.replace_in_table(edits)
     }
 
+    /// The paragraph, the item or the block of code with a place.
+    pub fn block_at(&self, pos: usize) -> Range<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let pos = pos.min(self.text().len());
+        // At the end of a paragraph, that one.
+        let line_end = self.text()[pos..].starts_with('\n') || pos == self.text().len();
+        let at = if line_end { pos.saturating_sub(1) } else { pos };
+        let mut markup = markup_around(&root, at);
+        // Words with a format are a part of their paragraph.
+        let mut node = markup.clone();
+        while let Some(parent) = node.parent().cloned() {
+            if parent.kind() == SyntaxKind::Markup {
+                markup = parent.clone();
+            } else if is_marked_block(parent.kind())
+                || parent.kind() == SyntaxKind::FuncCall
+                    && wrapper(&parent).is_none_or(|w| w.style.is_none())
+            {
+                break;
+            }
+            node = parent;
+        }
+        let found = blocks(self.text(), &markup, &(pos..pos));
+        if let Some(block) = found.first() {
+            // The sign of a heading or of an item goes with its first words.
+            let sign = markup
+                .parent()
+                .filter(|p| is_marked_block(p.kind()))
+                .filter(|_| self.text()[markup.offset()..block.start].trim().is_empty());
+            return sign.map_or(block.start, |p| p.offset())..block.end;
+        }
+        // In the code of a rule or of a function.
+        let code = after(&root, pos).and_then(|leaf| code_around(&leaf));
+        code.filter(|code| code.contains(&pos)).unwrap_or(pos..pos)
+    }
+
     /// The colour behind the cell of the caret, as it is written.
     pub fn cell_color(&self) -> Option<String> {
         let root = LinkedNode::new(self.source.root());

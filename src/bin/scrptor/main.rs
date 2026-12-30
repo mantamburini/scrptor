@@ -1,5 +1,6 @@
 //! Graphical interface of the editor (GTK 4 and libadwaita).
 
+mod code_colors;
 mod code_panel;
 mod find_bar;
 mod i18n;
