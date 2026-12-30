@@ -10,7 +10,7 @@ How a document is opened, saved, started from a template and turned into a PDF.
 
 ## Opening and saving
 
-The commands are in the **File** menu and in the toolbar. A file can also be opened from the terminal: `scrptor document.typ`. **File > Open Recent** has the last ten files opened or saved; **Clear the List** forgets them. The window opens with the size it had the last time.
+The commands are in the **File** menu and in the toolbar. A file can also be opened from the terminal: `scrptor document.typ`. **File > Open Recent** has the last ten files opened or saved; **Clear the List** forgets them. A file that is already open in another window of the same run brings that window forward. The window opens with the size it had the last time.
 
 The title shows the name of the file and, below it, its folder. A dot before the name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
 

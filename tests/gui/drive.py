@@ -639,6 +639,44 @@ def changed_outside(session: Session) -> None:
         program.wait(5)
 
 
+def same_file_twice(session: Session) -> None:
+    """A file already open comes forward: two windows would overwrite each other."""
+    document, link = OUT / "same.typ", OUT / "same-link.typ"
+    document.write_text("one")
+    link.unlink(missing_ok=True)
+    link.symlink_to(document)
+    program = session.start(document, link)
+    try:
+        session.type("A ")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text() == "A one"
+        assert link.is_symlink()
+        session.key("Control_L", "w")
+        time.sleep(1.5)
+        assert program.poll() is not None, "there was another window"
+
+        # After a crash, what is recovered goes in the window just opened on the file.
+        program = session.start(document)
+        session.type("B ")
+        time.sleep(6)
+        program.kill()
+        program.wait(5)
+        program = session.start(document, recover=True)
+        session.key("Return")
+        time.sleep(2)
+        session.picture(program, "100-recovered.png")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert "B " in document.read_text(), document.read_text()
+        session.key("Control_L", "w")
+        time.sleep(1.5)
+        assert program.poll() is not None, "there was another window"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def italian(session: Session) -> None:
     """The labels follow the language of the system."""
     session.env |= {"LANGUAGE": "it", "LC_ALL": "it_IT.UTF-8"}
@@ -2399,7 +2437,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, changed_outside, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

@@ -95,6 +95,17 @@ thread_local! {
     static COPIED: RefCell<Option<Copied>> = const { RefCell::new(None) };
     /// The format to give to other words.
     static FORMAT: RefCell<Option<Format>> = const { RefCell::new(None) };
+    /// The open windows.
+    static OPEN: RefCell<Vec<Weak<Editor>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The window that has the file, if there is one: two would overwrite each other.
+fn showing(file: &gio::File) -> Option<Rc<Editor>> {
+    OPEN.with_borrow_mut(|open| {
+        open.retain(|editor| editor.upgrade().is_some_and(|e| e.window.is_visible()));
+        let mut editors = open.iter().filter_map(Weak::upgrade);
+        editors.find(|editor| editor.disk.borrow().is(file))
+    })
 }
 
 struct Editor {
@@ -164,8 +175,13 @@ struct Editor {
     last_view: RefCell<Option<(std::ops::Range<usize>, f64)>>,
 }
 
-/// Opens a window on a file, or on a new document.
+/// Opens a window on a file, or on a new document. The window that already has the file
+/// comes forward.
 pub fn open(app: &adw::Application, file: Option<gio::File>) {
+    if let Some(editor) = file.as_ref().and_then(showing) {
+        editor.window.present();
+        return;
+    }
     let text = new_document(&document_language());
     open_window(app, file, &text);
 }
@@ -236,10 +252,16 @@ pub fn offer_recovery(app: &adw::Application) {
 }
 
 fn recover(app: &adw::Application, orphan: Orphan) {
-    let editor = Editor::build(app);
-    editor.window.present();
-    #[cfg(debug_assertions)]
-    editor.connect_snapshot();
+    // The file may have been opened again, and nothing done in it yet.
+    let file = orphan.path.as_ref().map(gio::File::for_path);
+    let open = file.as_ref().and_then(showing);
+    let editor = open.filter(|e| !e.is_unsaved()).unwrap_or_else(|| {
+        let editor = Editor::build(app);
+        editor.window.present();
+        #[cfg(debug_assertions)]
+        editor.connect_snapshot();
+        editor
+    });
     editor.view.grab_focus();
     let text = orphan.text.clone();
     editor.disk.borrow_mut().recover(orphan);
@@ -673,6 +695,7 @@ impl Editor {
             last_view: RefCell::default(),
         });
         new_table.replace(Rc::downgrade(&editor));
+        OPEN.with_borrow_mut(|open| open.push(Rc::downgrade(&editor)));
         editor.clone().listen(answers);
         editor.connect_commands();
         editor.show_recent();
@@ -3215,6 +3238,15 @@ impl Editor {
             .build()
     }
 
+    /// Brings forward another window that already has the file; false if none has.
+    fn is_elsewhere(&self, file: &gio::File) -> bool {
+        let other = showing(file).filter(|editor| editor.window != self.window);
+        if let Some(editor) = &other {
+            editor.window.present();
+        }
+        other.is_some()
+    }
+
     async fn choose_and_open(&self) {
         if !self.confirm_discard().await {
             return;
@@ -3223,14 +3255,16 @@ impl Editor {
             .dialog(&tr("dialog-open"))
             .open_future(Some(&self.window))
             .await
+            && !self.is_elsewhere(&file)
         {
             self.load(&file);
         }
     }
 
     async fn open_recent(&self, path: String) {
-        if self.confirm_discard().await {
-            self.load(&gio::File::for_path(path));
+        let file = gio::File::for_path(path);
+        if !self.is_elsewhere(&file) && self.confirm_discard().await {
+            self.load(&file);
             self.view.grab_focus();
         }
     }
