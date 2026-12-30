@@ -947,6 +947,29 @@ def recent_files(session: Session) -> None:
         program.wait(5)
 
 
+def narrow_window(session: Session) -> None:
+    """The size of the last time, and the buttons that do not fit on a second row."""
+    document = OUT / "narrow.typ"
+    document.write_text("Text")
+    folder = Path(session.env["XDG_DATA_HOME"]) / "scrptor"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "window.txt").write_text("800 700\n")
+    program = session.start(document, recover=True)
+    try:
+        session.picture(program, "97-narrow.png")
+        width = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "97-narrow.png")).get_width()
+        assert width == 800, width
+        session.key("Control_L", "End")
+        session.key("Control_L", "e")
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        assert document.read_text().strip() == "#align(center)[Text!]", repr(document.read_text())
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -2052,7 +2075,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

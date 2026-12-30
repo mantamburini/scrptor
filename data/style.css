@@ -21,8 +21,22 @@
   margin: 0 3px;
 }
 
+/* The buttons that go on a second row in a narrow window. */
+.tools.more {
+  padding: 0;
+  margin: 0;
+}
+
 .tools entry {
   min-height: 32px;
+}
+
+.toolbar > .more {
+  padding: 0 6px 4px;
+}
+
+.tools > .more {
+  padding: 0;
 }
 
 /* The outline and the code, at the sides of the page. */

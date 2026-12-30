@@ -457,7 +457,7 @@ impl Editor {
         let tools = gtk::Box::builder()
             .css_classes(["toolbar", "tools"])
             .build();
-        // In a narrow window the buttons scroll instead of holding it wide.
+        // In a very narrow window the buttons scroll instead of holding it wide.
         let toolbar = gtk::ScrolledWindow::builder()
             .child(&tools)
             .hscrollbar_policy(gtk::PolicyType::External)
@@ -485,9 +485,13 @@ impl Editor {
         for (_, button) in &formats {
             tools.append(button);
         }
-        tools.append(&separator());
+        // In a narrow window these go under the others.
+        let more = gtk::Box::builder().css_classes(["tools", "more"]).build();
+        let fold = separator();
+        tools.append(&fold);
+        tools.append(&more);
         for (_, button) in &alignments {
-            tools.append(button);
+            more.append(button);
         }
         let position = gtk::MenuButton::builder()
             .icon_name("scrptor-middle-symbolic")
@@ -495,16 +499,16 @@ impl Editor {
             .tooltip_text(tr("tip-position"))
             .focus_on_click(false)
             .build();
-        tools.append(&position);
-        tools.append(&separator());
-        tools.append(&bulleted);
-        tools.append(&numbered);
-        tools.append(&separator());
+        more.append(&position);
+        more.append(&separator());
+        more.append(&bulleted);
+        more.append(&numbered);
+        more.append(&separator());
         for (icon, tip, action) in [
             ("scrptor-link-symbolic", "tip-link", "win.link"),
             ("scrptor-image-symbolic", "tip-image", "win.image"),
         ] {
-            tools.append(&button(icon, &tr(tip), action));
+            more.append(&button(icon, &tr(tip), action));
         }
         let new_table = Rc::new(RefCell::new(Weak::<Self>::new()));
         let table = {
@@ -516,7 +520,7 @@ impl Editor {
                 }
             })
         };
-        tools.append(&table);
+        more.append(&table);
         for button in [&sizes, &position, &table, &zoom_label] {
             let give_back = give_back.clone();
             button.connect_active_notify(move |button| {
@@ -529,7 +533,7 @@ impl Editor {
             ("scrptor-note-symbolic", "tip-note", "win.footnote"),
             ("scrptor-formula-symbolic", "tip-formula", "win.formula"),
         ] {
-            tools.append(&button(icon, &tr(tip), action));
+            more.append(&button(icon, &tr(tip), action));
         }
         // The panels and the settings are always in sight, at the end.
         let panel = |icon: &str, tip: &str, action: &str, panel: &gtk::Box| {
@@ -577,6 +581,14 @@ impl Editor {
         let bars = content.clone();
         content.add_top_bar(&header);
         content.add_top_bar(&toolbar);
+        let below = gtk::Box::builder().css_classes(["toolbar"]).build();
+        let below_scroller = gtk::ScrolledWindow::builder()
+            .child(&below)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .visible(false)
+            .build();
+        content.add_top_bar(&below_scroller);
         let find_bar = FindBar::new();
         content.add_top_bar(&find_bar.root);
         code.connect_pieces();
@@ -603,7 +615,35 @@ impl Editor {
             .default_height(last.map_or(900, |s| s.height))
             .maximized(last.is_some_and(|s| s.maximized))
             .content(&content)
+            // It is asked for by what changes with the width.
+            .width_request(360)
+            .height_request(300)
             .build();
+        let narrow = adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            1080.0,
+            adw::LengthUnit::Sp,
+        );
+        let narrow = adw::Breakpoint::new(narrow);
+        for on in [true, false] {
+            let place = [below.clone(), tools.clone()];
+            let (more, fold, row) = (more.clone(), fold.clone(), below_scroller.clone());
+            let change = move |_: &adw::Breakpoint| {
+                let [from, to] = match on {
+                    true => [&place[1], &place[0]],
+                    false => [&place[0], &place[1]],
+                };
+                from.remove(&more);
+                to.append(&more);
+                fold.set_visible(!on);
+                row.set_visible(on);
+            };
+            match on {
+                true => narrow.connect_apply(change),
+                false => narrow.connect_unapply(change),
+            };
+        }
+        window.add_breakpoint(narrow);
 
         let (jobs, answers) = worker::start();
         let editor = Rc::new_cyclic(|this| Self {

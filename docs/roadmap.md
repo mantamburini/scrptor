@@ -266,3 +266,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | The arrows go in and out of a quote or of columns inside a cell: before, the caret could not leave to the left, and to the right it jumped out of the table. |
 | 2026-12-30 | 1.9 | File > Open Recent, and the window opens with the size of the last time. |
 | 2026-12-30 | 1.1 | Pages are drawn on whole pixels, also at densities between two integers: from the second page on the letters were a little blurred. Tried at double density and at 125%. |
+| 2026-12-30 | 3.6 | In a narrow window the buttons that do not fit go on a second row: before, they were hidden. |
