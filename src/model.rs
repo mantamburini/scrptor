@@ -5655,8 +5655,15 @@ fn swallowed(old: &Source, new: &Source, edits: &[Edit]) -> Vec<Edit> {
 fn made_sign(new: &Source, edits: &[Edit]) -> Vec<Edit> {
     let root = LinkedNode::new(new.root());
     let mut fixes = Vec::new();
-    for (i, edit) in edits.iter().enumerate().filter(|(_, e)| !e.text.is_empty()) {
+    for (i, edit) in edits.iter().enumerate() {
         let end = shift(edit.range.start, &edits[..i]) + edit.text.len();
+        // Nor are a hyphen and a question mark that come together a hidden hyphen.
+        if after(&root, end).is_some_and(|l| l.offset() < end && l.leaf_text() == "-?") {
+            fixes.push(Edit::new(end..end, "\\"));
+        }
+        if edit.text.is_empty() {
+            continue;
+        }
         if let Some(sign) = after(&root, end)
             && is_marker(sign.kind())
             && sign.offset() < end
@@ -6084,6 +6091,8 @@ fn escape(ch: char, line: &str, in_link: bool, after_code: bool) -> String {
     let needed = match ch {
         '\\' | '*' | '_' | '#' | '$' | '`' | '<' | '@' | '~' | '[' | ']' => true,
         '=' => start.chars().all(|c| c == '='),
+        // Together they are a hyphen that is not seen.
+        '?' => line.ends_with('-'),
         '-' | '+' => start.is_empty(),
         '/' => {
             start.is_empty()

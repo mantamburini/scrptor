@@ -2988,6 +2988,14 @@ fn figures_written_by_hand() {
 }
 
 #[test]
+fn a_question_mark_after_a_hyphen() {
+    check("|", typed("a-?"), "a-\\?|");
+    check("a|? b", typed("-"), "a-|\\? b");
+    check("a-|b? c", delete, "a-|\\? c");
+    check("|", |d| d.paste_plain("(-?)").unwrap(), "(-\\?)|");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
