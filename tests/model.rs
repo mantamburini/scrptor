@@ -2170,6 +2170,7 @@ fn out_of_a_note_with_the_arrows() {
     check("a#footnote[n|]\n\nb", right, "a#footnote[n]|\n\nb");
     check("a#footnote[n|]", right, "a#footnote[n]|");
     check("a#footnote[|n] b", left, "a|#footnote[n] b");
+    check("#footnote[n\n\nm]|", left, "|#footnote[n\n\nm]");
     // Nothing is selected half in and half out.
     let mut doc = Document::new("a#footnote[n] b");
     doc.set_caret(12, false);
@@ -2340,6 +2341,28 @@ fn cells_and_lists_of_other_programs() {
         paste("- one\n2 two\n1. x"),
         "\\- one\n\n2 two\n\n1\\. x|",
     );
+}
+
+#[test]
+fn a_sign_alone_needs_its_space() {
+    check("+|", typed("ab"), "+ ab|");
+}
+
+#[test]
+fn comments_after_the_code_are_not_places_to_write() {
+    for code in [
+        "#let b = 2 // z",
+        "#let b = 2; // z",
+        "#set text(red) /* z */",
+        "#v(1em)  // z",
+    ] {
+        let text = |a, b| format!("{code}\n\na{a}\n\n{code}\n\n{b}end");
+        check(&text("|", ""), |d| d.move_by(true, false), &text("", "|"));
+        check(&text("", "|"), |d| d.move_by(false, false), &text("|", ""));
+        let start = format!("{code}\n\n|a b");
+        check(&start, |d| d.move_word(false, false), &start);
+        check(&start, |d| d.move_by(false, false), &start);
+    }
 }
 
 #[test]

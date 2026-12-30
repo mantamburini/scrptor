@@ -175,3 +175,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9, 2.4 | What is selected with a click has a frame; a formula can be clicked anywhere; Delete on an empty first line takes only the line away. |
 | 2026-12-30 | 1.9 | A document looks the same as in Typst when it is opened: the caret starts in the first words, not on a line of its own before the rules and the spaces of a block. |
 | 2026-12-30 | 1.5, 2.2 | Cells copied from a spreadsheet are pasted as a table, the lists of other programs as lists; in a table Home and End stop at the edge of the cell. |
+| 2026-12-30 | 1.9 | The arrows, also by words, do not stop between a rule or a definition and the comment on its line; the left arrow goes over a note with more paragraphs. |

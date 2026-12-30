@@ -743,7 +743,7 @@ impl Document {
                             }
                             return start;
                         }
-                        pos = code.end;
+                        pos = self.end_of_code_line(&root, &code).unwrap_or(code.end);
                         // Inline code: stop right after it.
                         let rest = &self.text()[pos..];
                         if !rest.is_empty() && !rest.starts_with('\n') {
@@ -853,6 +853,15 @@ impl Document {
                 }
                 SyntaxKind::Space if !leaf.leaf_text().contains('\n') => {
                     if self.text()[pos..from].contains('\n') {
+                        // Between a rule and the comment on its line there is no text.
+                        let code = before(&root, start).and_then(|l| match l.kind() {
+                            SyntaxKind::Semicolon => code_around(&before(&root, l.offset())?),
+                            _ => code_around(&l),
+                        });
+                        if code.is_some_and(|c| self.end_of_code_line(&root, &c).is_some()) {
+                            pos = start;
+                            continue;
+                        }
                         return pos;
                     }
                     return start;
@@ -884,7 +893,7 @@ impl Document {
                         let alone = first.is_some_and(|c| is_block_call(&c));
                         let head = &self.text()[..pos];
                         if (!alone || !(head.is_empty() || head.ends_with('\n')))
-                            && !self.text()[pos..from].contains('\n')
+                            && !self.text()[code.end..from].contains('\n')
                         {
                             return pos;
                         }
@@ -906,6 +915,29 @@ impl Document {
                 .is_some_and(|code| {
                     self.is_statement_at(&code) || self.text()[code].starts_with("#v(")
                 })
+    }
+
+    /// Where the line of a rule, a definition or a table ends, when only spaces and comments
+    /// follow it there.
+    fn end_of_code_line(&self, root: &LinkedNode, code: &Range<usize>) -> Option<usize> {
+        let space = self.text()[code.clone()].starts_with("#v(");
+        if !space && !self.is_statement_at(code) && !is_after_block(root, code.end) {
+            return None;
+        }
+        let mut end = code.end;
+        while let Some(leaf) = after(root, end).filter(|l| l.offset() >= end) {
+            let blank = leaf.kind() == SyntaxKind::Space && !leaf.leaf_text().contains('\n');
+            let comment = matches!(
+                leaf.kind(),
+                SyntaxKind::LineComment | SyntaxKind::BlockComment
+            );
+            if !blank && !comment {
+                break;
+            }
+            end = leaf.range().end;
+        }
+        let rest = &self.text()[end..];
+        (rest.is_empty() || rest.starts_with('\n')).then_some(end)
     }
 
     /// Whether the code is a rule or a definition, which is not a place in the text.
@@ -1011,7 +1043,7 @@ impl Document {
         let mut text = self.escaped(ch, pos, left.as_ref());
         if left
             .as_ref()
-            .is_some_and(|l| l.kind() == SyntaxKind::Linebreak)
+            .is_some_and(|l| l.kind() == SyntaxKind::Linebreak || is_marker(l.kind()))
         {
             text.insert(0, ' ');
         }
