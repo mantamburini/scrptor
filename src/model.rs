@@ -1078,6 +1078,12 @@ impl Document {
             // Before another space it is needed: a word may be about to follow.
         }
 
+        // It must not be the first sign of the comment that comes after it.
+        if ch == '/' && after(&root, pos).is_some_and(|l| l.offset() == pos && is_comment(l.kind()))
+        {
+            return self.commit(vec![Edit::new(pos..pos, "\\/")], Some(pos + 2), true);
+        }
+
         // `…/Name_(place)`: with its pair, the bracket is a part of the address.
         if ch == ')'
             && let Some(sign) = bracket_in_address(&self.text()[..pos])

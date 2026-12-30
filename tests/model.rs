@@ -3209,6 +3209,12 @@ fn a_link_on_more_items_or_cells() {
 }
 
 #[test]
+fn a_slash_before_a_comment() {
+    check("x |// Last\ny", typed("a/b"), "x a\\/b|// Last\ny");
+    check("x|/* c */ y", typed("/"), "x\\/|/* c */ y");
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
