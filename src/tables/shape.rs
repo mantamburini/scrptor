@@ -264,6 +264,27 @@ impl Table {
         }]
     }
 
+    /// The code of the alignment that the table gives to the cell at a place.
+    pub fn alignment(&self, call: &LinkedNode, pos: usize) -> Option<String> {
+        let inside = |c: &Cell| {
+            c.content
+                .as_ref()
+                .is_some_and(|c| c.start <= pos && pos <= c.end)
+        };
+        let column = self.cells.iter().find(|c| inside(c))?.column;
+        let args = call.children().next_back()?;
+        let (_, value) = named(&args, "align")?;
+        match value.kind() {
+            SyntaxKind::Array => {
+                let all = items(&value);
+                let i = column % all.len().max(1);
+                all.get(i).map(|(_, code)| code.clone())
+            }
+            SyntaxKind::Ident | SyntaxKind::Binary => Some(text(&value)),
+            _ => None,
+        }
+    }
+
     /// Gives an alignment to some columns; an error if a function decides it.
     pub fn align(
         &self,

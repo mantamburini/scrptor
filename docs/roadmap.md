@@ -319,3 +319,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |
 | 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with projects of more files. |
 | 2026-12-30 | 3.2 | Font, size and colour given one after the other are in one command, and Clear Formatting leaves the plain text: before, the second went inside the first, and on more paragraphs the last kept its size. With part of some coloured words, the others keep the colour. |
+| 2026-12-30 | 3.2 | Align Left works in a quote, in columns or in a table inside a centred block, and in the tables of figures, that Typst centres: before, it did nothing, and the bar said that they were on the left. |

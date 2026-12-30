@@ -3126,9 +3126,10 @@ impl Document {
         let document = self.document_alignment();
         let root = LinkedNode::new(self.source.root());
         let range = self.selection().unwrap_or(self.caret..self.caret);
-        let of = |w: &Wrapper| match Alignment::of(&self.text()[w.outer.start..w.inner.start]) {
-            Alignment::Left => document,
-            other => other,
+        let own = |w: &Wrapper| across(&self.text()[w.outer.start..w.inner.start]);
+        let or_around = |own: Option<Alignment>| match own.or_else(|| self.alignment_around()) {
+            None | Some(Alignment::Left) => document,
+            Some(other) => other,
         };
         let line = |on: bool| match on {
             true => Alignment::Justified,
@@ -3143,15 +3144,15 @@ impl Document {
         }
         if let Some((call, content)) = self.align_call() {
             let (outer, inner) = (call, content);
-            return of(&Wrapper {
+            return or_around(own(&Wrapper {
                 outer,
                 inner,
                 style: None,
-            });
+            }));
         }
         // More paragraphs, each with its own: only if they are the same.
         if self.selection().is_none() {
-            return document;
+            return or_around(None);
         }
         let mut found = blocks(self.text(), &self.enclosing_markup(&root), &range)
             .iter()
@@ -3161,14 +3162,56 @@ impl Document {
                     .iter()
                     .find(|j| j.wrapper.outer == (b.start..b.end))
                     .map(|j| line(j.on))
-                    .or_else(|| aligned(&root, b).map(|w| of(&w)))
-                    .unwrap_or(document)
+                    .unwrap_or_else(|| or_around(aligned(&root, b).and_then(|w| own(&w))))
             })
             .collect::<Vec<_>>();
         found.dedup();
         match found[..] {
             [only] => only,
             _ => document,
+        }
+    }
+
+    /// The alignment that comes from what the paragraphs are in: another command, a figure,
+    /// the columns of a table, a rule.
+    fn alignment_around(&self) -> Option<Alignment> {
+        let root = LinkedNode::new(self.source.root());
+        let mut below = match self.align_call() {
+            Some((call, _)) => after(&root, call.start)?.parent()?.clone(),
+            None => self.enclosing_markup(&root),
+        };
+        let caret = self.selection().map_or(self.caret, |s| s.start);
+        let mut place = self.align_call().map_or(caret, |(call, _)| call.start);
+        loop {
+            // The last of the rules before it.
+            let rule = below
+                .children()
+                .take_while(|c| c.offset() < place)
+                .filter(|c| c.kind() == SyntaxKind::SetRule)
+                .filter(|c| c.children().any(|n| n.leaf_text() == "align"))
+                .filter_map(|c| across(&self.text()[c.children().next_back()?.range()]))
+                .last();
+            let given = rule.or_else(|| match call_name(&below).as_deref() {
+                _ if below.kind() != SyntaxKind::FuncCall => None,
+                Some("align") => {
+                    let args = below.children().next_back()?;
+                    let mut codes = arguments(&args).map(|a| across(&self.text()[a.range()]));
+                    codes.find_map(|a| a)
+                }
+                Some("figure") => Some(Alignment::Center),
+                Some("table" | "grid") => across(&tables::read(&below)?.alignment(&below, caret)?),
+                _ => {
+                    let args = below.children().next_back()?;
+                    let cell = below.children().next()?.kind() == SyntaxKind::FieldAccess;
+                    let value = named_argument(&args, "align").filter(|_| cell)?;
+                    across(&self.text()[value.range()])
+                }
+            });
+            if given.is_some() {
+                return given;
+            }
+            place = below.offset();
+            below = below.parent()?.clone();
         }
     }
 
@@ -3304,7 +3347,12 @@ impl Document {
             Alignment::Justified => Alignment::Left,
             other => other,
         };
-        self.align_with(|head| align_open(alignment, Position::of(head)))
+        let around = self
+            .alignment_around()
+            .filter(|a| *a != Alignment::Left)
+            .unwrap_or(Alignment::Left);
+        let across = Some(alignment).filter(|a| *a != around);
+        self.align_with(|head| align_open(across, Position::of(head)))
     }
 
     /// Where on its page the paragraph of the caret is.
@@ -3344,7 +3392,7 @@ impl Document {
                 }
                 node = n.parent().cloned();
             }
-            d.align_with(|head| align_open(Alignment::of(head), position))
+            d.align_with(|head| align_open(across(head), position))
         })
     }
 
@@ -6758,14 +6806,6 @@ pub enum Alignment {
 }
 
 impl Alignment {
-    /// The one in the head of a call.
-    fn of(head: &str) -> Self {
-        [Self::Center, Self::Right]
-            .into_iter()
-            .find(|a| head.contains(a.code()))
-            .unwrap_or(Self::Left)
-    }
-
     /// The start of the command that gives it, if it needs one. Typst has justified lines
     /// in the paragraph, not in the alignment: when all the document has them, it is the
     /// left that needs a command.
@@ -6807,13 +6847,21 @@ impl Position {
     }
 }
 
+/// The alignment across the page in some code, if it says one.
+fn across(code: &str) -> Option<Alignment> {
+    let mut words = code.split(|c: char| !(c.is_alphanumeric() || "-_".contains(c)));
+    words.find_map(|word| match word {
+        "center" => Some(Alignment::Center),
+        "right" | "end" => Some(Alignment::Right),
+        "left" | "start" => Some(Alignment::Left),
+        _ => None,
+    })
+}
+
 /// The start of the command for an alignment, across and down the page; empty if there is
 /// no need of one.
-fn align_open(across: Alignment, down: Position) -> String {
-    let across = match across {
-        Alignment::Center | Alignment::Right => Some(across.code()),
-        _ => None,
-    };
+fn align_open(across: Option<Alignment>, down: Position) -> String {
+    let across = across.map(Alignment::code);
     let down = match down {
         Position::Top => None,
         Position::Middle => Some("horizon"),

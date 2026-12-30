@@ -5069,3 +5069,37 @@ fn clearing_a_part_of_the_words_with_a_look() {
     );
     check("[[#text(weight: \"bold\")[a]]]", clear, "a|");
 }
+
+#[test]
+fn left_inside_of_something_centered() {
+    let align = |a: Alignment| move |d: &mut Document| d.set_alignment(a).unwrap();
+    use Alignment::{Center, Left, Right};
+    let quote = |s: &str| format!("#align(center)[#quote(block: true)[{s}]]");
+    check(
+        &quote("Al|pha"),
+        align(Left),
+        &quote("#align(left)[Al|pha]"),
+    );
+    check(
+        &quote("#align(left)[Al|pha]"),
+        align(Center),
+        &quote("Al|pha"),
+    );
+    check(
+        &quote("Al|pha"),
+        align(Right),
+        &quote("#align(right)[Al|pha]"),
+    );
+    assert_eq!(open(&quote("Al|pha")).alignment(), Center);
+    assert_eq!(open(&quote("#align(left)[Al|pha]")).alignment(), Left);
+    let table = |s: &str| format!("#figure(table(\n  columns: 2,\n  [{s}], [b],\n))");
+    check(&table("a|"), align(Left), &table("#align(left)[a|]"));
+    assert_eq!(open(&table("a|")).alignment(), Center);
+    let table = |s: &str| {
+        format!("#figure(table(\n  columns: 2,\n  align: (left, right),\n  [a], [{s}],\n))")
+    };
+    assert_eq!(open(&table("b|")).alignment(), Right);
+    check(&table("b|"), align(Left), &table("#align(left)[b|]"));
+    let from = "#set align(center)\n\na|";
+    check(from, align(Left), "#set align(center)\n\n#align(left)[a|]");
+}
