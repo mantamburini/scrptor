@@ -194,3 +194,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.4, 1.9 | Pages with more columns: Up, Down, Home, End and the mouse stay in the column, and from its end the arrows go to the next one. After the first letter of a line that starts in the middle of a divided word the caret is on that line. |
 | 2026-12-30 | 1.9 | A sign that is text at the start of a line, such as `-` or `/` before a letter, stays text when Enter leaves it alone; Delete works before a space left at the start of the text of a command. |
 | 2026-12-30 | 1.9 | Enter on an empty nested item goes up one level; an item that changes level takes the sign of the items it goes with. |
+| 2026-12-30 | 1.4 | A click at the start of a line that begins with a formatted word shows the caret there, not at the end of the line above; notes that go on in the next column. A click on one letter in three of all the pages of thirty real documents goes to that letter. |

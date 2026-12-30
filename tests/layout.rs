@@ -659,6 +659,37 @@ fn the_cells_of_a_table_are_not_columns() {
 }
 
 #[test]
+fn a_bold_word_at_the_start_of_a_line() {
+    let mut engine = Engine::new(None);
+    for bold in ["*bold*", "#emph[bold]", "*_bold_*", "#text(red)[*bold*]"] {
+        let text =
+            format!("#set page(width: 100pt, margin: 10pt)\nSome words, long {bold} ones after");
+        let mut doc = Document::new(&text);
+        let layout = engine.layout(&doc).unwrap();
+        let word = text.find("bold]").or(text.find("bold")).unwrap();
+        let spot = layout.map.locate(&text, word + 1, None).unwrap();
+        doc.set_caret(word, false);
+        let start = layout.map.locate(&text, doc.caret(), None).unwrap();
+        assert_eq!(start.top, spot.top, "{bold}");
+        assert!((start.x - 10.0).abs() < 0.5, "{bold}: it starts the line");
+    }
+}
+
+#[test]
+fn a_note_that_ends_in_the_next_column() {
+    let text = "#set page(width: 200pt, height: 100pt, margin: 10pt, columns: 2)\n\
+        #set par(spacing: 6pt)\na1\n\na2#footnote[f1 \\ f2 \\ f3 \\ f4 \\ f5 \\ f6] w2\n\n\
+        a3\n\na4\n\na5";
+    let met = lines_met(text, "a1", true);
+    let place = |s: &str| met.iter().position(|m| m == s);
+    assert!(
+        place("a2") < place("a3") && place("a3") < place("a4"),
+        "{met:?}"
+    );
+    assert_eq!(met.len(), 10, "{met:?}");
+}
+
+#[test]
 fn a_short_note_is_not_a_column() {
     let text = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
         One line that is long, with a note#footnote[n1] in it\n\nOther line.";

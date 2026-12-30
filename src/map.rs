@@ -176,6 +176,21 @@ impl PageMap {
                 }
             }
         }
+        // A format can open the line: its signs are not on the page.
+        if right.is_none()
+            && let Some((_, before, true)) = &left
+            && let Some((page, cell)) = self.first_after(text, offset)
+        {
+            let spot = Spot {
+                page,
+                x: cell.x0,
+                top: cell.top,
+                bottom: cell.bottom,
+            };
+            if !same_line(before, &spot) {
+                right = Some((far(&spot), spot, false));
+            }
+        }
         match (left, right) {
             // Where a line is broken the caret goes after the space, to the next one. If
             // there is none, as in a divided word, it stays on the line it was on.
@@ -187,6 +202,19 @@ impl PageMap {
             // Elsewhere the glyph on the left decides, as in word processors.
             (left, right) => left.or(right).map(|(_, spot, _)| spot),
         }
+    }
+
+    /// The first letter after an offset, if there are only the signs of formats before it.
+    fn first_after(&self, text: &str, offset: usize) -> Option<(usize, &Cell)> {
+        let pages = self.pages.iter().enumerate();
+        let (page, cell) = pages
+            .flat_map(|(page, cells)| cells.iter().map(move |c| (page, c)))
+            .filter(|(_, c)| c.editable && !c.copy && c.range.start > offset)
+            .min_by_key(|(_, c)| c.range.start)?;
+        let signs = text.get(offset..cell.range.start)?;
+        let opens = signs.chars().all(|c| matches!(c, '*' | '_'))
+            || signs.starts_with(['#', '*', '_']) && signs.ends_with(['[', '*', '_']);
+        (opens && !signs.contains(['\n', ']'])).then_some((page, cell))
     }
 
     /// The place closest to an offset that is not on the page, such as the end of a
@@ -550,14 +578,15 @@ fn find_columns(cells: &mut [Cell], text: &str) {
         if let Some(before) = previous.map(|p| &cells[p]) {
             let up = cell.bottom < before.middle();
             // After a note the line it is in goes on.
-            let note = up
+            let note = (up || columns.len() > 1)
                 .then(|| start_of_note(text, before.range.end..cell.range.start))
                 .flatten();
             let mark = note.and_then(|note| {
-                let line = order[..position].iter().rev().map(|i| &cells[*i]);
-                line.clone().find(|c| c.range.end <= note)
+                let mut written = order[..position].iter().rev();
+                written.find(|i| cells[**i].range.end <= note)
             });
             let goes_on = mark.is_some_and(|mark| {
+                let mark = &cells[*mark];
                 let gap = cell.x0 - mark.x1;
                 let height = cell.bottom - cell.top;
                 (mark.middle() - cell.middle()).abs() < height / 2.0
@@ -571,8 +600,20 @@ fn find_columns(cells: &mut [Cell], text: &str) {
                 .map(|c| c.x1)
                 .reduce(f32::max);
             let between = text.get(before.range.end..cell.range.start);
-            if !goes_on
-                && right.is_some_and(|right| cell.x0 > right)
+            let holds = |(all, edge): &(Vec<usize>, f32)| {
+                let mut all = all.iter().map(|i| &cells[*i]);
+                cell.x0 > *edge && all.any(|c| c.x0 <= cell.x1 && cell.x0 <= c.x1)
+            };
+            // The note itself can end in the next column: the text goes on in its own.
+            let is_note = note.is_some_and(|start| text[..start].ends_with("#footnote"));
+            let below = mark.filter(|mark| is_note && cell.middle() > cells[**mark].middle());
+            let back = mark.filter(|_| goes_on).or(below).and_then(|mark| {
+                let its = columns.iter().position(|(all, _)| all.contains(mark))?;
+                (goes_on || holds(&columns[its])).then_some(its)
+            });
+            if let Some(back) = back {
+                current = back;
+            } else if right.is_some_and(|right| cell.x0 > right)
                 && !between.is_some_and(is_between_cells)
             {
                 // What is above both, such as a title, is of neither.
@@ -589,14 +630,12 @@ fn find_columns(cells: &mut [Cell], text: &str) {
                     current += 1;
                 }
                 let right = right.unwrap_or(f32::MIN);
-                columns.insert(current + 1, (Vec::new(), right));
+                if !columns.get(current + 1).is_some_and(holds) {
+                    columns.insert(current + 1, (Vec::new(), right));
+                }
                 current += 1;
             } else if up && columns.len() > 1 {
                 // Back from a note or a wide figure.
-                let holds = |(all, edge): &(Vec<usize>, f32)| {
-                    let mut all = all.iter().map(|i| &cells[*i]);
-                    cell.x0 > *edge && all.any(|c| c.x0 <= cell.x1 && cell.x0 <= c.x1)
-                };
                 current = columns.iter().rposition(holds).unwrap_or(current);
             } else if cell.x0 < columns[current].1 && cell.top > before.middle() {
                 // The text as wide as the page starts again.
