@@ -277,3 +277,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | Page Down could go around in circles, and the program stopped answering, where a list of contents was below its headings on the same page. The random tests now follow the arrows to the end. |
 | 2026-12-30 | 3.6 | A size typed in the toolbar and not confirmed goes away when the box is left. |
 | 2026-12-30 | 2.8 | Before a citation in a document never saved, the request to save it speaks of the bibliography: before, it spoke of images. |
+| 2026-12-30 | 2.1 | The mouse selects over words made by code: with paragraphs of `#lorem`, dragging stopped at the first one. |

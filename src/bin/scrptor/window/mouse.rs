@@ -10,6 +10,10 @@ const EDGE: f64 = 24.0;
 pub(super) struct Hand {
     /// The word or the paragraph that a double or triple click started from.
     origin: RefCell<Option<(Range<usize>, bool)>>,
+    /// The code whose result was clicked last: a selection from there has all of it.
+    object: RefCell<Option<Range<usize>>>,
+    /// The pointer got to something made by code, that is selected as a whole.
+    pub(super) on_object: Cell<bool>,
     /// The button is on the selection: what is dragged is its text.
     carrying: Cell<bool>,
     /// Where the pointer is, down from the top of what is seen, while it drags.
@@ -26,6 +30,19 @@ pub(super) struct Hand {
 impl Hand {
     pub(super) fn is_down(&self) -> bool {
         self.down.get()
+    }
+
+    pub(super) fn press_on(&self, code: Range<usize>) {
+        self.object.replace(Some(code));
+        self.on_object.set(true);
+    }
+
+    pub(super) fn is_on_object(&self) -> bool {
+        self.is_down() && self.on_object.get()
+    }
+
+    pub(super) fn pressed(&self) -> Option<Range<usize>> {
+        self.object.borrow().clone()
     }
 }
 
@@ -131,6 +148,7 @@ impl Editor {
     fn press(self: &Rc<Self>, clicks: i32, x: f64, y: f64, state: gdk::ModifierType) {
         self.view.grab_focus();
         self.hand.down.set(true);
+        self.hand.on_object.set(false);
         let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
         self.hand.origin.take();
         self.hand.pointer.set(None);
@@ -237,12 +255,18 @@ impl Editor {
                 clicks: 1,
             }),
             Some((origin, paragraphs)) => {
-                if let Some((pos, _)) = self.place_at(x, y) {
-                    let mut document = self.document.borrow_mut();
-                    document.select_up_to(&origin, pos, paragraphs);
-                    drop(document);
-                    self.after_move();
+                let Some(to) = self.reached(x, y) else {
+                    return;
+                };
+                self.hand.on_object.set(!to.is_empty());
+                let mut document = self.document.borrow_mut();
+                if to.is_empty() {
+                    document.select_up_to(&origin, to.start, paragraphs);
+                } else {
+                    document.select_between(&origin, &to);
                 }
+                drop(document);
+                self.after_move();
             }
         }
     }
@@ -350,6 +374,15 @@ impl Editor {
         }
         drop(document);
         self.after_move();
+    }
+
+    /// What a selection gets to at a point: a place in the text, or all of an object.
+    fn reached(&self, x: f64, y: f64) -> Option<Range<usize>> {
+        let layout = self.view.layout()?;
+        let (page, x, y) = self.view.page_at(x, y)?;
+        let document = self.document.borrow();
+        let object = |code: &Range<usize>| document.is_object(code);
+        layout.map.reached(document.text(), page, (x, y), object)
     }
 
     /// The place of the text under a point, and where it is on the page.

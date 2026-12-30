@@ -343,6 +343,67 @@ impl PageMap {
         self.hit_within(text, page, (x, y), &(0..text.len()), column)
     }
 
+    /// What a selection made with the mouse gets to at a point: a place in the text, or
+    /// all of what some code makes, if `object` says that it can be selected. Between two
+    /// of them it is the closest.
+    pub fn reached(
+        &self,
+        text: &str,
+        page: usize,
+        (x, y): (f32, f32),
+        object: impl Fn(&Range<usize>) -> bool,
+    ) -> Option<Range<usize>> {
+        let hit = match self.hit(text, page, x, y)? {
+            Hit::Code(code) if object(&code) => return Some(code),
+            Hit::File(_) => return None,
+            hit => hit,
+        };
+        let far = |c: &Cell| {
+            let dy = (c.top - y).max(y - c.bottom).max(0.0);
+            let dx = (c.x0 - x).max(x - c.x1).max(0.0);
+            (dy, dx)
+        };
+        let columns = self.cells(page).iter().any(|c| c.column > 0);
+        let nearer = |a: (f32, f32), b: (f32, f32)| {
+            if columns {
+                // On the same line there can be another column.
+                a.1.hypot(3.0 * a.0).total_cmp(&b.1.hypot(3.0 * b.0))
+            } else {
+                a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+            }
+        };
+        let mut best: Option<((f32, f32), &Cell)> = None;
+        let mut last: Option<(&Range<usize>, bool)> = None;
+        for cell in self.cells(page).iter().filter(|c| !c.copy) {
+            if !cell.editable {
+                // Its letters are one after the other.
+                let known = last.filter(|(code, _)| **code == cell.range);
+                let fits = known.map_or_else(|| object(&cell.range), |(_, fits)| fits);
+                last = Some((&cell.range, fits));
+                if !fits {
+                    continue;
+                }
+            }
+            let place = far(cell);
+            if best.is_none_or(|(b, _)| nearer(place, b).is_lt()) {
+                best = Some((place, cell));
+            }
+        }
+        match (best, hit) {
+            (Some((_, cell)), _) if !cell.editable => Some(cell.range.clone()),
+            (_, Hit::Text(place)) => Some(place..place),
+            // On something made by a rule, such as a header.
+            (Some((_, cell)), _) => {
+                let x = x.clamp(cell.x0, cell.x1 - 0.01);
+                match self.hit(text, page, x, cell.middle())? {
+                    Hit::Text(place) => Some(place..place),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
     /// The column at a point, if the page has more than one.
     fn column_under(&self, page: usize, x: f32, y: f32) -> Option<usize> {
         let cells = self.cells(page);

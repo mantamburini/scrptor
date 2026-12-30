@@ -730,18 +730,39 @@ impl Document {
 
     /// Selects a figure, a formula or the like, unless it is made by a rule.
     pub fn select_object(&mut self, code: &Range<usize>) {
+        if self.is_object(code) {
+            self.anchor = code.start;
+            self.caret = code.end;
+        }
+    }
+
+    /// Whether what this code makes is in the text, and not made by a rule.
+    pub fn is_object(&self, code: &Range<usize>) -> bool {
         let root = LinkedNode::new(self.source.root());
         let mut node = after(&root, code.start + 1);
         while let Some(n) = node {
             if is_statement(n.kind()) {
-                return;
+                return false;
             }
             node = n.parent().cloned();
         }
-        if code.end <= self.text().len() {
-            self.anchor = code.start;
-            self.caret = code.end;
+        code.end <= self.text().len()
+    }
+
+    /// Selects from what the mouse was pressed on to what it is on now, both as a whole:
+    /// for a place in the text the range is empty.
+    pub fn select_between(&mut self, from: &Range<usize>, to: &Range<usize>) {
+        let back = to.start < from.start;
+        self.anchor = if back { from.end } else { from.start };
+        if to.is_empty() && !from.contains(&to.start) {
+            return self.set_caret(to.start, true);
         }
+        self.caret = if back { to.start } else { to.end.max(from.end) };
+    }
+
+    /// The end of the selection that stays where it is.
+    pub fn anchor(&self) -> usize {
+        self.anchor
     }
 
     /// Selects the paragraph, or the cell of a table, around the caret.

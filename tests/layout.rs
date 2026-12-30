@@ -847,3 +847,46 @@ fn the_arrows_never_go_around_in_circles() {
         }
     }
 }
+
+/// A selection made with the mouse goes over what is written by code.
+#[test]
+fn a_selection_gets_to_the_words_made_by_code() {
+    let mut engine = Engine::new(None);
+    let text = "#set page(header: [Top #lorem(3)])\nStart\n\n#lorem(60)\n\n#lorem(50)\n\nEnd";
+    let mut doc = Document::new(text);
+    let layout = engine.layout(&doc).unwrap();
+    let code = |words: &str| {
+        let start = text.find(words).unwrap();
+        start..start + words.len()
+    };
+    let (first, second) = (code("#lorem(60)"), code("#lorem(50)"));
+    let cells = layout.map.cells(0);
+    let last = |code: &std::ops::Range<usize>| {
+        let cell = cells.iter().rfind(|c| c.range == *code).unwrap();
+        (cell.x1 + 60.0, (cell.top + cell.bottom) / 2.0)
+    };
+    let reached = |doc: &Document, at| layout.map.reached(text, 0, at, |code| doc.is_object(code));
+    // On the words, and in the white at the end of their last line.
+    let (x, y) = last(&first);
+    assert_eq!(reached(&doc, (x - 65.0, y)), Some(first.clone()));
+    assert_eq!(reached(&doc, (x, y)), Some(first.clone()));
+    assert_eq!(reached(&doc, last(&second)), Some(second.clone()));
+    // Down, up, and to a place in the text.
+    doc.select_between(&first, &second);
+    assert_eq!(doc.selection(), Some(first.start..second.end));
+    doc.select_between(&second, &first);
+    assert_eq!(doc.selection(), Some(first.start..second.end));
+    assert_eq!(doc.caret(), first.start);
+    let end = text.len();
+    doc.select_between(&first, &(end..end));
+    assert_eq!(doc.selection(), Some(first.start..end));
+    let start = text.find("Start").unwrap();
+    doc.select_between(&second, &(start..start));
+    assert_eq!(doc.selection(), Some(start..second.end));
+    // The header is made by a rule: it is not part of the text that is selected.
+    let header = code("#lorem(3)");
+    if let Some(cell) = cells.iter().find(|c| c.range == header) {
+        let at = (cell.x0 + 1.0, (cell.top + cell.bottom) / 2.0);
+        assert_ne!(reached(&doc, at), Some(header));
+    }
+}

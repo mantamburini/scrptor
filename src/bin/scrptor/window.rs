@@ -973,6 +973,9 @@ impl Editor {
 
     /// Tells the input method where the caret is, and brings it into view.
     fn show_caret(&self, scroll: bool) {
+        // What code makes can end far from the pointer that is selecting it: then the page
+        // only moves at the edges of the window.
+        let scroll = scroll && !self.hand.is_on_object();
         if let Some(rect) = self.view.caret_rect() {
             let area =
                 gdk::Rectangle::new(rect.x() as i32, rect.y() as i32, 1, rect.height() as i32);
@@ -1268,8 +1271,29 @@ impl Editor {
                 let Some((page, px, py)) = self.view.page_at(x, y) else {
                     return;
                 };
+                let to = extend.then(|| {
+                    let object = |code: &std::ops::Range<usize>| doc.is_object(code);
+                    layout.map.reached(doc.text(), page, (px, py), object)
+                });
+                // From what was clicked, all of it, if the selection still starts there.
+                let from = self
+                    .hand
+                    .pressed()
+                    .filter(|from| doc.anchor() == from.start || doc.anchor() == from.end);
+                let from = from.unwrap_or(doc.anchor()..doc.anchor());
                 match layout.map.hit(doc.text(), page, px, py) {
+                    _ if to.as_ref().is_some_and(|to| {
+                        to.as_ref()
+                            .is_none_or(|to| !to.is_empty() || !from.is_empty())
+                    }) =>
+                    {
+                        if let Some(to) = to.flatten() {
+                            self.hand.on_object.set(!to.is_empty());
+                            doc.select_between(&from, &to);
+                        }
+                    }
                     Some(Hit::Text(offset)) => {
+                        self.hand.on_object.set(false);
                         // Under a table that ends the document there is no text yet.
                         let last = page + 1 == layout.document.pages().len();
                         let bottom = layout.map.cells(page).iter().map(|c| c.bottom);
@@ -1298,6 +1322,7 @@ impl Editor {
                         self.clicked_code.replace(Some(range.clone()));
                         // What is seen on the page can be deleted, moved and replaced.
                         doc.select_object(&range);
+                        self.hand.press_on(range);
                         opening = clicks == 2;
                     }
                     Some(Hit::File(path)) => {

@@ -1428,6 +1428,38 @@ def mouse_gestures(session: Session) -> None:
         program.wait(5)
 
 
+def selecting_code(session: Session) -> None:
+    """Dragging selects more paragraphs written by code, from anywhere to anywhere."""
+    document = OUT / "lorem.typ"
+    start = "Start\n\n#lorem(90)\n\n#lorem(80)\n\n#lorem(70)\n\nEnd\n"
+    document.write_text(start)
+    program = session.start(document)
+
+    def saved_after(*keys: str) -> str:
+        session.key(*keys)
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        return document.read_text()
+
+    try:
+        for name, begin, end, left in (
+            ("down", (400, 255), (450, 400), "Start\n\n#lorem(70)\n\nEnd\n"),
+            ("up", (450, 400), (400, 255), "Start\n\n#lorem(70)\n\nEnd\n"),
+            ("from-text", (246, 210), (450, 400), "#lorem(70)\n\nEnd\n"),
+        ):
+            session.drag(begin, end)
+            session.picture(program, f"99-lorem-{name}.png")
+            text = saved_after("Delete")
+            # An empty line stays where the caret is.
+            assert text.split() == left.split(), (name, text)
+            text = saved_after("Control_L", "z")
+            assert text == start, (name, text)
+            session.key("Control_L", "Home")
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def typing_after_commands(session: Session) -> None:
     """What is typed after any command given with the mouse goes on the page."""
     document = OUT / "after.typ"
@@ -2225,7 +2257,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, images, links, fields, italian, long_document, new_document, documentation_pictures, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
