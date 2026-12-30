@@ -5307,3 +5307,16 @@ fn paragraphs_become_one() {
     assert_eq!(open("[[- a\n\nb]]").join_paragraphs(), Err(Refusal::Code));
     assert_eq!(open("[[a b]]").join_paragraphs(), Err(Refusal::Nothing));
 }
+
+#[test]
+fn the_colour_of_a_cell_with_a_table_inside() {
+    let from = "#table(\n  columns: 2,\n  [[[a]], [b #table(\n  columns: 1,\n  [c],\n)],\n)";
+    for backwards in [true, false] {
+        let mut doc = open(&from.replacen("[[[a]]", "[|a]", 1));
+        let (a, c) = (doc.caret(), doc.text().find("c]").unwrap());
+        doc.set_caret(if backwards { c } else { a }, false);
+        doc.set_caret(if backwards { a } else { c }, true);
+        let _ = doc.set_cell_color(None);
+        doc.set_cell_color(Some("#e8e8e8")).unwrap();
+    }
+}

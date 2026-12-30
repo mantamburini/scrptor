@@ -4484,7 +4484,8 @@ impl Document {
     /// The colour behind the cell of the caret, as it is written.
     pub fn cell_color(&self) -> Option<String> {
         let root = LinkedNode::new(self.source.root());
-        let (table, cell) = tables::at(&root, self.caret)?;
+        let start = self.selection().map_or(self.caret, |s| s.start);
+        let (table, cell) = tables::at(&root, start)?;
         table.color(&root, cell)
     }
 
@@ -4493,7 +4494,9 @@ impl Document {
     pub fn set_cell_color(&mut self, color: Option<&str>) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let (first, last) = self.selected_cells(&root).ok_or(Refusal::Nothing)?;
-        let (table, _) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
+        // The caret can be in a table inside one of the cells.
+        let start = self.selection().map_or(self.caret, |s| s.start);
+        let (table, _) = tables::at(&root, start).ok_or(Refusal::Nothing)?;
         let code = color.map(|c| format!("rgb(\"{c}\")"));
         let edits = table.set_color(&root, &table.inside(first, last), code.as_deref());
         self.replace_in_table(edits.ok_or(Refusal::Code)?)
