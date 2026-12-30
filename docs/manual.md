@@ -169,7 +169,7 @@ A click selects an image, which gets a blue frame: Delete takes it away with its
 All in the **Insert** menu.
 
 - **Footnote** (Ctrl+Alt+F) adds the number at the caret and moves to the bottom of the page, where the note is written. **Esc**, the same command or the right arrow at the end of the note goes back to the text. An empty note is removed.
-- **Page Break** (Ctrl+Enter) starts a new page.
+- **Page Break** (Ctrl+Enter) starts a new page. In a table, a quote or another block, which Typst does not divide by hand, it goes after it; in columns it is not possible.
 - **Table of Contents** adds the list of the headings, always up to date. A click on an entry goes to its heading, which is changed there.
 - **List of Tables** and **List of Figures** do the same for tables and images in a [figure](#figures) with a caption. Their title is in the language of the document, if the editor has it, otherwise in English.
 

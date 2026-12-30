@@ -129,6 +129,7 @@ status-is-code = This is Typst code: it can be edited in the code panel (Ctrl+Sh
 status-code = Typst code, double-click to edit it: { $code }
 status-invalid = Change undone: it would have made the document invalid.
 status-nested-list = An item of a nested list cannot become a heading.
+status-columns = Typst has no page breaks inside columns.
 status-exported = Exported to { $name }.
 status-saved = Saved.
 

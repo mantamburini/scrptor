@@ -763,6 +763,7 @@ impl Editor {
                     Refusal::Invalid => tr("status-invalid"),
                     Refusal::Nothing => String::new(),
                     Refusal::List => tr("status-nested-list"),
+                    Refusal::Columns => tr("status-columns"),
                 });
                 // A selection may have been removed before the refusal.
                 self.after_move();

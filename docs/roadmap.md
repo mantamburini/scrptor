@@ -176,3 +176,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | A document looks the same as in Typst when it is opened: the caret starts in the first words, not on a line of its own before the rules and the spaces of a block. |
 | 2026-12-30 | 1.5, 2.2 | Cells copied from a spreadsheet are pasted as a table, the lists of other programs as lists; in a table Home and End stop at the edge of the cell. |
 | 2026-12-30 | 1.9 | The arrows, also by words, do not stop between a rule or a definition and the comment on its line; the left arrow goes over a note with more paragraphs. |
+| 2026-12-30 | 1.9 | A page break in a block made by a function of the document goes after it; in columns, where Typst has none, the status bar says so. |

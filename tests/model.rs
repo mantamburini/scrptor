@@ -2366,6 +2366,26 @@ fn comments_after_the_code_are_not_places_to_write() {
 }
 
 #[test]
+fn a_page_break_goes_after_what_cannot_be_divided() {
+    let page = |d: &mut Document| _ = d.insert_block("#pagebreak()");
+    let own = "#let note(body) = block(inset: 1em, body)\n\n#note[a";
+    check(
+        &format!("{own}|b]\n\nc"),
+        page,
+        &format!("{own}b]\n\n#pagebreak()\n\n|\n\nc"),
+    );
+    let part = "#let part(body) = page(block(body))\n\n#part[a";
+    check(
+        &format!("{part}|b]"),
+        page,
+        &format!("{part}\n\n#pagebreak()\n\n|b]"),
+    );
+    let mut doc = Document::new("#columns(2)[one two]");
+    doc.set_caret(16, false);
+    assert_eq!(doc.insert_block("#pagebreak()"), Err(Refusal::Columns));
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();

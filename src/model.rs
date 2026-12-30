@@ -45,6 +45,8 @@ pub enum Refusal {
     Nothing,
     /// Titles cannot be made inside nested lists.
     List,
+    /// Typst has no page breaks inside columns.
+    Columns,
 }
 
 type Outcome = Result<(), Refusal>;
@@ -2536,6 +2538,9 @@ impl Document {
                     return Err(Refusal::Code);
                 }
                 d.leave_calls()?;
+                if code.starts_with("#pagebreak") && d.in_columns() {
+                    return Err(Refusal::Columns);
+                }
             }
             // An empty line, also one with the style of a heading, is taken over.
             let root = LinkedNode::new(d.source.root());
@@ -2595,6 +2600,18 @@ impl Document {
         false
     }
 
+    /// Whether the caret is in the text of a `#columns`.
+    fn in_columns(&self) -> bool {
+        let mut node = before(&LinkedNode::new(self.source.root()), self.caret);
+        while let Some(n) = node {
+            if call_name_is(&n, "columns") && self.caret < n.range().end {
+                return true;
+            }
+            node = n.parent().cloned();
+        }
+        false
+    }
+
     /// Moves to the end of the paragraph around the notes, tables and alignments the
     /// caret is in: a page break or a table of contents does not work there.
     fn leave_calls(&mut self) -> Outcome {
@@ -2618,6 +2635,21 @@ impl Document {
             "highlight",
         ];
         let root = LinkedNode::new(self.source.root());
+        // The functions of the document that put the text in a block, not in pages.
+        let own = |name: &str| {
+            root.children()
+                .filter(|n| n.kind() == SyntaxKind::LetBinding)
+                .map(|n| &self.text()[n.range()])
+                .filter(|code| {
+                    let rest = code.trim_start_matches("let").trim_start();
+                    rest.strip_prefix(name)
+                        .is_some_and(|r| r.starts_with(['(', ' ', '=']))
+                })
+                .any(|code| {
+                    !code.contains("page(")
+                        && LEFT.iter().any(|call| code.contains(&format!("{call}(")))
+                })
+        };
         let mut outer = None;
         for leaf in [before(&root, self.caret), after(&root, self.caret)] {
             let mut node = leaf;
@@ -2625,7 +2657,7 @@ impl Document {
                 let inside = n.offset() < self.caret && self.caret < n.range().end;
                 if inside
                     && n.kind() == SyntaxKind::FuncCall
-                    && call_name(&n).is_some_and(|name| LEFT.contains(&&*name))
+                    && call_name(&n).is_some_and(|name| LEFT.contains(&&*name) || own(&name))
                 {
                     outer = Some(n.clone());
                 }
