@@ -13,7 +13,7 @@ use gtk::{gdk, gio, glib};
 use scrptor::files::Shape;
 use scrptor::images;
 use scrptor::map::Hit;
-use scrptor::model::{Alignment, Copied, Document, ListKind, Refusal, new_document};
+use scrptor::model::{Alignment, Copied, Document, Format, ListKind, Refusal, new_document};
 use scrptor::recovery::{Orphan, Slot, orphans};
 use scrptor::references::{PlaceKind, read_bibliography};
 use scrptor::spelling::{Speller, dictionary, folders, follow};
@@ -65,6 +65,8 @@ thread_local! {
     /// The last thing copied from the editor: if the clipboard still holds its text,
     /// it is pasted with the formatting. Shared by all windows.
     static COPIED: RefCell<Option<Copied>> = const { RefCell::new(None) };
+    /// The format to give to other words.
+    static FORMAT: RefCell<Option<Format>> = const { RefCell::new(None) };
 }
 
 struct Editor {
@@ -756,6 +758,8 @@ impl Editor {
             .locate(doc.text(), doc.caret(), self.view.caret())
             .or_else(|| layout.map.nearest(doc.text(), doc.caret()));
         self.view.set_caret(spot, doc.selected_ranges());
+        let image = doc.selection().and_then(|range| doc.image_width(&range));
+        self.view.set_resizable(image.is_some());
         if doc.selection().is_some()
             && let Some(editor) = self.this.upgrade()
         {
@@ -1638,6 +1642,17 @@ impl Editor {
         add("right", |e| e.edit(|d| d.set_alignment(Alignment::Right)));
         add("justified", |e| {
             e.edit(|d| d.set_alignment(Alignment::Justified));
+        });
+        add("copy-format", |e| {
+            let format = e.document.borrow().format();
+            FORMAT.with(|f| f.replace(Some(format)));
+            e.status.set_text(&tr("status-format"));
+        });
+        add("paste-format", |e| {
+            let format = FORMAT.with(|f| f.borrow().clone());
+            if let Some(format) = format {
+                e.edit(|d| d.set_format(&format));
+            }
         });
         add("clear-styles", |e| e.edit(Document::clear_styles));
         add("copy", |e| {

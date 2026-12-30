@@ -5,8 +5,10 @@ use std::ops::Range;
 use typst::syntax::{LinkedNode, Source, SyntaxKind};
 
 use super::raw::leaves;
-use super::{Document, Edit, Outcome, Refusal, blocks, close_call, keep_marks};
-use crate::syntax::{Style, Wrapper, after, before, is_textual, wrapper, wrappers_at};
+use super::{
+    Document, Edit, Look, Looks, Outcome, Refusal, blocks, close_call, keep_marks, text_leaves,
+};
+use crate::syntax::{Style, Wrapper, after, before, is_textual, styles_at, wrapper, wrappers_at};
 
 /// Whether two formats of two texts are the same.
 fn alike(a: (&str, &Wrapper), b: (&str, &Wrapper)) -> bool {
@@ -215,5 +217,71 @@ impl Document {
         // What follows does not have the format.
         (self.caret, self.anchor) = (caret, caret);
         Ok(())
+    }
+}
+
+/// How some words look, to give the same look to others.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Format {
+    styles: Vec<Style>,
+    looks: Looks,
+}
+
+impl Document {
+    /// The format of the first selected letter, or of the one before the caret.
+    pub fn format(&self) -> Format {
+        let root = LinkedNode::new(self.source.root());
+        let at = self.selection().map_or(self.caret, |range| {
+            let leaves = text_leaves(&root, &range);
+            leaves
+                .first()
+                .map_or(range.start, |l| l.start.max(range.start) + 1)
+        });
+        let styles = styles_at(&root, at);
+        Format {
+            styles: Style::ALL
+                .into_iter()
+                .filter(|s| styles.contains(s))
+                .collect(),
+            looks: self.looks(),
+        }
+    }
+
+    /// Gives a format to the selection or to the word, in place of its own.
+    pub fn set_format(&mut self, format: &Format) -> Outcome {
+        if let Some(outcome) = self.on_cells(|_| false, |d| d.set_format(format)) {
+            return outcome;
+        }
+        if self.selection().is_none() {
+            let word = self.word_at(self.caret).ok_or(Refusal::Nothing)?;
+            (self.anchor, self.caret) = (word.start, word.end);
+        }
+        let before = self.text().to_owned();
+        self.as_one_step(|d| {
+            let set = |outcome: Outcome| match outcome {
+                Ok(()) | Err(Refusal::Nothing) => Ok(()),
+                other => other,
+            };
+            set(d.clear_styles())?;
+            for style in &format.styles {
+                if !d.has_style(*style) {
+                    set(d.toggle(*style))?;
+                }
+            }
+            let looks = format.looks.clone();
+            if looks.font.is_some() {
+                set(d.set_look(&Look::Font(looks.font)))?;
+            }
+            if looks.size.is_some() {
+                set(d.set_look(&Look::Size(looks.size)))?;
+            }
+            if looks.color.is_some() {
+                set(d.set_look(&Look::Color(looks.color)))?;
+            }
+            match d.text() == before {
+                true => Err(Refusal::Nothing),
+                false => Ok(()),
+            }
+        })
     }
 }

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use typst::syntax::{LinkedNode, Source, SyntaxKind};
 
-use super::{Copied, Document, Edit, Outcome, Refusal, escape_all, plain_text, shift};
+use super::{Copied, Document, Edit, Outcome, Refusal, code_around, escape_all, plain_text, shift};
 use crate::syntax::{after, call_name};
 use crate::tables::{self, Table, TableChange};
 
@@ -23,6 +23,31 @@ impl Document {
         }
         let cells = table.inside(first, last);
         Some((table, cells))
+    }
+
+    /// A selection that goes in a table from outside, or out of it, has all of it.
+    pub(super) fn with_whole_tables(&self, mut range: Range<usize>) -> Range<usize> {
+        let text = self.text();
+        if !text.contains("table(") && !text.contains("grid(") {
+            return range;
+        }
+        let root = LinkedNode::new(self.source.root());
+        let whole = |pos: usize, other: usize| {
+            let (table, _) = tables::at(&root, pos)?;
+            let apart = other <= table.range.start || table.range.end <= other;
+            let call = after(&root, table.range.start).filter(|_| apart)?;
+            code_around(&call)
+        };
+        while let Some(code) = whole(range.start, range.end) {
+            range.start = code.start;
+            // From a cell to the caption: the figure is one thing.
+            range.end = range.end.max(code.end);
+        }
+        while let Some(code) = whole(range.end, range.start) {
+            range.end = code.end;
+            range.start = range.start.min(code.start);
+        }
+        range
     }
 
     /// What is selected, piece by piece: with more cells, all the words of each.

@@ -137,6 +137,8 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 **Format > Change Case** (Shift+F3) goes from small letters to a capital for each word, then to all capitals, then back.
 
+**Copy Format** (Ctrl+Alt+Shift+C) takes the format of the word with the caret, or of the start of the selection: bold and the like, font, size, colour. **Paste Format** (Ctrl+Alt+Shift+V) gives it to other words, in place of theirs, as many times as needed.
+
 **Format > Clear Formatting** removes all of them from the selection or from the word.
 
 ## Alignment
@@ -162,7 +164,7 @@ It opens a menu, also with the **Menu** key or **Shift+F10**, with Cut, Copy, Pa
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
 - To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.
 - The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
-- A selection that goes from a cell to another is a **rectangle** of whole cells. Formats, alignment, Delete and what is typed work on all of them; cut and copied, they are pasted cell by cell from the one with the caret on. The cells of a spreadsheet or of a web page do the same, and rows and columns are added if there is no room. Out of a table they make a new one.
+- A selection that starts out of a table and ends inside has the whole table. One that goes from a cell to another is a **rectangle** of whole cells. Formats, alignment, Delete and what is typed work on all of them; cut and copied, they are pasted cell by cell from the one with the caret on. The cells of a spreadsheet or of a web page do the same, and rows and columns are added if there is no room. Out of a table they make a new one.
 - **Merge Cells** makes one cell of the selected ones, with the words of all of them; **Split Cell** divides it again. The cells of the header are merged only among themselves.
 - **Column Width…** gives the column, or the selected ones, a share of the space left, the width of its words or a fixed one. **Align Column** puts its words to the **Left**, at the **Centre** or to the **Right**: useful for numbers.
 - A cell holds any text: formats, lists, more paragraphs, images.
@@ -185,7 +187,7 @@ The menu works in the same way on tables written by hand, also with lines, merge
 
 Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
 
-A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. A **double click** changes its width. The caption is edited on the page like any other text; the number is added by Typst.
+A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. The four small squares at its corners change its **width** when they are dragged; a **double click** asks for it as a number. The caption is edited on the page like any other text; the number is added by Typst.
 
 ## Notes, page breaks, contents
 
@@ -285,6 +287,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | Ctrl+Shift+Backspace | delete the paragraph |
 | Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
 | Ctrl+., Ctrl+, | superscript, subscript |
+| Ctrl+Alt+Shift+C, Ctrl+Alt+Shift+V | copy the format, give it to other words |
 | Ctrl+\\ | clear formatting |
 | Ctrl+Alt+1, 2, 3 | heading 1, 2, 3 |
 | Ctrl+F, Ctrl+H | find, replace |

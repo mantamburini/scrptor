@@ -147,6 +147,11 @@ const COMMANDS: &[Command] = &[
         let target = (target..).find(|i| d.text().is_char_boundary(*i)).unwrap();
         _ = d.carry(target, false)
     }),
+    ("format", |d, _| {
+        let format = d.format();
+        d.move_word(true, false);
+        _ = d.set_format(&format)
+    }),
     ("split", |d, _| _ = d.change_table(TableChange::Split)),
     ("column width", |d, _| _ = d.set_column_width("2cm")),
     ("column right", |d, _| _ = d.align_columns("right")),
@@ -456,9 +461,12 @@ fn judge(
             }
         }
         "backspace" | "delete" if selected.is_none() => {
+            // The box made by a function of the document is not left with its words.
+            let boxed = name == "backspace" && old_text[..old_caret].trim_end().ends_with('[');
             if doc.text() == old_text
                 && doc.selection().is_none()
                 && doc.caret() == old_caret
+                && !boxed
                 && !closed
                 && words_on(name == "backspace")
             {

@@ -270,6 +270,11 @@ impl Document {
         let open = &text[raw.outer.start + raw.fence..raw.inner.start];
         let close = &text[raw.inner.end..raw.outer.end - raw.fence];
         let caret = range.start - raw.inner.start + new.len();
+        if !raw.block && !short && !code.is_empty() && code.trim().is_empty() {
+            // Between three backticks, spaces alone would not be on the page.
+            let edit = Edit::new(raw.outer.clone(), format!("`{code}`"));
+            return self.commit(vec![edit], Some(raw.outer.start + 1 + caret), typing);
+        }
         if short && most == 0 || !short && most < raw.fence && (raw.block || !code.ends_with('`')) {
             let caret = Some(raw.inner.start + caret);
             return self.commit(vec![Edit::new(range, new)], caret, typing);

@@ -224,3 +224,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Mouse: the selected text is dragged to another place, or copied with Ctrl; double and triple clicks go on by words and paragraphs; the page scrolls at the edges; the middle button pastes the selection; Ctrl and the wheel zoom, and the zoom keeps the place. |
 | 2026-12-30 | 1.1 | An empty aligned line deleted with Delete or Backspace goes away alone: the heading or the list under it is no longer centred, without its sign. |
 | 2026-12-30 | 1.11 | Formats are given by typing signs around the words: `*bold*`, `_italic_`, `~~strikethrough~~`, `==highlight==`. |
+| 2026-12-30 | 1.11 | Copy Format and Paste Format. The width of an image is changed by dragging its corners. |
+| 2026-12-30 | 1.1 | A selection that starts out of a table and ends inside, or in the caption, has the whole of it. |

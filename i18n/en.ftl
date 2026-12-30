@@ -96,6 +96,8 @@ menu-left = Align _Left
 menu-center = _Centre
 menu-right = Align _Right
 menu-justified = _Justify
+menu-copy-format = Copy For_mat
+menu-paste-format = _Paste Format
 menu-clear-styles = Clear F_ormatting
 menu-style = _Style
 menu-bulleted = Bulleted _List
@@ -155,6 +157,7 @@ status-nested-list = An item of a nested list cannot become a heading.
 status-title = Headings are not justified one by one.
 status-columns = Typst has no page breaks inside columns.
 status-merged = A merged cell is in the way: change it in the code panel.
+status-format = Format copied: select other words and choose Paste Format.
 status-exported = Exported to { $name }.
 status-saved = Saved.
 

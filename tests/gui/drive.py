@@ -752,6 +752,13 @@ def images(session: Session) -> None:
         time.sleep(1)
         text = saved()
         assert "width: 40%" in text, repr(text)
+        # Half as large again, by a corner.
+        session.click(550, 290)
+        session.picture(program, "59-corners.png")
+        session.drag((671, 354), (792, 400))
+        session.picture(program, "60-stretched.png")
+        text = saved()
+        assert "width: 60%" in text, repr(text)
     finally:
         program.terminate()
         program.wait(5)

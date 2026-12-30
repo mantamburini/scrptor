@@ -14,6 +14,9 @@ pub(super) struct Hand {
     carrying: Cell<bool>,
     /// Where the pointer is, down from the top of what is seen, while it drags.
     pointer: Cell<Option<(f64, f64)>>,
+    /// The frame of the image with the corner under the button: at the right, at the
+    /// bottom.
+    corner: Cell<Option<([f32; 4], bool, bool)>>,
 }
 
 impl Editor {
@@ -63,6 +66,22 @@ impl Editor {
                 glib::spawn_future_local(async move { editor.paste_selected(x, y).await });
             }
         });
+        let motion = gtk::EventControllerMotion::new();
+        let editor = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, y| {
+            if let Some(editor) = editor.upgrade()
+                && editor.hand.pointer.get().is_none()
+            {
+                editor
+                    .view
+                    .set_cursor_from_name(Some(match editor.view.corner_at(x, y) {
+                        Some((_, right, low)) if right == low => "nwse-resize",
+                        Some(_) => "nesw-resize",
+                        None => "text",
+                    }));
+            }
+        });
+        self.view.add_controller(motion);
         self.view.add_controller(menu);
         self.view.add_controller(middle);
         click.group_with(&drag);
@@ -103,6 +122,15 @@ impl Editor {
         let extend = state.contains(gdk::ModifierType::SHIFT_MASK);
         self.hand.origin.take();
         self.hand.pointer.set(None);
+        self.hand.corner.set(None);
+        if clicks == 1
+            && self.is_current()
+            && let Some(corner) = self.view.corner_at(x, y)
+        {
+            self.hand.corner.set(Some(corner));
+            self.hand.carrying.set(false);
+            return;
+        }
         // It may be the start of a drag of the text: if not, the click comes at the end.
         let carrying = clicks == 1 && !extend && self.is_current() && self.is_selected(x, y);
         self.hand.carrying.set(carrying);
@@ -159,6 +187,10 @@ impl Editor {
         if !self.is_current() {
             return;
         }
+        if let Some(corner) = self.hand.corner.get() {
+            self.view.set_resized(self.resized(corner, x));
+            return;
+        }
         if self.hand.carrying.get() {
             self.view.set_cursor_from_name(Some("grabbing"));
             // The caret shows where the text would go.
@@ -190,6 +222,13 @@ impl Editor {
     fn release(self: &Rc<Self>, x: f64, y: f64, state: gdk::ModifierType) {
         let dragged = self.hand.pointer.take().is_some();
         self.view.set_cursor_from_name(Some("text"));
+        if let Some(corner) = self.hand.corner.take() {
+            self.view.set_resized(None);
+            if let Some(frame) = self.resized(corner, x).filter(|_| dragged) {
+                self.stretch_image(corner.0, frame);
+            }
+            return;
+        }
         if !self.hand.carrying.take() {
             return;
         }
@@ -208,6 +247,59 @@ impl Editor {
             Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
             None => self.after_move(),
         }
+    }
+
+    /// The frame with a corner carried to `x`: the opposite one stays, as the shape does.
+    fn resized(&self, corner: ([f32; 4], bool, bool), x: f64) -> Option<[f32; 4]> {
+        let ([x0, top, x1, bottom], right, low) = corner;
+        let (_, x, _) = self.view.page_at(x, 0.0)?;
+        let width = if right { x - x0 } else { x1 - x }.max(12.0);
+        let height = (bottom - top) * width / (x1 - x0).max(1.0);
+        let (x0, x1) = if right {
+            (x0, x0 + width)
+        } else {
+            (x1 - width, x1)
+        };
+        let (top, bottom) = if low {
+            (top, top + height)
+        } else {
+            (bottom - height, bottom)
+        };
+        Some([x0, top, x1, bottom])
+    }
+
+    fn stretch_image(&self, before: [f32; 4], after: [f32; 4]) {
+        let Some(range) = self.document.borrow().selection() else {
+            return;
+        };
+        let Some(old) = self.document.borrow().image_width(&range) else {
+            return;
+        };
+        let width = |frame: [f32; 4]| f64::from(frame[2] - frame[0]);
+        let percent = match old {
+            Some(old) => old * width(after) / width(before),
+            // The first time it is measured on the lines of the page.
+            None => {
+                let page = self.view.caret().map_or(0, |spot| spot.page);
+                let layout = self.view.layout();
+                let paper = layout
+                    .and_then(|l| Some(l.document.pages().get(page)?.frame.width().to_pt()))
+                    .unwrap_or(595.0);
+                let margins = self.document.borrow().settings().margins;
+                let sides = margins.map_or(5.0, |m| m.left + m.right) * 72.0 / 2.54;
+                100.0 * width(after) / (paper - sides).max(50.0)
+            }
+        };
+        let percent = percent.round().clamp(5.0, 100.0);
+        self.edit(|d| d.set_image_width(&range, percent));
+        let start = range.start;
+        // It is still the selected one.
+        let mut document = self.document.borrow_mut();
+        if let Some(code) = document.code_at(start) {
+            document.select_object(&code);
+        }
+        drop(document);
+        self.after_move();
     }
 
     /// The place of the text under a point, and where it is on the page.

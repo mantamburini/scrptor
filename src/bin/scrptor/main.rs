@@ -71,6 +71,8 @@ fn main() -> glib::ExitCode {
             ("win.raw-block", "<Ctrl><Alt>k"),
             ("win.superscript", "<Ctrl>period"),
             ("win.subscript", "<Ctrl>comma"),
+            ("win.copy-format", "<Ctrl><Shift><Alt>c"),
+            ("win.paste-format", "<Ctrl><Shift><Alt>v"),
             ("win.clear-styles", "<Ctrl>backslash"),
             ("win.bulleted", "<Ctrl><Shift>l"),
             ("win.numbered", "<Ctrl><Shift>n"),

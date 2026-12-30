@@ -92,6 +92,8 @@ menu-left = Allinea a sini_stra
 menu-center = Ce_ntra
 menu-right = Allinea a _destra
 menu-justified = _Giustifica
+menu-copy-format = Copia f_ormato
+menu-paste-format = _Incolla formato
 menu-clear-styles = _Cancella formattazione
 menu-style = _Stile
 menu-bulleted = _Elenco puntato
@@ -151,6 +153,7 @@ status-nested-list = Una voce di un elenco a più livelli non può diventare un 
 status-title = I titoli non si giustificano uno alla volta.
 status-columns = Typst non ha interruzioni di pagina dentro le colonne.
 status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice.
+status-format = Formato copiato: seleziona altre parole e scegli Incolla formato.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
 

@@ -7,6 +7,7 @@ mod cells;
 mod dragging;
 mod letters;
 mod marks;
+pub use marks::Format;
 mod moving;
 mod raw;
 
@@ -133,6 +134,7 @@ impl Document {
         (self.caret != self.anchor)
             .then(|| self.caret.min(self.anchor)..self.caret.max(self.anchor))
             .map(|range| self.with_whole_raw(range))
+            .map(|range| self.with_whole_tables(range))
             .filter(|range| !range.is_empty())
     }
 

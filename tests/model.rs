@@ -3757,6 +3757,22 @@ fn the_end_of_pasted_words_is_not_a_field() {
 }
 
 #[test]
+fn the_format_of_some_words_is_given_to_others() {
+    let given = |from: &str, marked: &str| {
+        let format = open(from).format();
+        let mut d = open(marked);
+        d.set_format(&format).unwrap();
+        d.text().to_owned()
+    };
+    assert_eq!(given("a *_b|_* c", "x yy| z"), "x *_yy_* z");
+    assert_eq!(given("a [[_b_ c]]", "x *[[y z]]*"), "x _y z_");
+    assert_eq!(given("pla|in", "x *y|* z"), "x y z");
+    let look = "#text(fill: rgb(\"#ff0000\"), size: 14pt)[re|d]";
+    let text = given(look, "x [[y]] z");
+    assert!(text.contains("14pt") && text.contains("ff0000"), "{text}");
+}
+
+#[test]
 fn an_empty_aligned_line_goes_away_alone() {
     let delete = |d: &mut Document| _ = d.delete_forward();
     let backspace = |d: &mut Document| _ = d.backspace();
@@ -3871,6 +3887,26 @@ fn cells_are_selected_as_a_rectangle() {
         d.text(),
         table("[a], [x], [],\n  [d], [], [],\n  [g], [h], [i]")
     );
+}
+
+#[test]
+fn a_selection_from_outside_has_the_whole_table() {
+    let text =
+        "One two.\n\n#figure(table(\n  columns: 2,\n  [a], [«b],\n), caption: [C])\n\nAfter» it.";
+    let mut d = chosen(text);
+    let copied = d.cut().unwrap();
+    assert_eq!(d.text().trim_end(), "One two.\n\n it.");
+    assert!(
+        copied
+            .typst
+            .contains("[a], [b],\n), caption: [C])\n\nAfter")
+    );
+    let mut d = chosen("One.\n\n#figure(table([a], [«b]), caption: [»C])\n\nAfter");
+    assert!(d.cut().unwrap().typst.contains("caption: [C])"));
+    assert_eq!(d.text(), "One.\n\n\n\nAfter");
+    let mut d = chosen("One «two.\n\n#table(columns: 2, [a], [»b])\n\nAfter");
+    d.backspace().unwrap();
+    assert_eq!(d.text(), "One \n\nAfter");
 }
 
 #[test]

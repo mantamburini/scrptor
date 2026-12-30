@@ -13,6 +13,8 @@ use scrptor::map::Spot;
 
 /// Space around the pages, in pixels.
 const MARGIN: f32 = 24.0;
+/// The side of the squares at the corners of an image.
+const HANDLE: f32 = 9.0;
 /// Pixels per point at 100% (96 dpi).
 const FULL_SIZE: f64 = 96.0 / 72.0;
 
@@ -27,6 +29,10 @@ mod imp {
         pub caret_on: Cell<bool>,
         pub misspelled: RefCell<Vec<Range<usize>>>,
         pub selection: RefCell<Vec<Range<usize>>>,
+        /// The selected object can be made larger or smaller.
+        pub resizable: Cell<bool>,
+        /// Its frame while it is dragged, in points on its page.
+        pub resized: Cell<Option<[f32; 4]>>,
         /// Vertical part on screen.
         pub visible: Cell<(f32, f32)>,
     }
@@ -41,6 +47,8 @@ mod imp {
                 caret: Cell::new(None),
                 caret_on: Cell::new(true),
                 selection: RefCell::default(),
+                resizable: Cell::new(false),
+                resized: Cell::new(None),
                 visible: Cell::new((0.0, 2000.0)),
             }
         }
@@ -111,7 +119,8 @@ mod imp {
                 let mut object = false;
                 for (range, layout) in selection.iter().zip(layout.iter().cycle()) {
                     // An object has a frame, which is seen on any colour, and no caret.
-                    if let Some([x0, top, x1, bottom]) = layout.map.object(page, range) {
+                    if let Some(frame) = layout.map.object(page, range) {
+                        let [x0, top, x1, bottom] = self.resized.get().unwrap_or(frame);
                         object = true;
                         let area = graphene::Rect::new(
                             rect.x() + x0 * zoom - 3.0,
@@ -122,6 +131,22 @@ mod imp {
                         let blue = gdk::RGBA::new(0.21, 0.52, 0.89, 1.0);
                         let frame = gsk::RoundedRect::from_rect(area, 2.0);
                         snapshot.append_border(&frame, &[2.0; 4], &[blue; 4]);
+                        if self.resizable.get() {
+                            let (right, bottom) =
+                                (area.x() + area.width(), area.y() + area.height());
+                            for (x, y) in [
+                                (area.x(), area.y()),
+                                (right, area.y()),
+                                (area.x(), bottom),
+                                (right, bottom),
+                            ] {
+                                let half = HANDLE / 2.0;
+                                let square =
+                                    graphene::Rect::new(x - half, y - half, HANDLE, HANDLE);
+                                snapshot.append_color(&blue, &square);
+                                snapshot.append_color(&gdk::RGBA::WHITE, &square.inset_r(1.5, 1.5));
+                            }
+                        }
                     }
                     let color = gdk::RGBA::new(0.21, 0.52, 0.89, 0.30);
                     for cell in layout.map.highlight(page, range) {
@@ -273,6 +298,36 @@ impl PageView {
             self.imp().misspelled.replace(words);
             self.queue_draw();
         }
+    }
+
+    /// Whether the selected object has squares at its corners, to change its size.
+    pub fn set_resizable(&self, resizable: bool) {
+        self.imp().resizable.set(resizable);
+        self.imp().resized.set(None);
+        self.queue_draw();
+    }
+
+    /// The frame of the object while it is dragged, in points on its page.
+    pub fn set_resized(&self, frame: Option<[f32; 4]>) {
+        self.imp().resized.set(frame);
+        self.queue_draw();
+    }
+
+    /// The corner of the selected object at a point: its frame, in points on its page,
+    /// and whether the corner is at the right and at the bottom.
+    pub fn corner_at(&self, x: f64, y: f64) -> Option<([f32; 4], bool, bool)> {
+        if !self.imp().resizable.get() {
+            return None;
+        }
+        let layout = self.layout()?;
+        let selection = self.imp().selection.borrow();
+        let (page, x, y) = self.page_at(x, y)?;
+        let frame = layout.map.object(page, selection.first()?)?;
+        let near = (HANDLE + 3.0) / self.imp().zoom.get() as f32;
+        let at = |a: f32, b: f32| (a - b).abs() <= near;
+        let [x0, top, x1, bottom] = frame;
+        ((at(x, x0) || at(x, x1)) && (at(y, top) || at(y, bottom)))
+            .then(|| (frame, at(x, x1), at(y, bottom)))
     }
 
     pub fn blink(&self) {

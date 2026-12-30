@@ -172,6 +172,8 @@ pub fn bar() -> gio::Menu {
         ("menu-highlight", "win.highlight"),
         ("menu-small-caps", "win.small-caps"),
         ("menu-case", "win.case"),
+        ("menu-copy-format", "win.copy-format"),
+        ("menu-paste-format", "win.paste-format"),
         ("menu-clear-styles", "win.clear-styles"),
     ]);
     let alignment = section(&[
