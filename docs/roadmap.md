@@ -324,3 +324,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.1 | What ties a text to its file (path, version, shape, safety copy) is in one place, ready for projects of more files. |
 | 2026-12-30 | 1.1 | Saving on a full disk left a file cut in the middle in place of the good one, also through a link. The file is now written whole or not at all; links, second names, owner and permissions stay. |
 | 2026-12-30 | 1.8 | The safety copy remembers the version of the file it comes from: after a crash, a file changed meanwhile by another program is always recognised, and saving asks. |
+| 2026-12-30 | 1.8 | What is recovered after a crash keeps its safety copy until a newer one is written: with a full disk or a folder that cannot be written, nothing is lost. |

@@ -62,7 +62,7 @@ Typst draws them on the page with [resvg](https://github.com/linebender/resvg), 
 
 ## Safety copies
 
-Every window has a slot in the recovery folder: the text, the path of its file, the version of that file it comes from (time and length) and a lock held as long as the program lives. At the start, a copy whose lock is free was left by a crash. If the file on disk has another version, saving asks before overwriting it; copies made by version 0.1 do not have it, and the times are compared.
+Every window has a slot in the recovery folder: the text, the path of its file, the version of that file it comes from (time and length) and a lock held as long as the program lives. At the start, a copy whose lock is free was left by a crash. If the file on disk has another version, saving asks before overwriting it; copies made by version 0.1 do not have it, and the times are compared. A recovered document goes on with the same slot: the old copy stays until a newer one, or the file itself, is written.
 
 ## Clipboard
 

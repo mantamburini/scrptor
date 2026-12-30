@@ -76,17 +76,15 @@ impl OnDisk {
         Ok(text)
     }
 
-    /// Leaves the file: the text is a new one.
-    pub fn forget(&mut self) {
-        self.file = None;
-        self.version = None;
-        self.shape = Shape::default();
+    /// Goes back to the file of a text left by a crash, and goes on with its safety copy.
+    pub fn recover(&mut self, orphan: Orphan) {
+        if let Some(path) = &orphan.path {
+            self.go_back(path, &orphan);
+        }
+        self.slot = Some(orphan.into());
     }
 
-    /// Goes back to the file of a text left by a crash.
-    pub fn recover(&mut self, orphan: &Orphan) {
-        self.forget();
-        let Some(path) = &orphan.path else { return };
+    fn go_back(&mut self, path: &Path, orphan: &Orphan) {
         if let Ok(content) = std::fs::read_to_string(path) {
             self.shape = Shape::read(&content).0;
         }
@@ -137,12 +135,17 @@ impl OnDisk {
         };
         let path = self.path();
         let version = self.version.as_ref().map(Version::as_str);
-        let slot = match &mut self.slot {
-            Some(slot) => slot,
-            // It could not be made when the window was opened.
-            None => self.slot.insert(Slot::new(&self.folder)?),
-        };
-        slot.write(text, path.as_deref(), version)
+        if let Some(slot) = &mut self.slot
+            && slot.write(text, path.as_deref(), version).is_ok()
+        {
+            return Ok(());
+        }
+        // It could not be made when the window was opened, or its folder was deleted. The
+        // old copy stays until there is another one.
+        let mut slot = Slot::new(&self.folder)?;
+        slot.write(text, path.as_deref(), version)?;
+        self.slot = Some(slot);
+        Ok(())
     }
 
     /// The text is closed: its safety copy is not needed any more.

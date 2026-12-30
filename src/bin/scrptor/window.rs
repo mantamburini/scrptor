@@ -239,12 +239,12 @@ fn recover(app: &adw::Application, orphan: Orphan) {
     #[cfg(debug_assertions)]
     editor.connect_snapshot();
     editor.view.grab_focus();
-    editor.disk.borrow_mut().recover(&orphan);
-    editor.replace_document(&orphan.text);
+    let text = orphan.text.clone();
+    editor.disk.borrow_mut().recover(orphan);
+    editor.replace_document(&text);
     editor.document.borrow_mut().mark_unsaved();
     editor.update_state();
     editor.copy_for_safety();
-    orphan.discard();
 }
 
 fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {

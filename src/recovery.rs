@@ -60,6 +60,8 @@ impl Slot {
         let base = folder.join(format!("{stamp}-{}", std::process::id()));
         let lock = private(&base.with_extension("lock"))?;
         lock.try_lock()?;
+        // Another program at its start may have just taken it for one left by a crash.
+        fs::metadata(base.with_extension("lock"))?;
         Ok(Self {
             base,
             _lock: lock,
@@ -123,8 +125,22 @@ impl Drop for Slot {
     }
 }
 
+impl From<Orphan> for Slot {
+    /// Goes on with the copy left by a crash, which stays where it is until a newer one
+    /// takes its place: nothing is lost if the disk is full, or at another crash.
+    fn from(orphan: Orphan) -> Self {
+        let path = orphan.path.map(|p| p.into_os_string().into_encoded_bytes());
+        let version = orphan.version.map(String::into_bytes);
+        Self {
+            base: orphan.base,
+            _lock: orphan._lock,
+            written: [path, version, Some(orphan.text.into_bytes())],
+        }
+    }
+}
+
 impl Orphan {
-    /// Deletes the copy, once it has been recovered or refused.
+    /// Deletes the copy, if it is refused.
     pub fn discard(self) {
         remove(&self.base);
     }

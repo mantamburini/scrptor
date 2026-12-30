@@ -116,3 +116,36 @@ fn the_version_of_the_file_is_kept() {
     assert_eq!((found[0].text.as_str(), &found[0].version), ("one", &None));
     assert_eq!(found[0].path.as_deref(), path);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_recovered_copy_stays_until_there_is_another() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new("adopted");
+    let mode = |mode| {
+        std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let path = Some(Path::new("/a/b.typ"));
+    let mut slot = Slot::new(&folder.0).unwrap();
+    slot.write("one", path, Some("1 3")).unwrap();
+    crash(slot, &folder.0);
+    let mut slot = Slot::from(orphans(&folder.0).remove(0));
+    // It is in use again.
+    assert!(orphans(&folder.0).is_empty());
+    // Nothing can be written: what was recovered is still there after another crash.
+    mode(0o500);
+    let refused = slot.write("two", path, Some("1 3")).is_err();
+    mode(0o700);
+    crash(slot, &folder.0);
+    let orphan = orphans(&folder.0).remove(0);
+    assert!(!refused || orphan.text == "one");
+    assert_eq!(orphan.path.as_deref(), path);
+    // When it can, the new one takes its place.
+    let mut slot = Slot::from(orphan);
+    slot.write("three", path, Some("1 3")).unwrap();
+    crash(slot, &folder.0);
+    let mut found = orphans(&folder.0);
+    assert_eq!((found.len(), found[0].text.as_str()), (1, "three"));
+    drop(Slot::from(found.remove(0)));
+    assert_eq!(files(&folder.0), 0);
+}
