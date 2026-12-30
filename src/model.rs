@@ -46,6 +46,8 @@ pub enum Refusal {
     Nothing,
     /// Titles cannot be made inside nested lists.
     List,
+    /// Titles are not justified one by one.
+    Title,
     /// Typst has no page breaks inside columns.
     Columns,
     /// A merged cell starts in the row to delete.
@@ -353,6 +355,7 @@ impl Document {
         };
         while let Some(w) = opened_at(&root, pos)
             && !w.inner.is_empty()
+            && !self.text()[w.outer.start..].starts_with("#par(")
             && glued(w.outer.start)
         {
             pos = w.outer.start;
@@ -1345,7 +1348,9 @@ impl Document {
             if self.text()[w.outer.start..].starts_with("#align(") && !in_block() {
                 break;
             }
-            if close.is_empty() && pos == w.inner.end {
+            // Nor does that of justified lines stop, but it takes one paragraph only.
+            let goes_on = self.text()[w.outer.start..].starts_with("#par(");
+            if close.is_empty() && pos == w.inner.end && !goes_on {
                 pos = w.outer.end;
             } else if close.is_empty() && pos == w.inner.start {
                 pos = w.outer.start;
@@ -1383,10 +1388,10 @@ impl Document {
             let mut words = body_start.min(item.range().end)..item.range().end;
             let mut end = self.caret;
             // Also with a colour or the like that was turned on there.
-            while let Some(w) = wrappers_at(&root, self.caret)
-                .into_iter()
-                .find(|w| w.outer == words && self.is_format(w))
-            {
+            while let Some(w) = wrappers_at(&root, self.caret).into_iter().find(|w| {
+                let lines = self.text()[w.outer.start..].starts_with("#par(");
+                w.outer == words && (self.is_format(w) || lines)
+            }) {
                 end = end.max(w.outer.end);
                 words = w.inner;
             }
@@ -2296,6 +2301,10 @@ impl Document {
             if copied.typst.contains('\n') {
                 // Paragraphs go outside of the formatting, if we are at its edge.
                 for w in wrappers_at(&root, pos) {
+                    // Not of the command of justified lines, which is divided.
+                    if d.text()[w.outer.start..].starts_with("#par(") {
+                        break;
+                    }
                     if pos == w.inner.end {
                         pos = w.outer.end;
                     } else if pos == w.inner.start {
@@ -2333,8 +2342,12 @@ impl Document {
                 return Err(Refusal::Invalid);
             }
             let head = &d.text()[..pos];
-            let line_start =
-                head.trim_end_matches([' ', '\t']).ends_with(['\n', '[']) || head.trim().is_empty();
+            // The command of justified lines is inside of an item.
+            let lines = opened_at(&root, pos)
+                .filter(|w| head[w.outer.start..].starts_with("#par("))
+                .map_or(head, |w| &head[..w.outer.start]);
+            let line_start = lines.trim_end_matches([' ', '\t']).ends_with(['\n', '['])
+                || lines.trim().is_empty();
             // A title pasted inside a paragraph is only its words.
             if !line_start
                 && let Some(block) = fragment.children().next()
@@ -2598,28 +2611,113 @@ impl Document {
 
     /// The alignment given to the paragraph of the caret.
     pub fn alignment(&self) -> Alignment {
+        let document = self.document_alignment();
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let of = |w: &Wrapper| match Alignment::of(&self.text()[w.outer.start..w.inner.start]) {
+            Alignment::Left => document,
+            other => other,
+        };
+        let line = |on: bool| match on {
+            true => Alignment::Justified,
+            false => Alignment::Left,
+        };
+        let lines = justified_in(&root, &range);
+        if let [only] = &lines[..]
+            && only.wrapper.inner.start <= range.start
+            && range.end <= only.wrapper.inner.end
+        {
+            return line(only.on);
+        }
         if let Some((call, content)) = self.align_call() {
-            return Alignment::of(&self.text()[call.start..content.start]);
+            let (outer, inner) = (call, content);
+            return of(&Wrapper {
+                outer,
+                inner,
+                style: None,
+            });
         }
         // More paragraphs, each with its own: only if they are the same.
-        let root = LinkedNode::new(self.source.root());
-        let Some(range) = self.selection() else {
-            return Alignment::Left;
-        };
+        if self.selection().is_none() {
+            return document;
+        }
         let mut found = blocks(self.text(), &self.enclosing_markup(&root), &range)
             .iter()
             .filter(|b| !self.stands_alone(&root, b))
             .map(|b| {
-                aligned(&root, b).map_or(Alignment::Left, |w| {
-                    Alignment::of(&self.text()[w.outer.start..w.inner.start])
-                })
+                lines
+                    .iter()
+                    .find(|j| j.wrapper.outer == (b.start..b.end))
+                    .map(|j| line(j.on))
+                    .or_else(|| aligned(&root, b).map(|w| of(&w)))
+                    .unwrap_or(document)
             })
             .collect::<Vec<_>>();
         found.dedup();
         match found[..] {
             [only] => only,
+            _ => document,
+        }
+    }
+
+    /// The one of the paragraphs without a command.
+    fn document_alignment(&self) -> Alignment {
+        match self.settings().justify {
+            Some(true) => Alignment::Justified,
             _ => Alignment::Left,
         }
+    }
+
+    /// Takes away the commands of justified lines from the chosen paragraphs.
+    fn unjustify(&mut self) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let edits: Vec<_> = justified_in(&root, &range)
+            .into_iter()
+            .flat_map(|j| {
+                let w = j.wrapper;
+                [
+                    Edit::new(w.outer.start..w.inner.start, ""),
+                    Edit::new(w.inner.end..w.outer.end, ""),
+                ]
+            })
+            .collect();
+        if edits.is_empty() {
+            return Ok(());
+        }
+        self.commit(edits, None, false)
+    }
+
+    /// Gives a command of its own to each of the chosen paragraphs: Typst does not take
+    /// more of them in one. The items of a list have it inside, the titles do not have it.
+    fn justify(&mut self, head: &str) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        if in_code(&root, self.caret) {
+            return Err(Refusal::Code);
+        }
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let markup = self.enclosing_markup(&root);
+        if blocks(self.text(), &markup, &range).is_empty() {
+            let caret = self.caret + head.len();
+            let edit = Edit::new(self.caret..self.caret, format!("{head}]"));
+            return self.commit(vec![edit], Some(caret), false);
+        }
+        let mut found = Vec::new();
+        paragraphs(self.text(), &markup, &range, &mut found);
+        let mut edits = Vec::new();
+        for block in &found {
+            let content = self.text()[block.start..block.end].trim_end();
+            if !is_inline(&root, block, false) || content.is_empty() {
+                continue;
+            }
+            edits.push(Edit::new(block.start..block.start, head));
+            let end = block.start + content.len();
+            edits.push(Edit::new(end..end, close_call(self.text(), end)));
+        }
+        if edits.is_empty() {
+            return Err(Refusal::Title);
+        }
+        self.commit(edits, None, false)
     }
 
     /// Whether the block is a page break or a table of contents, which do not go in
@@ -2642,6 +2740,38 @@ impl Document {
     }
 
     fn apply_alignment(&mut self, alignment: Alignment) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let document = self.document_alignment();
+        let head = alignment
+            .head(document)
+            .filter(|head| head.starts_with("#par"));
+        if head.is_none() && justified_in(&root, &range).is_empty() {
+            return self.align(alignment);
+        }
+        if self.alignment() == alignment {
+            return Ok(());
+        }
+        self.as_one_step(|d| {
+            d.unjustify()?;
+            let plain = match alignment {
+                Alignment::Justified => Alignment::Left,
+                other => other,
+            };
+            match d.align(plain) {
+                Err(Refusal::Nothing) => {}
+                other => other?,
+            }
+            head.map_or(Ok(()), |head| d.justify(&head))
+        })
+    }
+
+    fn align(&mut self, alignment: Alignment) -> Outcome {
+        // In a document with justified lines, the left is a command of the paragraph.
+        let alignment = match alignment {
+            Alignment::Justified => Alignment::Left,
+            other => other,
+        };
         let open = format!("#align({})[", alignment.code());
         if let Some((call, content)) = self.align_call() {
             if alignment != Alignment::Left && self.alignment() == alignment {
@@ -2936,7 +3066,7 @@ impl Document {
     /// Moves to the end of the paragraph around the notes, tables and alignments the
     /// caret is in: a page break or a table of contents does not work there.
     fn leave_calls(&mut self) -> Outcome {
-        const LEFT: [&str; 17] = [
+        const LEFT: [&str; 18] = [
             "block",
             "box",
             "pad",
@@ -2945,6 +3075,7 @@ impl Document {
             "stack",
             "footnote",
             "align",
+            "par",
             "quote",
             "figure",
             "table",
@@ -3019,6 +3150,10 @@ impl Document {
     }
 
     fn apply_quote(&mut self) -> Outcome {
+        self.without_justified(true, Self::quote)
+    }
+
+    fn quote(&mut self) -> Outcome {
         if let Some((quote, content)) = self.call_around("quote") {
             let slice = &self.text()[content.clone()];
             let start = content.start + slice.len() - slice.trim_start().len();
@@ -4042,6 +4177,40 @@ impl Document {
     }
 
     fn apply_heading(&mut self, level: usize) -> Outcome {
+        if level == 0 {
+            return self.heading(level);
+        }
+        self.without_justified(false, |d| d.heading(level))
+    }
+
+    /// Titles, lists and quotes cannot be in a paragraph with justified lines: its command
+    /// goes away before, and comes back inside of them if `kept`.
+    fn without_justified(
+        &mut self,
+        kept: bool,
+        command: impl FnOnce(&mut Self) -> Outcome,
+    ) -> Outcome {
+        let root = LinkedNode::new(self.source.root());
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        if justified_in(&root, &range).is_empty() {
+            return command(self);
+        }
+        let alignment = self.alignment();
+        let head = alignment
+            .head(self.document_alignment())
+            .filter(|head| kept && head.starts_with("#par"));
+        self.as_one_step(|d| {
+            d.unjustify()?;
+            command(d)?;
+            // An empty item stays without.
+            match head.map(|head| d.justify(&head)) {
+                Some(Err(Refusal::Title)) | None => Ok(()),
+                Some(other) => other,
+            }
+        })
+    }
+
+    fn heading(&mut self, level: usize) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
@@ -4203,6 +4372,10 @@ impl Document {
     }
 
     fn apply_list(&mut self, kind: ListKind) -> Outcome {
+        self.without_justified(true, |d| d.list(kind))
+    }
+
+    fn list(&mut self, kind: ListKind) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         if in_code(&root, self.caret) {
             return Err(Refusal::Code);
@@ -4748,6 +4921,7 @@ impl Document {
                 grown_references,
                 label_last,
                 unpaired,
+                single_paragraphs,
             ] {
                 let fixes = check(&self.source, &candidate, &changes);
                 caret = shift(caret, &fixes);
@@ -4768,7 +4942,7 @@ impl Document {
             let previous = candidate.clone();
             apply(&mut candidate, &joins);
             let mut joined = Changes::new(&joins);
-            for check in [part_code, grown_references] {
+            for check in [part_code, grown_references, single_paragraphs] {
                 let fixes = check(&previous, &candidate, &joined);
                 caret = shift(caret, &fixes);
                 anchor = shift(anchor, &fixes);
@@ -5280,6 +5454,7 @@ pub enum Alignment {
     Left,
     Center,
     Right,
+    Justified,
 }
 
 impl Alignment {
@@ -5291,13 +5466,250 @@ impl Alignment {
             .unwrap_or(Self::Left)
     }
 
+    /// The start of the command that gives it, if it needs one. Typst has justified lines
+    /// in the paragraph, not in the alignment: when all the document has them, it is the
+    /// left that needs a command.
+    fn head(self, document: Self) -> Option<String> {
+        match self {
+            _ if self == document => None,
+            Self::Left => Some("#par(justify: false)[".to_owned()),
+            Self::Justified => Some("#par(justify: true)[".to_owned()),
+            _ => Some(format!("#align({})[", self.code())),
+        }
+    }
+
     fn code(self) -> &'static str {
         match self {
             Self::Left => "left",
             Self::Center => "center",
             Self::Right => "right",
+            Self::Justified => "justify",
         }
     }
+}
+
+/// A paragraph with a command that only says whether its lines are justified.
+struct Justified {
+    wrapper: Wrapper,
+    on: bool,
+}
+
+fn justified(call: &LinkedNode) -> Option<Justified> {
+    if call.kind() != SyntaxKind::FuncCall || call_name(call).as_deref() != Some("par") {
+        return None;
+    }
+    let args = call.children().next_back()?;
+    let mut named = args.children().filter(|c| c.kind() == SyntaxKind::Named);
+    let only = named.next().filter(|_| named.next().is_none())?;
+    let mut parts = only.children().filter(|c| !c.kind().is_trivia());
+    let name = parts.next()?.leaf_text() == "justify";
+    let on = parts.next_back()?.leaf_text() == "true";
+    let wrapper = wrapper(call).filter(|_| name)?;
+    Some(Justified { wrapper, on })
+}
+
+/// Whether the paragraph has only words, and code that can be among them: Typst leaves out
+/// what cannot. With `with_lines` also other commands of justified lines.
+fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
+    const INLINE: [&str; 20] = [
+        "strong",
+        "emph",
+        "underline",
+        "strike",
+        "overline",
+        "highlight",
+        "smallcaps",
+        "sub",
+        "super",
+        "text",
+        "box",
+        "link",
+        "footnote",
+        "ref",
+        "cite",
+        "h",
+        "image",
+        "raw",
+        "linebreak",
+        "lorem",
+    ];
+    const BLOCKS: [&str; 24] = [
+        "align",
+        "block",
+        "par",
+        "heading",
+        "v",
+        "columns",
+        "colbreak",
+        "pagebreak",
+        "pad",
+        "place",
+        "stack",
+        "layout",
+        "list",
+        "enum",
+        "terms",
+        "outline",
+        "bibliography",
+        "rect",
+        "square",
+        "circle",
+        "ellipse",
+        "polygon",
+        "curve",
+        "line",
+    ];
+    if block.marked {
+        return false;
+    }
+    let markup = markup_around(root, block.start);
+    let parts: Vec<_> = markup
+        .children()
+        .filter(|c| block.start <= c.offset() && c.range().end <= block.end)
+        .filter(|c| c.kind() != SyntaxKind::Hash && !c.kind().is_trivia())
+        .collect();
+    let words = parts.iter().any(is_textual);
+    parts.iter().all(|c| match c.kind() {
+        kind if is_statement(kind) || is_marked_block(kind) => false,
+        // A function of the writer can be anything: among words it is one of them.
+        SyntaxKind::FuncCall if !is_block_call(c) => call_name(c).is_none_or(|name| {
+            INLINE.contains(&name.as_str())
+                || with_lines && name == "par"
+                || words && !BLOCKS.contains(&name.as_str())
+        }),
+        SyntaxKind::FuncCall => false,
+        _ => true,
+    })
+}
+
+/// The command of justified lines takes one paragraph: when something else comes in, it is
+/// divided, and only the words have it.
+fn single_paragraphs(_: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
+    let root = LinkedNode::new(new.root());
+    let text = new.text();
+    let (Some(first), Some(last)) = (edits.first(), edits.last()) else {
+        return Vec::new();
+    };
+    let start = edits.at(first.range.start, 0);
+    let end = edits.now(last.range.end).max(start);
+    let mut fixes = Vec::new();
+    let mut done = 0;
+    let around = start.saturating_sub(1)..(end + 1).min(text.len());
+    let touched = justified_in(&root, &around);
+    for (i, lines) in touched.iter().enumerate() {
+        let w = &lines.wrapper;
+        let Some(markup) = markup_at(&root, w.inner.start).filter(|_| w.outer.start >= done) else {
+            continue;
+        };
+        // Pasted next to other words, it is for them too.
+        let pasted = edits.iter().any(|e| e.text.contains("#par(justify"));
+        let around = after(&root, w.outer.start + 1)
+            .filter(|_| pasted)
+            .and_then(|l| ancestor(&l, |k| k == SyntaxKind::Markup))
+            .and_then(|markup| blocks(text, &markup, &w.outer).into_iter().next())
+            .filter(|b| is_inline(&root, b, true));
+        if let Some(block) = around {
+            let (start, words) = (block.start, text[block.start..block.end].trim_end());
+            let end = start + words.len();
+            if start < w.outer.start || w.outer.end < end {
+                fixes.push(Edit::new(start..start, &text[w.outer.start..w.inner.start]));
+                for j in touched.iter().map(|j| &j.wrapper) {
+                    if start <= j.outer.start && j.outer.end <= end {
+                        fixes.push(Edit::new(j.outer.start..j.inner.start, ""));
+                        fixes.push(Edit::new(j.inner.end..j.outer.end, ""));
+                    }
+                }
+                fixes.push(Edit::new(end..end, close_call(text, end)));
+                done = end;
+                continue;
+            }
+        }
+        let found = blocks(text, &markup, &w.inner);
+        let inside: Vec<_> = touched[i + 1..]
+            .iter()
+            .map(|j| &j.wrapper)
+            .filter(|j| j.outer.end <= w.inner.end)
+            .collect();
+        if inside.is_empty() && found.len() < 2 && found.iter().all(|b| is_inline(&root, b, false))
+        {
+            continue;
+        }
+        done = w.outer.end;
+        fixes.push(Edit::new(w.outer.start..w.inner.start, ""));
+        let head = &text[w.outer.start..w.inner.start];
+        for block in &found {
+            let end = block.start + text[block.start..block.end].trim_end().len();
+            // It has its own already.
+            if inside.iter().any(|j| j.outer == (block.start..end)) {
+                continue;
+            }
+            let words = |j: &&&Wrapper| block.start <= j.outer.start && j.outer.end <= end;
+            let nested: Vec<_> = inside.iter().filter(words).collect();
+            if !is_inline(&root, block, true) {
+                continue;
+            }
+            fixes.push(Edit::new(block.start..block.start, head));
+            for j in nested {
+                fixes.push(Edit::new(j.outer.start..j.inner.start, ""));
+                fixes.push(Edit::new(j.inner.end..j.outer.end, ""));
+            }
+            let next = if end == w.inner.end { w.outer.end } else { end };
+            fixes.push(Edit::new(end..end, close_call(text, next)));
+        }
+        fixes.push(Edit::new(w.inner.end..w.outer.end, ""));
+    }
+    fixes
+}
+
+/// The paragraphs that touch a range, also those in the items of the lists.
+fn paragraphs(text: &str, markup: &LinkedNode, range: &Range<usize>, out: &mut Vec<Block>) {
+    for block in blocks(text, markup, range) {
+        if !block.marked {
+            // Those of a quote, not the quote.
+            let quote = node_after(markup, block.start + 1)
+                .and_then(|l| ancestor_call(&l, block.start + 1))
+                .filter(|call| call_name_is(call, "quote"))
+                .and_then(|call| body(&call))
+                .filter(|m| m.range().end + 1 == block.end);
+            match quote {
+                Some(words) => paragraphs(text, &words, range, out),
+                None => out.push(block),
+            }
+            continue;
+        }
+        let item = markup
+            .children()
+            .find(|c| c.offset() == block.start && c.kind() != SyntaxKind::Heading);
+        let words = item.and_then(|item| {
+            let mut parts = item.children();
+            parts.rfind(|c| c.kind() == SyntaxKind::Markup)
+        });
+        if let Some(words) = words {
+            paragraphs(text, &words, range, out);
+        }
+    }
+}
+
+/// The commands of justified lines in a range or, if it is empty, around it.
+fn justified_in(root: &LinkedNode, range: &Range<usize>) -> Vec<Justified> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        found.extend(justified(&node).filter(|j| {
+            let inner = &j.wrapper.inner;
+            if range.is_empty() || inner.is_empty() {
+                j.wrapper.outer.start <= range.end && range.start <= j.wrapper.outer.end
+            } else {
+                inner.start < range.end && range.start < inner.end
+            }
+        }));
+        stack.extend(
+            node.children()
+                .filter(|c| c.offset() <= range.end && range.start <= c.range().end),
+        );
+    }
+    found.sort_by_key(|j| j.wrapper.outer.start);
+    found
 }
 
 /// The calls of `text` in a node, with their arguments.
@@ -6275,7 +6687,11 @@ fn join_aligned(source: &Source, at: usize) -> Vec<Edit> {
     if is_after_block(&root, at) && !ends_line(&root, at) {
         return vec![Edit::new(at..at, "\n\n")];
     }
-    let is_align = |w: &Wrapper| text[w.outer.start..].starts_with("#align(");
+    let is_align = |w: &Wrapper| {
+        ["#align(", "#par("]
+            .iter()
+            .any(|head| text[w.outer.start..].starts_with(head))
+    };
     // The caret side of the deletion can be in or out of the brackets.
     let left = [ending_at(&root, at), closed_at(&root, at)]
         .into_iter()
@@ -6383,7 +6799,10 @@ fn in_character_style(markup: &LinkedNode) -> bool {
         .and_then(|args| args.parent());
     call.is_some_and(|call| {
         wrapper(call).is_some()
-            && !matches!(call_name(call).as_deref(), Some("align" | "block" | "box"))
+            && !matches!(
+                call_name(call).as_deref(),
+                Some("align" | "par" | "block" | "box")
+            )
     })
 }
 

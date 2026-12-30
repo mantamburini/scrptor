@@ -48,6 +48,7 @@ fn main() -> glib::ExitCode {
             ("win.left", "<Ctrl>l"),
             ("win.center", "<Ctrl>e"),
             ("win.right", "<Ctrl>r"),
+            ("win.justified", "<Ctrl>j"),
             ("win.reference", "<Ctrl><Alt>r"),
             ("win.citation", "<Ctrl><Alt>c"),
             ("win.formula", "<Ctrl><Alt>m"),

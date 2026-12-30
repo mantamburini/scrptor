@@ -150,6 +150,7 @@ pub fn bar() -> gio::Menu {
         ("menu-left", "win.left"),
         ("menu-center", "win.center"),
         ("menu-right", "win.right"),
+        ("menu-justified", "win.justified"),
     ]);
     format.append_section(None, &formats());
     format.append_section(None, &more);

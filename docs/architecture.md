@@ -38,7 +38,7 @@ When Typst reports an error, `Engine::layout_anyway` finds the expression it com
 
 ## Empty lines, tabs, alignment
 
-Typst has no empty paragraphs: an empty line is a paragraph with only `~`, which the first letter typed replaces. A tab is `#h(1.25cm)`, deleted like a character. A new paragraph stays inside the same `#align(…)[…]`; giving another alignment to one of its paragraphs splits the command.
+Typst has no empty paragraphs: an empty line is a paragraph with only `~`, which the first letter typed replaces. A tab is `#h(1.25cm)`, deleted like a character. A new paragraph stays inside the same `#align(…)[…]`; giving another alignment to one of its paragraphs splits the command. Typst justifies lines in the paragraph, not in the alignment, and takes only one in a command: each paragraph has its own `#par(justify: true)[…]`, inside the item if it is in a list, and Enter writes another one. In a document that is all justified it is the left that is written, as `#par(justify: false)[…]`.
 
 ## Tables and figures in a paragraph
 

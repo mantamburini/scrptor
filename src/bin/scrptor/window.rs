@@ -329,6 +329,11 @@ impl Editor {
                 "format-justify-right-symbolic",
                 "tip-right",
             ),
+            (
+                Alignment::Justified,
+                "format-justify-fill-symbolic",
+                "tip-justified",
+            ),
         ]
         .map(|(alignment, icon, tip)| (alignment, style_button(icon, &tr(tip))))
         .into();
@@ -763,6 +768,7 @@ impl Editor {
                     Refusal::Invalid => tr("status-invalid"),
                     Refusal::Nothing => String::new(),
                     Refusal::List => tr("status-nested-list"),
+                    Refusal::Title => tr("status-title"),
                     Refusal::Columns => tr("status-columns"),
                     Refusal::Merged => tr("status-merged"),
                 });
@@ -1582,6 +1588,9 @@ impl Editor {
         add("left", |e| e.edit(|d| d.set_alignment(Alignment::Left)));
         add("center", |e| e.edit(|d| d.set_alignment(Alignment::Center)));
         add("right", |e| e.edit(|d| d.set_alignment(Alignment::Right)));
+        add("justified", |e| {
+            e.edit(|d| d.set_alignment(Alignment::Justified));
+        });
         add("clear-styles", |e| e.edit(Document::clear_styles));
         add("copy", |e| {
             if e.in_field("clipboard.copy") {
@@ -1699,6 +1708,7 @@ impl Editor {
             (&self.alignments[0].1, "win.left"),
             (&self.alignments[1].1, "win.center"),
             (&self.alignments[2].1, "win.right"),
+            (&self.alignments[3].1, "win.justified"),
             (&self.bulleted, "win.bulleted"),
             (&self.numbered, "win.numbered"),
         ] {

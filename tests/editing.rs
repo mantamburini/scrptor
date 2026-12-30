@@ -120,6 +120,7 @@ const COMMANDS: &[Command] = &[
     ("bullets", |d, _| _ = d.toggle_list(ListKind::Bulleted)),
     ("numbers", |d, _| _ = d.toggle_list(ListKind::Numbered)),
     ("center", |d, _| _ = d.set_alignment(Alignment::Center)),
+    ("justify", |d, _| _ = d.set_alignment(Alignment::Justified)),
     ("align left", |d, _| _ = d.set_alignment(Alignment::Left)),
     ("quote", |d, _| _ = d.toggle_quote()),
     ("table", |d, _| _ = d.insert_table(2, 2, false, Some(""))),

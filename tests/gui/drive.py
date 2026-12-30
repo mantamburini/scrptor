@@ -1054,6 +1054,17 @@ def writing(session: Session) -> None:
         session.type("?")
         text = saved()
         assert text.endswith("c\n\na live _view_?]"), repr(text)
+        # Justified lines, also in the paragraph that follows.
+        session.key("Return")
+        session.type(("words " * 25).strip())
+        session.key("Control_L", "j")
+        session.key("Return")
+        session.type("d")
+        time.sleep(0.6)
+        session.picture(program, "46-justified.png")
+        text = saved()
+        assert "#par(justify: true)[words " in text, repr(text)
+        assert text.endswith("words]\n\n#par(justify: true)[d]"), repr(text)
     finally:
         program.terminate()
         program.wait(5)

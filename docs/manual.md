@@ -127,7 +127,7 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 ## Alignment
 
-The three buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ctrl+E) and **Align Right** (Ctrl+R), align the paragraph, or the selected ones, to the left, centre or right. New paragraphs keep the alignment until another one is chosen. Justified text is a setting of the whole document.
+The four buttons in the bar, or **Format > Align Left** (Ctrl+L), **Centre** (Ctrl+E), **Align Right** (Ctrl+R) and **Justify** (Ctrl+J), align the paragraph, or the selected ones, to the left, centre, right or on both sides. New paragraphs keep the alignment until another one is chosen. To justify the whole document use **File > Document Settings**: then **Align Left** is for the paragraphs that must not be. Headings are not justified one by one.
 
 ## Copying and pasting
 
@@ -267,7 +267,7 @@ The interface follows the language of the system: English or, for now, Italian. 
 | F7 | check spelling |
 | F9 | document outline |
 | Ctrl+D | font, size and colour |
-| Ctrl+L, Ctrl+E, Ctrl+R | align left, centre, right |
+| Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | align left, centre, right, justify |
 | Menu, Shift+F10 | menu of the right button |
 | Ctrl+K | link |
 | Ctrl+Shift+K | code panel |

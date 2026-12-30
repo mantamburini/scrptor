@@ -207,3 +207,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.9 | Shift+Enter in a title, in an item or in a term keeps what follows in it: before, the second line became normal text. A link on words of more items or cells makes one in each. |
 | 2026-12-30 | 1.9 | A slash written right before a hidden comment does not make its words appear on the page. |
 | 2026-12-30 | 1.9 | End takes the caret out of a format that ends with the line: a question mark typed after words just made italic is not italic. The format of a whole paragraph goes on. |
+| 2026-12-30 | 3.2 | Justify, next to the other alignments in the bar and in the menu, for single paragraphs and items of lists. |

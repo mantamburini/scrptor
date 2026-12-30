@@ -17,6 +17,7 @@ const INLINE_CALLS: &[&str] = &[
     "super",
     "text",
     "align",
+    "par",
     "block",
     "box",
     "heading",

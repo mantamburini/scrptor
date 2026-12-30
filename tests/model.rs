@@ -3261,6 +3261,102 @@ fn the_end_of_the_line_is_outside_of_its_format() {
 }
 
 #[test]
+fn justified_paragraphs() {
+    let to = |alignment| move |d: &mut Document| d.set_alignment(alignment).unwrap();
+    let justify = to(Alignment::Justified);
+    check("x\n\na|b", justify, "x\n\n#par(justify: true)[a|b]");
+    check("#par(justify: true)[a|b]", to(Alignment::Left), "a|b");
+    check(
+        "#par(justify: true)[a|b]",
+        to(Alignment::Right),
+        "#align(right)[a|b]",
+    );
+    check(
+        "#align(center)[a\n\nb|\n\nc]",
+        justify,
+        "#align(center)[a]\n\n#par(justify: true)[b|]\n\n#align(center)[c]",
+    );
+    // A command for each paragraph, and inside of the items.
+    check(
+        "[[a\n\n= T\n\n- b\n  - c]]",
+        justify,
+        "#par(justify: true)[a]\n\n= T\n\n- #par(justify: true)[b]\n  - #par(justify: true)[c|]",
+    );
+    let mut doc = open("[[#par(justify: true)[a]\n\n#par(justify: true)[b]]]");
+    assert_eq!(doc.alignment(), Alignment::Justified);
+    doc.set_alignment(Alignment::Left).unwrap();
+    assert_eq!(doc.text(), "a\n\nb");
+    assert!(doc.undo());
+    assert_eq!(
+        doc.text(),
+        "#par(justify: true)[a]\n\n#par(justify: true)[b]"
+    );
+    assert_eq!(
+        open("= a|").set_alignment(Alignment::Justified),
+        Err(Refusal::Title)
+    );
+}
+
+#[test]
+fn a_document_with_justified_lines() {
+    let rule = "#set par(justify: true)\n\n";
+    let mut doc = Document::new(&format!("{rule}a"));
+    doc.set_caret(doc.text().len(), false);
+    assert_eq!(doc.alignment(), Alignment::Justified);
+    doc.set_alignment(Alignment::Left).unwrap();
+    assert_eq!(doc.text(), format!("{rule}#par(justify: false)[a]"));
+    assert_eq!(doc.alignment(), Alignment::Left);
+    doc.set_alignment(Alignment::Justified).unwrap();
+    assert_eq!(doc.text(), format!("{rule}a"));
+}
+
+#[test]
+fn writing_in_a_justified_paragraph() {
+    let enter = |d: &mut Document| d.enter().unwrap();
+    let par = "#par(justify: true)";
+    let on = |from: &str, action: &dyn Fn(&mut Document), to: &str| {
+        let full = |text: &str| text.replace("J[", &format!("{par}["));
+        check(&full(from), |d| action(d), &full(to));
+    };
+    on("J[a|b]", &enter, "J[a]\n\nJ[|b]");
+    on("J[a|]", &enter, "J[a]\n\nJ[|]");
+    on("J[a *b|*]", &enter, "J[a *b*]\n\nJ[|]");
+    on("- J[a|]", &enter, "- J[a]\n- J[|]");
+    on("- J[a]\n- J[|]", &enter, "- J[a]\n\n|");
+    on("J[a]\n\nJ[|b]", &backspace, "J[a|b]");
+    on("J[a|]\n\nb", &delete, "J[a|b]");
+    on("J[a|]", &|d| d.set_heading(1).unwrap(), "= a|");
+    on(
+        "J[a|]",
+        &|d| d.toggle_quote().unwrap(),
+        "#quote(block: true)[J[a|]]",
+    );
+    on(
+        "J[a|]",
+        &|d| d.toggle_list(ListKind::Bulleted).unwrap(),
+        "- J[a|]",
+    );
+    let paste = |typst: &str| {
+        let copied = Copied {
+            typst: typst.to_owned(),
+            plain: typst.to_owned(),
+        };
+        move |d: &mut Document| d.paste(&copied).unwrap()
+    };
+    on("J[a|b]", &paste("c\n\nd"), "J[ac]\n\nJ[d|b]");
+    on("- a|b", &paste("#par(justify: true)[c]"), "- J[ac|b]");
+    // Only words go in the command.
+    let table = |d: &mut Document| d.insert_block("#table([x])").unwrap();
+    let mut doc = open("#par(justify: true)[a|]");
+    table(&mut doc);
+    assert!(
+        doc.text().starts_with("#par(justify: true)[a]\n\n#table("),
+        "{}",
+        doc.text()
+    );
+}
+
+#[test]
 fn an_escaped_sign_is_a_letter() {
     let size = |d: &mut Document| {
         d.tab(false).unwrap();
