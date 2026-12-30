@@ -217,6 +217,7 @@ status-format = Formato copiato: seleziona altre parole e scegli Incolla formato
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
 status-saved-files = File salvati: { $count }.
+status-copy-elsewhere = Copia salvata come { $name }, senza i capitoli. Il libro va avanti nella sua cartella.
 status-copy-saved = Una copia è stata salvata come { $name }. Nel libro resta il file con il nome di prima.
 status-saved-rest = Salvato, ma non il codice del pannello: ha un errore, quindi non è nel documento.
 status-no-copy = Salvare ora: impossibile scrivere la copia di sicurezza ({ $error }).

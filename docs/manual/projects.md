@@ -51,7 +51,7 @@ All of this changes only the `#include` lines of the file the others are in, and
 
 **File > Save** writes all the files that changed and says how many. The dot in the title is there if any of them has changes, and closing the window lists them by name. The safety copies, and the bar that says when another program has changed a file, are for each file.
 
-**File > Save As** on the main file goes on with the new name. On a chapter it writes a copy, and the book keeps the file it has.
+**File > Save As** on the main file goes on with the new name, if it is in the same folder. In another one it writes a copy of that file only, because the chapters are not there, and the book goes on where it is. On a chapter it writes a copy, and the book keeps the file it has.
 
 ## Find and replace
 

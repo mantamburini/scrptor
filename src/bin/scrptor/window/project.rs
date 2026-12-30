@@ -365,11 +365,26 @@ impl Editor {
 
     /// Goes to the start or to the end of what is written, in whatever file.
     pub(super) fn go_to_edge(&self, end: bool, extend: bool) {
-        let layout = self.view.layout().filter(|_| self.is_current());
-        let edge = layout.filter(|_| !extend && self.is_book());
-        match edge.and_then(|layout| layout.edge(end)) {
-            Some((file, offset, spot)) => self.go_to(&file, offset, Some(spot)),
-            None => self.navigate(|d| d.move_to_edge(end, extend)),
+        let layout = self.view.layout().filter(|_| !extend && self.is_book());
+        let edge = layout.and_then(|layout| {
+            let (file, offset, spot) = layout.edge(end)?;
+            let text = layout.text_of(&file);
+            Some((file, offset, spot, text))
+        });
+        match edge {
+            Some((file, offset, spot, _)) if self.is_current() => {
+                self.go_to(&file, offset, Some(spot));
+            }
+            // The pages are of before the last words typed: they still tell which file it
+            // is, and the place if that one is the same.
+            Some((file, offset, _, text)) if self.activate(&file) => self.navigate(|d| {
+                if text.as_deref() == Some(d.text()) {
+                    d.set_caret(offset, false);
+                } else {
+                    d.move_to_edge(end, false);
+                }
+            }),
+            _ => self.navigate(|d| d.move_to_edge(end, extend)),
         }
     }
 
@@ -869,6 +884,7 @@ impl Editor {
 
     /// Writes the active file with another name. Of the main file that is the one that
     /// goes on; of the others it is a copy, because the book has the one with the old name.
+    /// Also of the main file, in another folder: the chapters are not there.
     pub(super) async fn save_with_name(&self) -> bool {
         let dialog = self.dialog(&tr("dialog-save"));
         dialog.set_initial_name(Some(&tr("default-file-name")));
@@ -876,9 +892,11 @@ impl Editor {
             return false;
         };
         let text = self.document.borrow().text().to_owned();
-        let part = self.part();
-        let written = match (&part, self.disk.borrow().file()) {
-            (Some(_), Some(own)) => {
+        let folder = |path: Option<PathBuf>| path.and_then(|p| Some(p.parent()?.to_owned()));
+        let away = self.is_book() && folder(file.path()) != folder(self.main());
+        let copy = away || self.part().is_some();
+        let written = match self.disk.borrow().file() {
+            Some(own) if copy => {
                 let mut copy = OnDisk::new(&recovery_folder());
                 // With the shape of the one it comes from.
                 let _ = copy.open(own);
@@ -886,9 +904,9 @@ impl Editor {
             }
             _ => Ok(()),
         };
-        let written = match part {
-            Some(_) => written,
-            None => self.disk.borrow_mut().write(&text, Some(&file), true),
+        let written = match copy {
+            true => written,
+            false => self.disk.borrow_mut().write(&text, Some(&file), true),
         };
         if let Err(problem) = written {
             if let Unwritten::Failed(error) = problem {
@@ -896,11 +914,14 @@ impl Editor {
             }
             return false;
         }
-        if part.is_some() {
+        if copy {
             let name = file.basename().unwrap_or_default();
             let name = name.to_string_lossy();
-            self.status
-                .set_text(&tr_with("status-copy-saved", "name", &name));
+            let said = match self.part() {
+                Some(_) => "status-copy-saved",
+                None => "status-copy-elsewhere",
+            };
+            self.warn(&tr_with(said, "name", &name));
             return true;
         }
         // Something may have been typed while a dialog was open.

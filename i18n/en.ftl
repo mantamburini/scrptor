@@ -221,6 +221,7 @@ status-format = Format copied: select other words and choose Paste Format.
 status-exported = Exported to { $name }.
 status-saved = Saved.
 status-saved-files = Files saved: { $count }.
+status-copy-elsewhere = A copy was saved as { $name }, without the chapters. The book goes on in its folder.
 status-copy-saved = A copy was saved as { $name }. The book still has the file with the old name.
 status-saved-rest = Saved, but not the code in the panel: it has an error, so it is not in the document.
 status-no-copy = Save now: the safety copy cannot be written ({ $error }).

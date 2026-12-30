@@ -2825,6 +2825,213 @@ def spelling_in_book(session: Session) -> None:
         program.wait(5)
 
 
+def long_book(name: str) -> Path:
+    """An invented book of about forty pages: cover, contents, eight chapters, three bibliographies."""
+    folder = OUT / name
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "chapters").mkdir(parents=True)
+    titles = ("Hills", "Spring", "River", "Mill", "Bridge", "Road", "Market", "Harbour")
+    line = "The path number {} goes along the water for a while, then leaves it and comes back lower down. "
+    for n, title in enumerate(titles, 1):
+        parts = [f"= The {title} <part-{n}>", f"Here begins chapter {n}, with a grey stone at the door @b{n % 3}."]
+        for section in range(1, 5):
+            parts.append(f"== Walk {n}.{section}")
+            parts += [(line * 5).format(*range(k, k + 5)).strip() for k in range(1, 6)]
+        parts.append(f"The last words of chapter {n}, after @part-{n % 8 + 1}.")
+        (folder / f"chapters/{n:02}-{title.lower()}.typ").write_text("\n\n".join(parts) + "\n")
+    for n in range(3):
+        (folder / f"books-{n}.bib").write_text(
+            f"@book{{b{n}, author={{Someone, Invented}}, title={{Walks {n}}}, date={{190{n}}}, publisher={{P}}}}\n"
+        )
+    included = "\n".join(f'#include "chapters/{n:02}-{t.lower()}.typ"' for n, t in enumerate(titles, 1))
+    (folder / "book.typ").write_text(
+        '#set page(paper: "a5", numbering: "1")\n#set text(lang: "en")\n#set heading(numbering: "1.1")\n'
+        "#show heading.where(level: 1): it => pagebreak(weak: true) + it\n\nThe Valley of the Stone\n\n#outline()\n\n"
+        f'{included}\n\n#bibliography(("books-0.bib", "books-1.bib", "books-2.bib"))\n'
+    )
+    return folder
+
+
+def whole_book(session: Session) -> None:
+    """A long book from one end to the other: undo, names, order, replacing, closing."""
+    book = long_book("whole-book-test")
+    main = book / "book.typ"
+
+    def read() -> dict[str, str]:
+        return {p.name: p.read_text() for p in book.rglob("*.typ")}
+
+    def save() -> dict[str, str]:
+        session.key("Control_L", "s")
+        time.sleep(1.2)
+        return read()
+
+    def chapter(key: str) -> None:
+        session.hold("Alt_L", "e")
+        session.key("h")
+        time.sleep(0.4)
+        session.key(key)
+        time.sleep(1.2)
+
+    before = read()
+    program = session.start(main, wait=5)
+    try:
+        session.key("F9")
+        time.sleep(1)
+        # One word in the last chapter, one in the first page, then the last is renamed.
+        session.key("Control_L", "End")
+        session.key("Up")
+        session.type("LAST ")
+        session.key("Control_L", "Home")
+        session.type("FIRST ")
+        session.picture(program, "70-written.png")
+        now = read()
+        assert now == before, "written before saving"
+        now = save()
+        changed = sorted(name for name in now if now[name] != before[name])
+        assert "book.typ" in changed and len(changed) == 2, changed
+        # Everything replaced, then a chapter renamed and another moved: undone in order.
+        session.key("Control_L", "h")
+        time.sleep(0.5)
+        session.type("stone")
+        time.sleep(0.8)
+        session.picture(program, "70-found.png")
+        session.key("Tab")
+        session.type("pebble")
+        session.hold("Tab")
+        session.hold("Tab")
+        session.key("Return")
+        time.sleep(1.5)
+        session.picture(program, "70-replaced.png")
+        session.key("Escape")
+        replaced = save()
+        want = {name: re.sub("(?i)stone", "pebble", text) for name, text in now.items()}
+        assert replaced == want, [n for n in want if replaced[n] != want[n]]
+        session.click(110, 156 + 38)  # the first chapter
+        time.sleep(1)
+        session.picture(program, "70-clicked.png")
+        chapter("r")
+        session.key("Control_L", "a")
+        session.type("slopes")
+        session.key("Return")
+        time.sleep(1.5)
+        session.picture(program, "70-renamed.png")
+        assert "slopes.typ" in read() and "01-hills.typ" not in read()
+        session.type("HERE ")
+        chapter("t")
+        session.picture(program, "70-taken.png")
+        away = save()
+        assert "slopes" not in away["book.typ"] and "slopes.typ" in away, away["book.typ"]
+        assert "HERE" in away["slopes.typ"], "what was written in the file taken away is lost"
+        for _ in range(12):
+            session.key("Control_L", "z")
+            time.sleep(0.6)
+        session.picture(program, "70-undone.png")
+        undone = save()
+        assert undone == before, sorted(set(undone) ^ set(before))
+        for _ in range(12):
+            session.key("Control_L", "Shift_L", "z")
+            time.sleep(0.6)
+        session.picture(program, "70-redone.png")
+        assert save() == away, [n for n in away if read().get(n) != away[n]]
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def book_with_faults(session: Session) -> None:
+    """A chapter with an error and one that is not there: the rest is written as always."""
+    book = long_book("faults-book-test")
+    river, mill = book / "chapters/03-river.typ", book / "chapters/04-mill.typ"
+    river.write_text(river.read_text().replace("The last words", "#nothing(1)\n\nThe last words"))
+    mill.unlink()
+    program = session.start(book / "chapters/02-spring.typ", wait=5)
+    try:
+        session.key("F9")
+        time.sleep(1)
+        session.picture(program, "71-opened.png")
+        session.key("Control_L", "Home")
+        session.type("FIRST ")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert "FIRST The Valley" in (book / "book.typ").read_text()
+        session.key("Control_L", "Shift_L", "e")
+        time.sleep(1.5)
+        session.key("Control_L", "a")
+        session.type(str(book / "faults.pdf"))
+        session.key("Return")
+        time.sleep(3)
+        session.picture(program, "71-export.png")
+        assert not (book / "faults.pdf").exists()
+        session.key("Escape")
+        session.key("Escape")
+        time.sleep(0.5)
+        # The missing chapter comes back, from another program, and the error is taken away.
+        mill.write_text("= The Mill <part-4>\n\nBack again.\n")
+        river.write_text(river.read_text().replace("#nothing(1)\n\n", ""))
+        session.key("Control_L", "n")
+        time.sleep(2)
+        session.key("Control_L", "w")
+        time.sleep(2)
+        session.type("X")
+        time.sleep(1.5)
+        session.picture(program, "71-mended.png")
+        session.key("Control_L", "Shift_L", "e")
+        time.sleep(1.5)
+        session.key("Control_L", "a")
+        session.type(str(book / "mended.pdf"))
+        session.key("Return")
+        time.sleep(4)
+        assert (book / "mended.pdf").exists(), "the PDF is not made after the faults are gone"
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def copy_of_a_book(session: Session) -> None:
+    """Save As of the main file: in its folder the book goes on there, elsewhere it is a copy."""
+    book = small_book("copy-book-test")
+    main, mill = book / "book.typ", book / "chapters/02-mill.typ"
+    (book / "elsewhere").mkdir()
+    program = session.start(main)
+
+    def save_as(path: Path) -> None:
+        session.key("Control_L", "Shift_L", "s")
+        time.sleep(1.5)
+        session.key("Control_L", "a")
+        session.type(str(path))
+        session.key("Return")
+        time.sleep(2.5)
+
+    try:
+        session.key("Control_L", "End")
+        session.type(" End")
+        session.key("Control_L", "Home")
+        session.type("A ")
+        save_as(book / "elsewhere/copy.typ")
+        session.picture(program, "72-elsewhere.png")
+        assert "A The Valley" in (book / "elsewhere/copy.typ").read_text()
+        session.type("B ")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert "A B The Valley" in main.read_text(), "the book went away without its chapters"
+        assert "B " not in (book / "elsewhere/copy.typ").read_text()
+        assert mill.read_text().endswith("water. End\n"), mill.read_text()
+        save_as(book / "second.typ")
+        session.type("C ")
+        session.key("Control_L", "End")
+        session.type(" More")
+        session.key("Control_L", "s")
+        time.sleep(1)
+        assert "A B C The Valley" in (book / "second.typ").read_text()
+        assert "C " not in main.read_text()
+        assert mill.read_text().endswith("water. End More\n"), mill.read_text()
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def export_of_a_chapter(session: Session) -> None:
     """The PDF of the book, and that of the pages of one file."""
     book = small_book("export-book-test")
@@ -3094,7 +3301,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

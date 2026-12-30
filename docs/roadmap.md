@@ -130,7 +130,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
   - the PDF is always of the whole book, or of one chapter if asked;
   - writing in a chapter of a long book is not slower than in a document of the same length.
 
-  Open: a trial of the window on the whole invented book, with three bibliographies.
+  The trial of the window on a whole invented book, with three bibliographies, is in the graphical tests `whole_book`, `book_with_faults` and `copy_of_a_book`.
 
 ## Phase 5: publication
 
@@ -358,3 +358,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 3.5, 4.6 | Template for a book: main file, two chapters and a bibliography, written in a new folder that the user names. |
 | 2026-12-30 | 3.6 | The arrows move in the window of the templates: they did nothing, and Enter always gave the letter. |
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
+| 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
