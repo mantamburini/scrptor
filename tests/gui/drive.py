@@ -778,6 +778,119 @@ def above_the_contents(session: Session) -> None:
         program.wait(5)
 
 
+def a_whole_document(session: Session) -> None:
+    """What Getting started says, from the first word to the PDF, with keys and mouse only."""
+    document = OUT / "whole.typ"
+    document.write_text("")
+    program = session.start(document)
+
+    def step(name: str) -> None:
+        time.sleep(0.8)
+        session.picture(program, f"90-{name}.png")
+
+    try:
+        session.type("Introduction")
+        session.key("Control_L", "Alt_L", "1")
+        session.key("Return")
+        session.type("The path starts behind the old mill. ")
+        session.key("Control_L", "b")
+        session.type("Two hours")
+        session.key("Control_L", "b")
+        session.type(" to the pass.")
+        session.key("Control_L", "Alt_L", "f")
+        time.sleep(0.4)
+        session.type("In summer.")
+        session.key("Escape")
+        session.key("Return")
+        session.key("Control_L", "Shift_L", "l")
+        session.type("water")
+        session.key("Return")
+        session.type("a map")
+        session.key("Return")
+        session.key("Return")
+        step("1-text")
+        session.type("What to know")
+        session.key("Control_L", "Alt_L", "2")
+        session.key("Return")
+        session.click(895, 63)
+        time.sleep(0.8)
+        session.key("Return")
+        time.sleep(0.6)
+        for word in ["Stretch", "Climb", "Time", "Mill", "350 m", "50 min", "Spring", "420 m", "70 min"]:
+            session.type(word)
+            if word != "70 min":
+                session.key("Tab")
+        step("2-table")
+        session.key("Control_L", "End")
+        session.type("After the table, a formula ")
+        session.key("Control_L", "Alt_L", "m")
+        time.sleep(0.5)
+        session.type("t = d / 4")
+        session.key("Escape")
+        time.sleep(0.4)
+        session.type(" and the end.")
+        step("3-formula")
+        session.key("Control_L", "Home")
+        session.key("Return")
+        session.key("Control_L", "Home")
+        # Insert > Table of Contents.
+        session.hold("Alt_L", "i")
+        time.sleep(0.5)
+        step("4-menu")
+        session.key("o")
+        step("5-contents")
+        session.key("Control_L", "Home")
+        session.type("The Mountain Path")
+        session.key("Shift_L", "Home")
+        session.click(325, 63)
+        session.key("Control_L", "a")
+        session.type("28")
+        session.key("Return")
+        session.key("Control_L", "e")
+        time.sleep(0.4)
+        # The button of the place on the page, then its second entry.
+        session.click(703, 63)
+        time.sleep(0.5)
+        session.key("Down")
+        session.key("Return")
+        time.sleep(0.5)
+        session.key("End")
+        session.key("Control_L", "Return")
+        step("6-cover")
+        session.key("Control_L", "End")
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        expected = """#show figure.where(kind: table): set block(breakable: true)
+
+#align(center + horizon)[#text(size: 28pt)[The Mountain Path]]
+
+#pagebreak()
+
+#outline()
+
+= Introduction
+
+The path starts behind the old mill. *Two hours* to the pass.#footnote[In summer.]
+
+- water
+- a map
+
+== What to know
+
+#figure(table(
+  columns: (1fr, 1fr, 1fr),
+  [Stretch], [Climb], [Time],
+  [Mill], [350 m], [50 min],
+  [Spring], [420 m], [70 min],
+))
+
+After the table, a formula $t = d / 4$ and the end."""
+        assert document.read_text().strip() == expected, document.read_text()
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def dark_theme(session: Session) -> None:
     """The window in the dark, with its panels and the settings: to be looked at."""
     document = OUT / "dark.typ"
@@ -1883,7 +1996,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, mouse_and_accents, files, code_panel, code_follows, covers, squares, bottom_bar, above_the_contents, a_whole_document, dark_theme, notes_and_blocks, tables, included, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, columns_of_a_table, mouse_gestures, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, images, links, fields, italian, long_document, new_document, documentation_pictures):
             if chosen and test.__name__ not in chosen:
                 continue
             test(session)

@@ -258,3 +258,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.5 | Documentation rebuilt: a README with a tour, the manual in pages with pictures, a first document step by step, questions, development, and how the program was made: all by an AI. The pictures come from a graphical test. |
 | 2026-12-30 | 1.11 | The caret cannot go above the rules that start the document: Typst made an empty page of it. |
 | 2026-12-30 | 2.2 | The window of a new link shows the selected words, ready to be changed. The file type installed is the standard one, `text/vnd.typst`. |
+| 2026-12-30 | 1.11 | A graphical test writes the document of Getting started from start to end. The place left to write under a table of contents or a page break goes away if nothing is written: the code has one empty line between the blocks. |

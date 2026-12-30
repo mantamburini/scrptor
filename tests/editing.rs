@@ -598,10 +598,21 @@ fn judge(
         "highlight[]",
         "smallcaps[]",
     ];
-    if !typing && doc.text() != old_text && !unused.iter().any(|u| old_text.contains(u)) {
+    // The place to write left by the last command goes away with the caret.
+    let closed = match (
+        old_text[..old_caret].ends_with("\n\n"),
+        &old_text[old_caret..],
+    ) {
+        (true, rest) if rest.starts_with("\n\n") => {
+            format!("{}{rest}", &old_text[..old_caret - 2])
+        }
+        _ => old_text.clone(),
+    };
+    let edited = doc.text() != old_text && doc.text() != closed;
+    if !typing && edited && !unused.iter().any(|u| old_text.contains(u)) {
         let mut back = doc.clone();
         back.undo();
-        if back.text() != old_text {
+        if back.text() != old_text && back.text() != closed {
             return fail("one undo is not enough");
         }
     }

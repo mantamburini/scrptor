@@ -4615,3 +4615,35 @@ fn a_link_from_the_selection() {
         "a #link(\"https://x.org\")[site] b"
     );
 }
+
+/// The code has one empty line between the blocks, as a person writes it.
+#[test]
+fn no_more_empty_lines_than_needed() {
+    let mut doc = open("~|\n\n= Start\n\nText");
+    doc.insert_block("#outline()").unwrap();
+    // There is a place where to write under it.
+    let mut other = open("~|\n\n= Start\n\nText");
+    other.insert_block("#outline()").unwrap();
+    other.insert("x").unwrap();
+    assert_eq!(other.text(), "#outline()\n\nx\n\n= Start\n\nText");
+    // If nothing is written there, it goes away with the caret.
+    doc.move_to_edge(true, false);
+    assert_eq!(doc.text(), "#outline()\n\n= Start\n\nText");
+    assert_eq!(doc.caret(), doc.text().len());
+    doc.undo();
+    assert_eq!(doc.text(), "~\n\n= Start\n\nText");
+    doc.redo();
+    assert_eq!(doc.text(), "#outline()\n\n= Start\n\nText");
+}
+
+#[test]
+fn the_empty_place_stays_while_there_is_something_to_redo() {
+    let mut doc = open("~|\n\n= Start\n\nText");
+    doc.insert_block("#outline()").unwrap();
+    doc.insert("x").unwrap();
+    let written = doc.text().to_owned();
+    doc.undo();
+    doc.move_to_edge(true, false);
+    doc.redo();
+    assert_eq!(doc.text(), written);
+}

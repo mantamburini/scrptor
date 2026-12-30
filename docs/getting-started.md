@@ -30,7 +30,7 @@ For the spelling, install the Hunspell dictionary of your language: on Arch Linu
 
 1. Go to an empty line and press the button of the tables in the toolbar. Move over the squares and click when the size is right.
 2. Write in the cells. **Tab** goes to the next one, and adds a row after the last.
-3. Under the table there is its number. **Format > Figure > Caption** takes the caret to the caption.
+3. **Format > Figure > Caption** adds the caption with the number of the table, and takes the caret there.
 4. Click under the table to go on with the text.
 
 The rest is in [Tables and images](manual/tables-and-images.md).

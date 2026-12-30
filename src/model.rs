@@ -256,6 +256,9 @@ impl Document {
             self.anchor = pos;
             return;
         }
+        if !extend {
+            pos = self.close_gap(pos);
+        }
         let on_line = empty_line(&LinkedNode::new(self.source.root()), pos);
         // A selection can include the empty line it ends on.
         let mut pos = match on_line {
@@ -275,6 +278,46 @@ impl Document {
         self.caret = pos;
         if !extend {
             self.anchor = pos;
+        }
+    }
+
+    /// The space where to write that the last command left, such as the one under a table
+    /// of contents, has two empty lines around it. If the caret leaves it with nothing
+    /// written, one is enough: it was never to be, so Undo does not see it.
+    fn close_gap(&mut self, target: usize) -> usize {
+        let caret = self.caret;
+        let text = self.source.text();
+        let saved = self.saved == Some(self.undo.len());
+        // What can be redone counts on the text as it is.
+        let fixed = saved || !self.redo.is_empty();
+        let Some(change) = self.undo.last_mut().filter(|c| {
+            !fixed
+                && self.anchor == caret
+                && c.after == (caret, caret)
+                && text[..caret].ends_with("\n\n")
+                && text[caret..].starts_with("\n\n")
+                && !text[..caret].trim().is_empty()
+                && !text[caret..].trim().is_empty()
+        }) else {
+            return target;
+        };
+        let inside = change.start..change.start + change.new.len();
+        let gone = [caret..caret + 2, caret - 2..caret]
+            .into_iter()
+            .find(|g| inside.start <= g.start && g.end <= inside.end);
+        let Some(gone) = gone else {
+            return target;
+        };
+        let place = gone.start;
+        change
+            .new
+            .replace_range(place - change.start..gone.end - change.start, "");
+        change.after = (place, place);
+        self.source.edit(gone.clone(), "");
+        (self.caret, self.anchor) = (place, place);
+        match target >= gone.end {
+            true => target - 2,
+            false => target.min(place),
         }
     }
 
