@@ -11,7 +11,7 @@ The **button of the tables** in the toolbar opens some squares: the pointer, or 
 - **Tab** and **Shift+Tab** move between the cells; Tab in the last one adds a row. The left and right arrows go from cell to cell and out of the table.
 - To write above a table that starts the document, press **Ctrl+Home**: what is typed is a paragraph of its own. It is the same with a table of contents or an image.
 - To write under a table that ends the document, click under it or press **Ctrl+End**. The text is a paragraph of its own: its style does not change the table.
-- The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**.
+- The **Table** menu, also under the right button, works on the row and the column of the caret: **Insert Row Above**, **Insert Row Below**, **Insert Column to the Left**, **Insert Column to the Right**, **Delete Row**, **Delete Column**, **Delete Table**. With more cells selected, as many rows or columns are added or deleted.
 - A selection that starts out of a table and ends inside has the whole table. One that goes from a cell to another is a **rectangle** of whole cells. Formats, alignment, Delete and what is typed work on all of them; cut and copied, they are pasted cell by cell from the one with the caret on. The cells of a spreadsheet or of a web page do the same, and rows and columns are added if there is no room. Out of a table they make a new one.
 - **Merge Cells** makes one cell of the selected ones, with the words of all of them; **Split Cell** divides it again. The cells of the header are merged only among themselves.
 - **Column Width…** gives the column, or the selected ones, a share of the space left, the width of its words or a fixed one. **Align Column** puts its words to the **Left**, at the **Centre** or to the **Right**: useful for numbers.
@@ -30,7 +30,7 @@ The **button of the tables** in the toolbar opens some squares: the pointer, or 
 
 Typst does not divide a figure between two pages. With the first table in a figure the editor adds a rule at the top of the document that lets tables go on: `#show figure.where(kind: table): set block(breakable: true)`.
 
-The menu works in the same way on tables written by hand, also with lines, merged cells or as a `#grid`: a merged cell gets larger or smaller with the rows and columns it goes over, and the widths and alignments of the columns follow. The row where a cell merged over more rows starts cannot be deleted. The code panel is needed for the tables filled by code or with cells in a place of their own (`x:`, `y:`).
+The menu works in the same way on tables written by hand, also with lines, merged cells or as a `#grid`: a merged cell gets larger or smaller with the rows and columns it goes over, and the widths and alignments of the columns follow. When the row where a tall cell starts is deleted, the cell goes on in the row below. The code panel is needed for the tables filled by code or with cells in a place of their own (`x:`, `y:`).
 
 ## Images
 

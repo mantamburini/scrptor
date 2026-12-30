@@ -35,13 +35,17 @@ impl Document {
     /// Moves the chosen paragraphs over the one above or below. An item goes with those
     /// inside of it, a table or a quote is moved from the inside.
     pub fn move_block(&mut self, down: bool) -> Outcome {
+        self.in_order(|d| d.move_chosen(down))
+    }
+
+    fn move_chosen(&mut self, down: bool) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let mut chosen = self.chosen(&root).ok_or(Refusal::Nothing)?;
         while chosen.next(down).is_none() {
             if let Some(edit) = self.apart_from_aligned(&chosen, down) {
                 return self.as_one_step(|d| {
                     d.commit(vec![edit], None, false)?;
-                    d.move_block(down)
+                    d.move_chosen(down)
                 });
             }
             // The items of a list stay in it.
@@ -105,6 +109,10 @@ impl Document {
 
     /// Writes the chosen paragraphs again, below them.
     pub fn duplicate_block(&mut self) -> Outcome {
+        self.in_order(|d| d.copy_chosen())
+    }
+
+    fn copy_chosen(&mut self) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let mut chosen = self.chosen(&root).ok_or(Refusal::Nothing)?;
         // The command of a single paragraph is a part of it.

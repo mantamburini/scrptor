@@ -506,7 +506,7 @@ fn removing_lists() {
 #[test]
 fn list_levels() {
     check("- a\n- b|", level(true), "- a\n  - b|");
-    check("1. a\n2. b|", level(true), "1. a\n   2. b|");
+    check("1. a\n2. b|", level(true), "1. a\n   1. b|");
     check(
         "- a\n- b|\n  - c\n- d",
         level(true),
@@ -2928,9 +2928,13 @@ fn tables_with_merged_cells() {
     check(&t, table(RowBelow), &tall(2, "  [c],\n  [], [|],\n"));
     let to = "#table(\n  columns: 2,\n  [a], [b],\n  [d], [e|],\n)";
     check(&t, table(DeleteRow), to);
-    // The cell that starts here would have to go down.
-    let mut doc = open(&t.replace('|', "").replace("[b]", "[b|]"));
-    assert_eq!(doc.change_table(DeleteRow), Err(Refusal::Merged));
+    // The cell that starts here goes down.
+    let t = t.replace('|', "").replace("[b]", "[b|]");
+    check(
+        &t,
+        table(DeleteRow),
+        "#table(\n  columns: 2,\n  [a], [c|],\n  [d], [e],\n)",
+    );
 }
 
 #[test]
@@ -5771,4 +5775,127 @@ fn the_size_of_a_selection() {
     assert_eq!(size("[[a #text(size: 14pt)[b]]] c"), None);
     assert_eq!(size("= T\n\n[[a b]] c"), Some(11.0));
     assert_eq!(size("= [[T\n\na]] b c"), None);
+}
+
+#[test]
+fn a_numbered_list_divided_goes_on() {
+    let numbers = |d: &mut Document| d.toggle_list(ListKind::Numbered).unwrap();
+    let steps = |from: &str, steps: &[(&dyn Fn(&mut Document), &str)]| {
+        let mut doc = open(from);
+        for (command, to) in steps {
+            command(&mut doc);
+            assert_eq!(show(&doc), *to, "from {from:?}");
+        }
+    };
+    let list = "+ a\n+ b|\n+ c";
+    steps(list, &[(&numbers, "+ a\n\nb|\n\n2. c"), (&numbers, list)]);
+    let align = |a: Alignment| move |d: &mut Document| d.set_alignment(a).unwrap();
+    steps(
+        list,
+        &[
+            (
+                &align(Alignment::Center),
+                "+ a\n#align(center)[2. b|]\n3. c",
+            ),
+            (&align(Alignment::Left), list),
+        ],
+    );
+    let two = |d: &mut Document| (enter(d), enter(d)).0;
+    steps(
+        list,
+        &[
+            (&two, "+ a\n+ b\n\n|\n+ c"),
+            (&|d| typed("x")(d), "+ a\n+ b\n\nx|\n3. c"),
+            (&backspace, "+ a\n+ b\n\n|\n+ c"),
+        ],
+    );
+    // An inner list has numbers of its own.
+    let inner = |d: &mut Document| d.change_level(true).unwrap();
+    check(list, inner, "+ a\n  + b|\n+ c");
+}
+
+#[test]
+fn numbers_written_one_by_one_stay_in_order() {
+    let list = "1. a\n2. b|\n3. c";
+    check(list, enter, "1. a\n2. b\n3. |\n4. c");
+    check(list, |d| d.delete_block().unwrap(), "1. a\n2. |c");
+    check(
+        "1. a|\n2. b\n3. c",
+        |d| d.delete_block().unwrap(),
+        "1. |b\n2. c",
+    );
+    check(list, |d| d.move_block(false).unwrap(), "1. b|\n2. a\n3. c");
+    check(
+        list,
+        |d| d.duplicate_block().unwrap(),
+        "1. a\n2. b\n3. b|\n4. c",
+    );
+    check(
+        list,
+        |d| d.change_level(true).unwrap(),
+        "1. a\n   1. b|\n2. c",
+    );
+    check("4. a|\n+ b", |d| d.move_block(true).unwrap(), "4. b\n+ a|");
+    // Those that are not in order are left.
+    check("1. a\n1. b|\n1. c", enter, "1. a\n1. b\n2. |\n1. c");
+}
+
+#[test]
+fn rows_and_columns_of_the_selected_cells() {
+    let change = |c: TableChange| move |d: &mut Document| d.change_table(c).unwrap();
+    let table = |columns: usize, rows: &str| format!("#table(\n  columns: {columns},\n{rows}\n)");
+    let three = "  [a], [b[[],\n  [c], [d]]],\n  [e], [f],";
+    check(
+        &table(2, three),
+        change(TableChange::DeleteRow),
+        &table(2, "  [e], [f|],"),
+    );
+    check(
+        &table(2, three),
+        change(TableChange::RowAbove),
+        &table(
+            2,
+            "  [], [|],\n  [], [],\n  [a], [b],\n  [c], [d],\n  [e], [f],",
+        ),
+    );
+    check(
+        &table(2, three),
+        change(TableChange::RowBelow),
+        &table(
+            2,
+            "  [a], [b],\n  [c], [d],\n  [], [],\n  [], [|],\n  [e], [f],",
+        ),
+    );
+    check(
+        &table(3, "  [a[[], [b]]], [c],"),
+        change(TableChange::DeleteColumn),
+        &table(1, "  [c|],"),
+    );
+    check(
+        &table(2, "  [a[[], [b]]],"),
+        change(TableChange::DeleteColumn),
+        "|",
+    );
+}
+
+#[test]
+fn the_first_row_of_a_tall_cell_goes_away() {
+    let delete = |d: &mut Document| d.change_table(TableChange::DeleteRow).unwrap();
+    let table = |rows: &str| format!("#table(\n  columns: 2,\n{rows}\n)");
+    check(
+        &table("  table.cell(rowspan: 2)[a], [b|],\n  [d],"),
+        delete,
+        &table("  [a], [d|],"),
+    );
+    check(
+        &table("  [b|], table.cell(rowspan: 3, fill: red)[a],\n  [d],\n  [e],"),
+        delete,
+        &table("  [d|], table.cell(fill: red, rowspan: 2)[a],\n  [e],"),
+    );
+    // The last row leaves no empty line.
+    check(
+        &table("  [a], [b],\n  [c|], [d],"),
+        delete,
+        &table("  [a|], [b],"),
+    );
 }

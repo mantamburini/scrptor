@@ -39,7 +39,7 @@ The two list buttons, or **Format > Lists > Bulleted List** and **Numbered List*
 
 - **Enter** adds an item; on an empty one it goes up one level, or ends the list. After a description (`/ Term: words`) it starts a paragraph.
 - **Tab** moves the item, with everything nested in it, one level deeper; **Shift+Tab** moves it back. In **Format > Lists** they are **Move to a Deeper Level** and **Move Back a Level**.
-- **Number From…** in the same menu makes a numbered list start from another number, for example to go on with the one above after some text.
+- **Number From…** in the same menu makes a numbered list start from another number, for example to go on with the one above after some text. A list that is divided, by a paragraph or by an item without a number, goes on from where it was: **Number From…** starts it again from 1.
 
 Typst only allows an item to go deeper if there is another item above it at the same level.
 

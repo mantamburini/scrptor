@@ -4956,6 +4956,69 @@ impl Document {
     }
 
     pub fn change_table(&mut self, change: TableChange) -> Outcome {
+        let one = matches!(
+            change,
+            TableChange::Merge | TableChange::Split | TableChange::DeleteTable
+        );
+        let root = LinkedNode::new(self.source.root());
+        if let Some((table, _)) = self.area().filter(|_| !one)
+            && let Some((first, last)) = self.selected_cells(&root)
+        {
+            return self.change_lines(change, &table, first, last);
+        }
+        self.change_line(change)
+    }
+
+    /// As many rows or columns as those of the cells from one to another.
+    fn change_lines(
+        &mut self,
+        change: TableChange,
+        table: &tables::Table,
+        first: usize,
+        last: usize,
+    ) -> Outcome {
+        let (rows, columns) = table.area(first, last);
+        let (rows, columns) = (rows.start..rows.end.min(table.rows), columns);
+        let is_row = matches!(
+            change,
+            TableChange::RowAbove | TableChange::RowBelow | TableChange::DeleteRow
+        );
+        let lines = if is_row {
+            rows.clone()
+        } else {
+            columns.clone()
+        };
+        let place = match change {
+            TableChange::RowBelow => (rows.end - 1, columns.start),
+            TableChange::ColumnAfter => (rows.start, columns.end - 1),
+            _ => (rows.start, columns.start),
+        };
+        let cells = table.cells.iter().filter(|c| c.content.is_some());
+        let line = |(row, column): (usize, usize)| if is_row { row } else { column };
+        let mut near: Vec<_> = cells
+            .filter(|c| match is_row {
+                true => c.row == line(place),
+                false => c.column == line(place),
+            })
+            .collect();
+        near.sort_by_key(|c| (c.row.abs_diff(place.0), c.column.abs_diff(place.1)));
+        let caret = near.first().and_then(|c| c.content.as_ref());
+        let caret = caret.map(|c| c.end - 1).ok_or(Refusal::Merged)?;
+        let delete = matches!(change, TableChange::DeleteRow | TableChange::DeleteColumn);
+        let all = if is_row { table.rows } else { table.columns };
+        if delete && lines.len() == all {
+            return self.change_line(TableChange::DeleteTable);
+        }
+        self.as_one_step(|d| {
+            d.set_caret(caret, false);
+            for _ in lines {
+                d.change_line(change)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn change_line(&mut self, change: TableChange) -> Outcome {
         let root = LinkedNode::new(self.source.root());
         let (mut table, mut cell) = tables::at(&root, self.caret).ok_or(Refusal::Nothing)?;
         if change == TableChange::Merge
@@ -6787,6 +6850,7 @@ impl Document {
                 label_last,
                 unpaired,
                 single_paragraphs,
+                lists::numbers,
             ] {
                 let fixes = check(&self.source, &candidate, &changes);
                 caret = shift(caret, &fixes);
@@ -8376,6 +8440,14 @@ impl<'a> Changes<'a> {
         self.later
             .iter()
             .fold(start, |pos, fixes| shift(pos, fixes))
+    }
+
+    /// Where the letter that was at a place is now.
+    fn pushed(&self, pos: usize) -> usize {
+        let later = self.later.iter().map(Vec::as_slice);
+        std::iter::once(self.edits)
+            .chain(later)
+            .fold(pos, |pos, edits| shift_after(pos, edits))
     }
 
     /// Where a place of the old text is now.
