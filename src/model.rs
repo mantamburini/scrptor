@@ -959,6 +959,12 @@ impl Document {
     /// The word the caret is in the middle of. At its edges a format is for what is typed
     /// next.
     fn word_around(&self) -> Option<Range<usize>> {
+        // An address is one word, also at its slashes.
+        let root = LinkedNode::new(self.source.root());
+        let inside = |l: &LinkedNode| l.kind() == SyntaxKind::Link && l.range().end > self.caret;
+        if let Some(address) = before(&root, self.caret).filter(inside) {
+            return Some(address.range());
+        }
         self.word_at(self.caret)
             .filter(|word| word.start < self.caret && self.caret < word.end)
     }
@@ -6333,6 +6339,13 @@ impl Document {
                 let edit = Edit::new(caret..right.inner.start, "");
                 return self.commit(vec![edit], Some(caret), false);
             }
+            // Right before words that have it, it is the same text.
+            if let Some(right) =
+                starting_at(&root, pos).filter(|w| w.style == Some(style) && !w.inner.is_empty())
+            {
+                (self.caret, self.anchor) = (right.inner.start, right.inner.start);
+                return Ok(());
+            }
             if let Some(word) = self.word_around() {
                 return self.toggle_range(style, word);
             }
@@ -6377,6 +6390,19 @@ impl Document {
         let (mut close, mut open) = (String::new(), String::new());
         let (mut close_others, mut open_others) = (String::new(), String::new());
         let (mut end, mut found) = (pos, None);
+        // At the start of the words that have them there is nothing to end: what is typed
+        // goes before.
+        let mut first = pos;
+        while let Some(w) = opened_at(&root, first).filter(|w| !w.inner.is_empty()) {
+            if !chosen(&w, &text[w.outer.start..w.inner.start]) {
+                break;
+            }
+            first = w.outer.start;
+        }
+        if first < pos {
+            (self.caret, self.anchor) = (first, first);
+            return Ok(());
+        }
         for w in wrappers_at(&root, pos) {
             let (before, after) = (w.outer.start..w.inner.start, w.inner.end..w.outer.end);
             // Nothing more to say after the caret: it is enough to go out.

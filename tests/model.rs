@@ -5638,3 +5638,26 @@ fn a_list_made_titles_and_back() {
     doc.set_heading(0).unwrap();
     assert_eq!(doc.text(), "a\n\nb\n\nEnd");
 }
+
+#[test]
+fn a_format_ended_at_the_start_of_its_words() {
+    let ended = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.insert("x").unwrap();
+    };
+    check("*|b* c", ended, "x|#strong[b] c");
+    // Before them, instead, the words that are typed join them.
+    check("a |*b* c", ended, "a *x|b* c");
+    let clear = |d: &mut Document| {
+        d.clear_styles().unwrap();
+        d.insert("x").unwrap();
+    };
+    check("*|b* c", clear, "x|#strong[b] c");
+    let red = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    let mut doc = open("see https://|a.b now");
+    red(&mut doc);
+    assert_eq!(
+        doc.text(),
+        "see #text(fill: rgb(\"#ff0000\"))[https://a.b] now"
+    );
+}

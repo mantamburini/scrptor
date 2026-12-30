@@ -380,3 +380,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Letters deleted one after the other with Backspace or Delete come back with one Undo, a word at a time, as typed ones go: before, one Undo for each letter. |
 | 2026-12-30 | 1.4 | With more paragraphs selected the bar, Tab and the quote look at them, not at the line where the selection stops: before, Tab put a space in the selected items and the quote was put in another. |
 | 2026-12-30 | 1.4 | Items made titles have an empty line between them in the code. |
+| 2026-12-30 | 1.11 | Bold turned on right before bold words joins them, and turned off at their start leaves what is typed before them: no `**` next to other signs in the code. An address is one word for size and colour, also at its slashes. |
