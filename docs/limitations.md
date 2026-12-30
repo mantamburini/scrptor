@@ -16,6 +16,7 @@
 - If the error of Typst has no place in the document (rare), the last good page stays on screen until the text is corrected.
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
+- In a project of more files on pages with more columns, the up and down arrows can jump over a chapter that starts in the next column of the same page. A click reaches it.
 - Only tried on Linux, with text that runs from left to right.
 - The columns of a paragraph are not balanced: Typst fills the first down to the end of the page, and plans to change it. A column break divides them by hand.
 
@@ -34,3 +35,18 @@ Invented document with table of contents, notes and justified text; optimized bu
 The first layout takes about 0.6 s for 89 pages and 1.9 s for 294. The time grows with the length of the document because Typst, although it reuses the work already done, checks everything again after each change: about four fifths of the layout are its own.
 
 When a layout takes more than 40 ms, the paragraph being written is laid out alone and shown at once, and the rest of the page follows with the complete layout. This works in plain paragraphs that are all on one page: in headings, lists, tables, notes and paragraphs across two pages the letters appear with the complete layout. While the complete layout is on its way, the lines below the paragraph can be a little off if it became longer.
+
+### Projects of more files
+
+The same invented text of 267 pages, in one file and in a main file with ten chapters; each key is typed in the middle, one after the other, on an otherwise idle computer. These numbers are of the development build, slower than the one above, so they are only to be compared with each other.
+
+| Step | One file | Ten files |
+| --- | --- | --- |
+| First layout | 1876 ms | 1813 ms |
+| Text edit | 24 ms | 3 ms |
+| Layout and map | 372 ms | 313 ms |
+| Map of another file, when the caret goes there | | 18 ms |
+| Reading the project | | 54 ms |
+| Reading it again after a change | | 8 ms |
+
+A project is not slower than one file of the same length: Typst takes the chapters that did not change as they were, and the map is only of the file being written. With 80 pages a key takes 109 ms in one file and 87 in ten.
