@@ -39,11 +39,6 @@ modules:
     sources:
       - type: git
         url: https://github.com/mantamburini/scrptor.git
-        tag: v0.1.0
-        commit: 7543b62402e2797e933a029ad73a050916dfe81b
-      # The tag does not have it yet: to be removed with the next version.
-      - type: file
-        path: ../../data/io.github.mantamburini.Scrptor.metainfo.xml
-        dest: data
+        tag: v0.2.0
       # Generated from Cargo.lock: see packaging/README.md.
       - cargo-sources.json

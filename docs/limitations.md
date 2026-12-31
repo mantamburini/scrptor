@@ -22,7 +22,7 @@
 - An image, a bibliography or a folder with another name is not changed in the texts that use it: they are only listed. A folder that is given another name from outside, or thrown away, is empty in the panel until another one is opened.
 - A chapter that is included twice in the same book has its second copy changed with the first.
 - A screen reader gets the words of the page, not what is made by code: images, formulas and their descriptions. It is not told either which words are headings, or bold.
-- Only tried on Linux, with text that runs from left to right.
+- Only tried on Linux, on Arch Linux with GNOME, with text that runs from left to right.
 - The columns of a paragraph are not balanced: Typst fills the first down to the end of the page, and plans to change it. A column break divides them by hand.
 - A paragraph goes across all the columns of the page or stays in one: Typst has nothing for two columns out of three. It goes to the top of its page, not in the middle of the text. Notes are refused there, because Typst shows their number and loses their text.
 
@@ -57,7 +57,7 @@ Another invented document, with numbered headings, a table of contents, notes, c
 | Text edit | 4 ms | 11 ms |
 | Preview: paragraph, also with notes, citations, references, formulas, links | 10-13 ms | 17-20 ms |
 | Preview: note, list, quote, table, heading | 11-14 ms | not measured |
-| Complete layout, what one waited for before outside plain paragraphs | 90-150 ms | 340-370 ms |
+| Complete layout | 90-150 ms | 340-370 ms |
 
 In the real window, on 144 pages, a key every 80 ms or so in a paragraph with a note, in the note, in a paragraph with a citation and in a list: every letter had its preview, 8-14 ms after the key and at most 53; the complete layout took about 360. No letter was lost. With nothing to do the program uses 0.2 % of a processor.
 
@@ -65,16 +65,16 @@ In the real window, on 144 pages, a key every 80 ms or so in a paragraph with a 
 
 The same document of 144 pages in the real window, in a paragraph with a note, a key every 80 ms: `cargo run --example memory` does the same work without a window. Development build, 31 December 2026.
 
-| Moment | Before | Now |
-| --- | --- | --- |
-| Just opened | 575 MB | 508 MB |
-| After 60 keys | 2964 MB | 880 MB |
-| After 500 keys | 3027 MB | 906 MB |
-| After a pause of two seconds | 3027 MB | 633 MB |
-| Preview of a letter, median and longest | 10 and 53 ms | 10 and 35 ms |
-| Complete layout, median and longest | 260 and 370 ms | 265 and 364 ms |
+| Moment | Memory |
+| --- | --- |
+| Just opened | 508 MB |
+| After 60 keys | 880 MB |
+| After 500 keys | 906 MB |
+| After a pause of two seconds | 633 MB |
 
-Typst keeps the results of its last layouts, to find again what does not change, and on such a document each one adds more than 200 MB: only those of the last layout are kept now, instead of ten. What is left is what the last layout needs, the pages with their map, the fonts and the window. In a pause the memory that is free but still held goes back to the system.
+Meanwhile the preview of a letter took 10 ms, at most 35, and the complete layout 265 ms, at most 364.
+
+Typst keeps the results of its last layouts, to find again what does not change, and on such a document each one adds more than 200 MB: only those of the last layout are kept. What is left is what the last layout needs, the pages with their map, the fonts and the window. In a pause the memory that is free but still held goes back to the system.
 
 On 250 pages it is 780 MB just opened and while scrolling, up to 1.4 GB after a layout and some zooms, 940 MB after a pause. The wheel, slow or fast, never met a page not yet drawn; after Ctrl+End the last page was white for up to 0.6 seconds, and a new zoom was sharp after 75 ms.
 

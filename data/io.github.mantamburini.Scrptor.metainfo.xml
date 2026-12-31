@@ -19,11 +19,12 @@
       <li>Headings, formats, fonts, colours, lists, quotes and columns</li>
       <li>Tables with merged cells, images, captions, footnotes and formulas</li>
       <li>Table of contents, cross-references, bibliography and an outline with sections to drag</li>
+      <li>Books with a file for each chapter, and the files of a folder beside the page</li>
       <li>Paper, margins, headers and footers, and templates to start from</li>
       <li>Find and replace, spelling, PDF and printing</li>
     </ul>
     <p>Code that the editor does not know is shown on the page and stays in the file as it was. A panel shows the code to those who want to see it.</p>
-    <p>This is a first version, and defects are still found: keep a copy of the documents that matter. All the code of Scrptor, with its documentation, was written by an AI, directed by a person; the project page tells how it is made and checked.</p>
+    <p>The program is young, and defects are still found: keep a copy of the documents that matter. All the code of Scrptor, with its documentation, was written by an AI, directed by a person; the project page tells how it is made and checked.</p>
   </description>
 
   <launchable type="desktop-id">io.github.mantamburini.Scrptor.desktop</launchable>
@@ -55,6 +56,10 @@
       <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/code.png</image>
     </screenshot>
     <screenshot>
+      <caption>A folder with a book, its files and its outline</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/folder.png</image>
+    </screenshot>
+    <screenshot>
       <caption>A formula, seen on the page while it is written</caption>
       <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/formula.png</image>
     </screenshot>
@@ -80,8 +85,21 @@
   </recommends>
 
   <releases>
+    <release version="0.2.0" date="2026-12-31">
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
+      <description>
+        <p>Books in more files, folders, and many repairs in how one writes.</p>
+        <ul>
+          <li>A book with a file for each chapter, written on its pages</li>
+          <li>The files of a folder beside the page, and Go to File</li>
+          <li>Menus in a clearer order, a title over the columns, hyphenation, lines selected from the margin</li>
+          <li>Use from the keyboard alone and with a screen reader</li>
+          <li>Safer saving and recovery, less memory and quicker keys in long documents</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-30">
-      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.1.0/CHANGELOG.md</url>
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
       <description>
         <p>First version, for Linux, in English and Italian.</p>
         <ul>

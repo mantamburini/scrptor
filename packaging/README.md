@@ -11,7 +11,7 @@ makepkg --syncdeps            # about ten minutes, without installing
 makepkg --printsrcinfo > .SRCINFO   # after each change to the PKGBUILD
 ```
 
-For a new version: change `pkgver`, put `pkgrel` back to 1, write the new sum with `updpkgsums` (from `pacman-contrib`) or `makepkg -g`, and generate `.SRCINFO` again.
+For a new version: change `pkgver`, put `pkgrel` back to 1, write the new sum with `updpkgsums` (from `pacman-contrib`) or `makepkg -g`, and generate `.SRCINFO` again. The sum can only be made when the tag is on GitHub: until then it is `SKIP`, which checks nothing and must not be published.
 
 ## Flatpak
 
@@ -32,4 +32,4 @@ flatpak-builder --user --install-deps-from=flathub --install --force-clean build
 flatpak run io.github.mantamburini.Scrptor
 ```
 
-For a new version: change `tag` and `commit`, generate the list again, and check that the runtime is still the [latest of GNOME](https://release.gnome.org/calendar/).
+For a new version: change `tag`, add its `commit`, generate the list again, and check that the runtime is still the [latest of GNOME](https://release.gnome.org/calendar/).

@@ -4,7 +4,7 @@ What is needed to build the program, to try a change and to find the right file.
 
 ## Building
 
-The requirements are in the [README](../README.md#quick-start).
+The requirements are in the [README](../README.md#build-and-install).
 
 ```bash
 cargo build                # development build: also takes pictures of the window for the tests
@@ -21,7 +21,6 @@ cargo run -- document.typ
 | `src/model.rs` | text, caret, selection, undo, clipboard, headings |
 | `src/settings.rs` | settings of the document: reads and changes the `#set` rules |
 | `src/images.rs` | copies images next to the document |
-| `src/files.rs` | mark and ends of line of a file, to write it back as it was |
 | `src/model/raw.rs` | code written on the page, which has rules of its own |
 | `src/model/arrange.rs` | paragraphs, items and rows of tables in order, paragraphs made one |
 | `src/model/moving.rs` | paragraphs moved, duplicated and deleted |
@@ -40,9 +39,10 @@ cargo run -- document.typ
 | `src/templates.rs`, `templates/` | templates for new documents, one folder for each language |
 | `src/universe.rs` | list of Typst Universe, search, instructions of the packages |
 | `src/spelling.rs` | wrong words, suggestions, words of the user; the `spellbook` library reads Hunspell dictionaries |
-| `src/quick.rs` | preview of the paragraph being written, for long documents |
+| `src/quick.rs`, `src/quick/` | preview of what is being written, for long documents |
 | `data/` | icon, menu entry, file type, installation for the user |
-| `src/files.rs` | reading and writing files: version, ends of line, nothing lost if the disk is full |
+| `src/files.rs` | reading and writing files: version, mark and ends of line, nothing lost if the disk is full |
+| `src/folder.rs` | the folder that is open: what is shown of it, how files are found, how it was left |
 | `src/recovery.rs` | safety copies of what is not saved |
 | `src/remembered.rs` | last files opened, size of the window |
 | `src/reading.rs` | words of the document for screen readers |
@@ -52,6 +52,8 @@ cargo run -- document.typ
 | `src/engine.rs`, `src/world.rs` | Typst compiler, fonts, files |
 | `src/bin/scrptor/` | GTK interface |
 | `src/bin/scrptor/window/project.rs` | the files of a project in a window: which one is active, saving, undo and search in all |
+| `src/bin/scrptor/window/folder.rs`, `src/bin/scrptor/file_tree.rs`, `src/bin/scrptor/go_to_file.rs` | the folder of a window, the tree of its files, Go to File |
+| `src/bin/scrptor/menus.rs` | the menu bar and the menu of the right button |
 | `src/bin/scrptor/on_disk.rs` | the file of a text: version, shape, safety copy, reading and writing |
 | `data/style.css`, `data/icons/` | style and icons of the interface; `build.rs` puts them in the program |
 | `src/bin/scrptor/code_colors.rs` | colours of the code panel, only for the lines that are seen |
@@ -71,6 +73,9 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/layout.rs` | the page made by Typst, and the way from a click to the text and back |
 | `tests/editing.rs` | random sequences of commands, against what a writer expects |
 | `tests/formats.rs` | formats put on any selection and taken away again: page, state and code |
+| `tests/project.rs`, `tests/folder.rs` | books in more files, folders |
+| `tests/quick.rs` | the preview, which has to be like the page that follows |
+| `tests/memory.rs` | how much Typst keeps of its layouts |
 | `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/files.rs`, `tests/recovery.rs`, `tests/remembered.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
 | `tests/reading.rs` | the words that a screen reader gets |
 | `tests/gui/drive.py` | keys and mouse on the real window |

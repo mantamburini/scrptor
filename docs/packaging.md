@@ -1,6 +1,6 @@
 # Packaging
 
-What the packages of Scrptor contain and what is still open. How to build them is in [packaging/README.md](../packaging/README.md). None is published yet.
+What the packages of Scrptor contain and what is still open. How to build them is in [packaging/README.md](../packaging/README.md). None is published yet: the package for the AUR and a `.flatpak` file on the page of the releases come after version 0.2.0.
 
 | File | Purpose |
 | --- | --- |
@@ -18,7 +18,7 @@ At each version a `<release>` is added at the top of the list, and the addresses
 appstreamcli validate --no-net data/io.github.mantamburini.Scrptor.metainfo.xml
 ```
 
-The tag `v0.1.0` does not have the description, which came later: the package for the AUR leaves it out, the Flatpak takes it from the folder of the project. From the next tag it is in its place.
+The pictures are taken from the tag: they are seen only when it is on GitHub.
 
 ## Sandbox of Flatpak
 
@@ -35,7 +35,7 @@ These come from reading the code and the files of the GNOME 51 runtime; no Flatp
 | Local packages (`@local`) in `~/.local/share/typst` | not found: the folder of the data is another one |
 | Safety copies, recent files, words of the user | in `~/.var/app/io.github.mantamburini.Scrptor/data/scrptor`, apart from those of a program built from the source |
 
-To do without the permission for the home, the program would have to open a folder instead of a file, which fits the projects of more files in the [roadmap](roadmap.md).
+To do without the permission for the home, the document would have to be opened with its folder, as File > Open Folder does. It has not been tried in the sandbox.
 
 ## Flathub
 
