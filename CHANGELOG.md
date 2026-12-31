@@ -11,6 +11,9 @@
 - Deleting from a paragraph into a quote or a title across the page joins the words that are left.
 - Emptying an item or a title that others refer to no longer stops the page.
 - Delete under a figure takes away the first letter that follows; at the end of a caption or of a box it goes on to what follows, and only a second press deletes. Before, nothing happened.
+- **Long documents and books.** The first letter after going to another place or to another chapter is seen at once: it took up to half a second. A page far away, as after Ctrl+End, is no longer white while the document is laid out again.
+- **Tables.** The border of a column stops at the longest word of the column that gets narrower: words no longer stick out of it.
+- **Folders.** A file that was open before keeps its place in the panel, and its caret, when it gets another name. If another program takes away the file that is open, the window says so at once, and saving writes it again also when its folder went away.
 
 ## 0.2.0 (31 December 2026)
 

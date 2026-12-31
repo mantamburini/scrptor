@@ -5639,7 +5639,7 @@ impl Document {
     /// Moves the border of a column by some points.
     pub fn carry_border(&mut self, border: &Border, by: f32) -> Outcome {
         let table = self.bordered_table(border).ok_or(Refusal::Nothing)?;
-        self.replace_in_table(table.carry_border(&border.widths, border.column, by))
+        self.replace_in_table(table.carry_border(&border.widths, border.column, border.limit(by)))
     }
 
     /// Makes the column at the left of a border as wide as its words.

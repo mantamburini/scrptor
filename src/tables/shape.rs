@@ -206,7 +206,8 @@ impl Table {
     }
 
     /// Moves by `by` points the border at the right of a column. `widths` are those of the
-    /// columns on the page. The others stay as they are.
+    /// columns on the page. The others stay as they are. How far it can go is said by
+    /// [`crate::map::Border::limit`].
     pub fn carry_border(&self, widths: &[f32], column: usize, by: f32) -> Vec<Replacement> {
         let mut codes: Vec<String> = (0..self.columns)
             .map(|i| self.width(i).to_owned())
@@ -214,9 +215,6 @@ impl Table {
         let share = |code: &str| code.strip_suffix("fr").and_then(|n| n.parse::<f32>().ok());
         let length = |points: f32| format!("{}cm", short(points * 2.54 / 72.0, 10.0));
         let next = column + 1;
-        let least = 14.0;
-        let most = widths.get(next).map_or(f32::MAX, |w| w - least);
-        let by = by.clamp((least - widths[column]).min(0.0), most.max(0.0));
         let left = widths[column] + by;
         match (share(&codes[column]), codes.get(next).map(|c| share(c))) {
             // They divide in another way the same part of the page.
