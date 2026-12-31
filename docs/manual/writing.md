@@ -29,7 +29,7 @@ The signs of Typst work while typing, and only those: the ones of Markdown (`#`,
 
 ### Headings and empty lines
 
-- **Backspace at the start of a heading or item:** turns it into normal text. If there is an empty line above, that goes away first.
+- **Backspace at the start of a heading or item:** turns it into normal text; an item inside another goes up one level first. If there is an empty line above, that goes away first.
 
 What is inserted on an empty line, such as a table of contents, a table or an image, takes its place, also if the line has the style of a heading.
 
@@ -42,6 +42,8 @@ If Typst refuses a piece of code, the page shows **⚠** in its place and the st
 ## Selecting
 
 With the mouse, by dragging, with a double click on the word or a triple click on the paragraph; if the button stays down after a double or a triple click, the selection goes on word by word or paragraph by paragraph, and near the edges of the window the page scrolls; from the keyboard, with Shift and the arrows. Delete and Backspace remove the selection, new text replaces it.
+
+In the **left margin**, where the pointer is an arrow, a click selects the line beside it, or the row of a table; dragging there selects more lines, two clicks the paragraph and three all the text.
 
 What is made by code, such as the words of `#lorem(100)` or a formula, is selected as a whole: a selection that starts from it or gets to it has all of it, and can go on over the paragraphs around.
 

@@ -58,6 +58,13 @@ enum Move {
         extend: bool,
         clicks: i32,
     },
+    /// In the margin: the line beside, more of them, or its paragraph.
+    Beside {
+        x: f64,
+        y: f64,
+        extend: bool,
+        clicks: i32,
+    },
     Vertical {
         down: bool,
         /// Only one line, or as many as are seen at once.
@@ -1460,6 +1467,12 @@ impl Editor {
             y,
             extend: false,
             ..
+        }
+        | Move::Beside {
+            x,
+            y,
+            extend: false,
+            ..
         } = action
             && let Some((page, px, py)) = self.view.page_at(x, y)
         {
@@ -1551,6 +1564,27 @@ impl Editor {
                         return;
                     }
                     None => {}
+                }
+            }
+            Move::Beside {
+                x,
+                y,
+                extend,
+                clicks,
+            } => {
+                let Some(line) = self.line_beside(&doc, x, y) else {
+                    return;
+                };
+                self.hand.on_object.set(false);
+                let from = doc.anchor()..doc.anchor();
+                match clicks {
+                    _ if extend => doc.select_between(&from, &line),
+                    1 => doc.select_between(&line, &line),
+                    2 => {
+                        doc.set_caret(line.start, false);
+                        doc.select_paragraph();
+                    }
+                    _ => doc.select_all(),
                 }
             }
             Move::Vertical {

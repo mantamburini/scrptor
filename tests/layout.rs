@@ -1005,3 +1005,57 @@ fn the_caret_before_a_note_after_a_space() {
     let line = spot(&mut engine, &doc);
     assert_eq!((place.page, place.top), (line.page, line.top));
 }
+
+#[test]
+fn the_margin_selects_the_line_beside() {
+    let mut engine = Engine::new(None);
+    let words = "Many words for the lines, one after the other. ".repeat(5);
+    let text = format!(
+        "{words}\n\n#align(center)[Title]\n\n- An item with $x^2$ and a note#footnote[Small.]\n\n#table(\n  columns: 2,\n  [a], [b \\\n  c],\n  [d], [e],\n)\n\n#lorem(3)\n\nEnd"
+    );
+    let doc = Document::new(&text);
+    let layout = engine.layout(&doc).unwrap();
+    let map = &layout.map;
+    let line = |place: usize, lines: f32| {
+        let spot = map.locate(&text, place, None).unwrap();
+        let y = (spot.top + spot.bottom) / 2.0 + lines * 17.0;
+        let around = |place| doc.text_around_place(place);
+        let line = map.line_beside(
+            &text,
+            0,
+            (30.0, y),
+            around,
+            |c| doc.is_object(c),
+            |end| doc.after_notes(end),
+        );
+        let line = doc.whole_row(line.expect("a line"));
+        text[line].to_owned()
+    };
+    let at = |words: &str| text.find(words).unwrap();
+    // The first lines of a paragraph, with the space where they are broken.
+    let first = line(0, 0.0);
+    assert!(words.starts_with(&first) && first.ends_with(' ') && first.len() > 60);
+    let second = line(0, 1.0);
+    assert!(words[first.len()..].starts_with(&second), "{second}");
+    assert_eq!(line(at("Title"), 0.0), "Title");
+    assert_eq!(
+        line(at("An item"), 0.0),
+        "An item with $x^2$ and a note#footnote[Small.]"
+    );
+    assert_eq!(line(at("Small."), 0.0), "Small.");
+    // A row of a table has all its cells.
+    assert_eq!(line(at("c],"), 0.0), "a], [b \\\n  c");
+    assert_eq!(line(at("e],"), 0.0), "d], [e");
+    let boxed = map
+        .cells(0)
+        .iter()
+        .find(|c| text[c.range.clone()].contains("lorem(3)"));
+    let middle = boxed.map(|c| (c.top + c.bottom) / 2.0).expect("the words");
+    let around = |place| doc.text_around_place(place);
+    let object = |c: &std::ops::Range<usize>| doc.is_object(c);
+    let line = map.line_beside(&text, 0, (30.0, middle), around, object, |end| end);
+    assert!(text[line.unwrap()].ends_with("lorem(3)"));
+    // The margin is at the left of the text, and not close to its letters.
+    assert!(map.in_margin(0, 40.0, 70.8) && !map.in_margin(0, 68.0, 70.8));
+    assert!(!map.in_margin(0, 40.0, 20.0));
+}

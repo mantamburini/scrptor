@@ -1813,6 +1813,52 @@ def whole_screen(session: Session) -> None:
         program.wait(5)
 
 
+def margin(session: Session) -> None:
+    """A click in the left margin selects the line, dragging more, two clicks the paragraph."""
+    document = OUT / "margin.typ"
+    words = "Many words for the lines, one after the other. " * 5
+    text = f"{words.strip()}\n\nSecond one here.\n\n#table(\n  columns: 2,\n  [a], [b],\n  [c], [d],\n)\n\nEnd.\n"
+    document.write_text(text)
+    program = session.start(document)
+
+    def left(name: str) -> str:
+        """What is left after what is selected goes away, and comes back."""
+        session.picture(program, f"margin-{name}.png")
+        session.key("Delete")
+        time.sleep(0.4)
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        after = document.read_text()
+        session.key("Control_L", "z")
+        time.sleep(0.4)
+        return after
+
+    try:
+        session.click(220, 210)
+        after = left("line")
+        assert after.startswith("words for") and after.count("Many") == 2, after
+        session.drag((220, 210), (230, 229))
+        after = left("lines")
+        assert after.count("Many words") < 2 and "Second" in after, after
+        # Up again, from a line to the one above.
+        session.drag((220, 285), (500, 210))
+        after = left("up")
+        assert "Many" not in after and "Second" not in after and "[a]" in after, after
+        session.double_click(220, 229)
+        after = left("paragraph")
+        assert "Many" not in after and "Second" in after, after
+        # On the selection, the right button keeps it.
+        session.click(220, 210)
+        session.click(215, 212, 0x111)
+        session.key("Escape")
+        assert left("menu").count("Many") == 2, "the selection was lost"
+        session.double_click(220, 229, times=3)
+        assert not left("all").strip(), "not all of it"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def mouse_gestures(session: Session) -> None:
     """Words carried, selected by double click and dragging, pasted with the middle button."""
     document = OUT / "gestures.typ"
@@ -3946,7 +3992,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

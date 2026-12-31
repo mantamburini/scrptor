@@ -4,7 +4,12 @@ use std::ops::Range;
 
 use typst::syntax::LinkedNode;
 
-use super::{Copied, Document, Edit, Outcome, Refusal, blocks, is_figure, opened_at, starting_at};
+use super::{
+    Copied, Document, Edit, Outcome, Refusal, blocks, code_around, is_figure, opened_at,
+    starting_at,
+};
+use crate::syntax::after;
+use crate::tables;
 
 impl Document {
     /// Selects from the word or the paragraph `origin` to the one at `pos`, whole.
@@ -19,6 +24,36 @@ impl Document {
             true => (origin.end, piece.start),
             false => (origin.start, piece.end.max(origin.end)),
         };
+    }
+
+    /// The end of the notes that follow a place at once.
+    pub fn after_notes(&self, mut pos: usize) -> usize {
+        let root = LinkedNode::new(self.source.root());
+        loop {
+            let rest = &self.text()[pos..];
+            let code = pos + rest.len() - rest.trim_start_matches(['*', '_']).len();
+            let note =
+                after(&root, code + 1).filter(|_| self.text()[code..].starts_with("#footnote["));
+            match note.and_then(|leaf| code_around(&leaf)) {
+                Some(note) if note.end > pos => pos = note.end,
+                _ => return pos,
+            }
+        }
+    }
+
+    /// What a click in the margin selects beside a line: in a table, all of its row.
+    pub fn whole_row(&self, line: Range<usize>) -> Range<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let Some((table, cell)) = tables::at(&root, line.start) else {
+            return line;
+        };
+        let row = table.cells[cell].row;
+        let words = table.cells.iter().filter(|c| c.row == row);
+        let mut words = words.filter_map(|c| c.content.as_ref());
+        match (words.next(), words.next_back()) {
+            (Some(first), Some(last)) => first.start + 1..last.end - 1,
+            _ => line,
+        }
     }
 
     /// Carries the selection to `target`, or leaves it and puts a copy there. The spaces

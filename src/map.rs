@@ -565,6 +565,75 @@ impl PageMap {
         }
     }
 
+    /// Whether a point is in the white at the left of a page, where the lines are selected.
+    /// `margin` is how wide the document says it is: a template can have another, and then
+    /// the text tells.
+    pub fn in_margin(&self, page: usize, x: f32, margin: f32) -> bool {
+        // Close to the first letter a click is for the letter.
+        const NEAR: f32 = 5.0;
+        let cells = self.cells(page).iter();
+        let text = cells.map(|c| c.x0).fold(margin, f32::min);
+        x < text - NEAR
+    }
+
+    /// The line beside a point of the margin: its text with the space at its end, or all
+    /// of what some code makes, if `object` says that it can be selected. `part` gives the
+    /// text around a place, because a line does not go out of a cell or of a note, and
+    /// `notes` the end of the notes after one: their numbers are not in the map.
+    pub fn line_beside(
+        &self,
+        text: &str,
+        page: usize,
+        (x, y): (f32, f32),
+        part: impl Fn(usize) -> Range<usize>,
+        object: impl Fn(&Range<usize>) -> bool,
+        notes: impl Fn(usize) -> usize,
+    ) -> Option<Range<usize>> {
+        let apart = |top: f32, bottom: f32| (top - y).max(y - bottom).max(0.0);
+        let column = self.column_under(page, x, y);
+        let cells = self.cells(page).iter().filter(|c| !c.copy);
+        let cells = cells.filter(|c| column.is_none_or(|column| c.column == column));
+        let nearest = cells
+            .clone()
+            .filter(|c| c.editable && !c.aside)
+            .min_by(|a, b| {
+                let far = |c: &Cell| (apart(c.top, c.bottom), c.x0);
+                far(a).partial_cmp(&far(b)).expect("finite")
+            });
+        let thing = self.reached(text, page, (x, y), &object);
+        if let Some(code) = thing.filter(|code| !code.is_empty()) {
+            let near = |[_, top, _, bottom]: [f32; 4]| apart(top, bottom);
+            let far = self.object(page, &code).map_or(f32::MAX, near);
+            if nearest.is_none_or(|c| far < apart(c.top, c.bottom)) {
+                return Some(code);
+            }
+        }
+        let first = nearest?;
+        let part = part(first.range.start);
+        let on_line = |c: &&Cell| {
+            let (a, b) = (c.middle(), first.middle());
+            c.top <= b && b <= c.bottom || first.top <= a && a <= first.bottom
+        };
+        let inside = |c: &&Cell| part.start <= c.range.start && c.range.end <= part.end;
+        let (mut start, mut end) = (first.range.start, first.range.end);
+        for cell in cells.clone().filter(inside).filter(on_line) {
+            // A formula or a note in the line is part of it.
+            if cell.editable || object(&cell.range) && !cell.range.contains(&first.range.start) {
+                start = start.min(cell.range.start);
+                end = end.max(cell.range.end);
+            }
+        }
+        end = notes(end);
+        // Only that of a line that goes on: it is not seen.
+        let space = cells.filter(|c| c.editable && c.range.start == end);
+        let space = space.map(|c| c.range.clone()).next();
+        let space = space.filter(|s| {
+            let blank = |t: &str| !t.is_empty() && t.chars().all(char::is_whitespace);
+            text.get(s.clone()).is_some_and(blank)
+        });
+        Some(start..space.map_or(end, |s| s.end))
+    }
+
     /// The column at a point, if the page has more than one.
     fn column_under(&self, page: usize, x: f32, y: f32) -> Option<usize> {
         let cells = self.cells(page);
