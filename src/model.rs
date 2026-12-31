@@ -374,13 +374,25 @@ impl Document {
                 empty = Some(w.outer);
             }
         }
-        let Some(empty) = raw.map(|raw| raw.outer).or(empty) else {
-            return target;
+        let empty = raw.map(|raw| raw.outer).or(empty);
+        let place = empty.clone().unwrap_or(self.caret..self.caret);
+        // A label needs something to be of, or the references to it do not compile.
+        let bare = starts_line(&root, place.start)
+            || before(&root, place.start)
+                .is_some_and(|l| is_marker(l.kind()) || marker_before(&root, &l).is_some());
+        let keep = bare && label_alone(&root, place.end);
+        let (empty, mark) = match empty {
+            Some(empty) => (empty, if keep { EMPTY_LINE } else { "" }),
+            None if keep => (place, EMPTY_LINE),
+            None => return target,
         };
         // What is around can change too: the place goes along with it.
         let (caret, anchor) = (self.caret, self.anchor);
         (self.caret, self.anchor) = (target, target);
-        if self.commit(vec![Edit::new(empty, "")], None, false).is_ok() {
+        if self
+            .commit(vec![Edit::new(empty, mark)], None, false)
+            .is_ok()
+        {
             return self.caret;
         }
         (self.caret, self.anchor) = (caret, anchor);
@@ -1050,6 +1062,15 @@ impl Document {
 
     fn word_at(&self, pos: usize) -> Option<Range<usize>> {
         let text = self.text();
+        // A reference is one word, with its sign.
+        let root = LinkedNode::new(self.source.root());
+        let reference = [before(&root, pos), after(&root, pos)]
+            .into_iter()
+            .flatten()
+            .find(|l| l.kind() == SyntaxKind::RefMarker);
+        if let Some(leaf) = reference {
+            return Some(leaf.range());
+        }
         let wordy = |c: char| c.is_alphanumeric();
         let start = pos
             - text[..pos]
@@ -1073,6 +1094,10 @@ impl Document {
             Some(line) => line.end,
             None => from,
         };
+        // Under a table or a formula the caret is seen before the words already.
+        if let Some(words) = words_below(&root, pos) {
+            pos = words;
+        }
         // Where the code we are in is seen from: inside it, once entered.
         let mut origin = from;
         loop {
@@ -1344,6 +1369,11 @@ impl Document {
                         }
                         return pos;
                     }
+                    // Seen in the same place as the end of the table or formula above.
+                    if ends_alone(&root, start) {
+                        pos = start;
+                        continue;
+                    }
                     return start;
                 }
                 SyntaxKind::Space | SyntaxKind::Parbreak | SyntaxKind::Linebreak => pos = start,
@@ -1519,6 +1549,18 @@ impl Document {
         {
             self.caret += 1;
             self.anchor = self.caret;
+        }
+        // Nor does it go before one that starts the line: the words are under it.
+        let mut pos = self.caret;
+        while starts_line(&root, pos)
+            && let Some(comment) = after(&root, pos)
+                .filter(|l| l.offset() == pos && l.kind() == SyntaxKind::LineComment)
+            && self.text()[comment.range().end..].starts_with('\n')
+        {
+            pos = comment.range().end + 1;
+        }
+        if pos > self.caret && after(&root, pos).as_ref().is_some_and(is_textual) {
+            (self.caret, self.anchor) = (pos, pos);
         }
     }
 
@@ -2331,7 +2373,7 @@ impl Document {
             let place = name == "place" && !text[call.start..content.start].contains("scope");
             let below = text[call.end..].trim_start();
             let start = text.len() - below.len();
-            if place || !text[origin..content.end].trim().is_empty() || below.is_empty() {
+            if place || !self.ends_words(origin, content.end) || below.is_empty() {
                 continue;
             }
             if text[call.end..start].contains('\n') {
@@ -2370,6 +2412,44 @@ impl Document {
             ],
         };
         Some(self.commit(edits, Some(origin), false))
+    }
+
+    /// Whether between `pos` and `end` there are only closed formats and a label.
+    fn ends_words(&self, pos: usize, end: usize) -> bool {
+        let root = LinkedNode::new(self.source.root());
+        let mut last = pos;
+        while let Some(w) = closed_at(&root, last).filter(|w| w.outer.end > last) {
+            last = w.outer.end;
+        }
+        if let Some(tail) = label_to_pass(&root, last) {
+            last = tail.end.max(last);
+        }
+        last <= end && self.text()[last..end].trim().is_empty()
+    }
+
+    /// After the formats that end at `pos`.
+    fn past_formats(&self, root: &LinkedNode, mut pos: usize) -> usize {
+        while let Some(w) = closed_at(root, pos).filter(|w| self.is_format(w)) {
+            pos = w.outer.end;
+        }
+        pos
+    }
+
+    /// Delete with nothing to join: the caret goes to the words at `next`, or the table or
+    /// the like that starts after `end` is selected. A second key deletes there.
+    fn go_below(&mut self, end: usize, next: usize) -> Outcome {
+        let below = self.text()[end..].trim_start();
+        let start = self.text().len() - below.len();
+        let root = LinkedNode::new(self.source.root());
+        let alone = below.starts_with('#')
+            && after(&root, start + 1)
+                .and_then(|l| ancestor_call(&l, start + 1))
+                .is_some_and(|c| is_block_call(&c) && !call_name_is(&c, "quote"));
+        if alone {
+            return self.select_code(start);
+        }
+        (self.caret, self.anchor) = (next, next);
+        Ok(())
     }
 
     /// The paragraph under a quote joins it, as Delete does from its end. Text in columns
@@ -2541,7 +2621,26 @@ impl Document {
             return outcome;
         }
         let origin = self.caret;
+        // Right under a table or a figure the caret is seen before the words that follow.
+        let below = words_below(&LinkedNode::new(self.source.root()), origin);
+        if let Some(words) = below {
+            (self.caret, self.anchor) = (words, words);
+            return self.delete_next();
+        }
         let mut next = self.neighbour(true);
+        // The label of an empty line is not seen: it does not go away by accident.
+        let root = LinkedNode::new(self.source.root());
+        if let Some(line) = empty_line(&root, origin)
+            && label_alone(&root, line.end)
+        {
+            let label = after(&root, skip_spaces(self.text(), line.end));
+            let end = label.map_or(line.end, |l| l.range().end);
+            let next = self.step_right(end);
+            return match next > end {
+                true => self.go_below(end, next),
+                false => Err(Refusal::Nothing),
+            };
+        }
         // The space before the sign of a line break is part of the break.
         let sign = after(
             &LinkedNode::new(self.source.root()),
@@ -2554,7 +2653,13 @@ impl Document {
         }
         if next == origin {
             // A note that ends the document.
-            return self.select_code(origin).map_err(|_| Refusal::Nothing);
+            self.select_code(origin).map_err(|_| Refusal::Nothing)?;
+            // What is before the caret is for Backspace.
+            if self.anchor < origin {
+                (self.caret, self.anchor) = (origin, origin);
+                return Err(Refusal::Nothing);
+            }
+            return Ok(());
         }
         // A hard space alone in a caption, a cell or a note is a letter like the others.
         let root = LinkedNode::new(self.source.root());
@@ -2565,7 +2670,8 @@ impl Document {
         {
             return self.remove(line);
         }
-        // What is under a figure does not come in its caption.
+        // What is under a figure or a box does not come in its words.
+        let boxes = ["block", "pad", "rect", "square", "circle", "ellipse"];
         let mut node = before(&LinkedNode::new(self.source.root()), origin);
         while let Some(n) = node {
             node = n.parent().cloned();
@@ -2577,13 +2683,24 @@ impl Document {
                 .filter(|p| p.kind() == SyntaxKind::Named)
                 .or(Some(&n));
             let call = args.and_then(|a| a.parent()?.parent());
-            if call.is_some_and(|c| is_block_call(c) && !call_name_is(c, "quote")) {
-                return Err(Refusal::Nothing);
+            if let Some(call) = call.filter(|c| {
+                is_block_call(c) && !call_name_is(c, "quote")
+                    || boxes.iter().any(|name| call_name_is(c, name))
+            }) {
+                let end = call.range().end;
+                if tables::at(&root, origin).is_some()
+                    || !self.text()[end..next.max(end)].contains('\n')
+                {
+                    return Err(Refusal::Nothing);
+                }
+                return self.go_below(end, next);
             }
         }
         // The paragraph under a quote joins it.
         if let Some((quote, content)) = self.call_around("quote")
-            && self.text()[origin..content.end].trim().is_empty()
+            && let words_end = self.past_formats(&LinkedNode::new(self.source.root()), origin)
+            && words_end <= content.end
+            && self.text()[words_end..content.end].trim().is_empty()
             && quote.end <= next
         {
             let root = LinkedNode::new(self.source.root());
@@ -2594,16 +2711,10 @@ impl Document {
                 let below = blocks(self.text(), markup, &(start..start));
                 below.into_iter().find(|b| b.start == start)
             });
-            let simple = |b: &Block| {
-                let call = after(&root, b.start + 1).and_then(|l| ancestor_call(&l, b.start + 1));
-                let statement =
-                    after(&root, b.start + 1).is_some_and(|l| ancestor(&l, is_statement).is_some());
-                !b.marked && !statement && !call.is_some_and(|c| is_block_call(&c))
-            };
-            if let Some(below) = below.filter(simple) {
+            if let Some(below) = below.filter(|b| is_inline(&root, b, true)) {
                 let words = self.text()[below.start..below.end].to_owned();
                 let edits = vec![
-                    Edit::new(origin..content.end, words),
+                    Edit::new(words_end..content.end, words),
                     Edit::new(quote.end..below.end, ""),
                 ];
                 return self.commit(edits, Some(origin), false);
@@ -2633,6 +2744,16 @@ impl Document {
                         .is_some_and(|l| l.kind() == SyntaxKind::LeftBracket))
         {
             return self.commit(vec![Edit::new(origin..blank, "")], Some(origin), false);
+        }
+        // Nothing joins a figure or a table.
+        let label = |end: usize| after(&root, end).filter(|l| l.kind() == SyntaxKind::Label);
+        let end = label(skip_spaces(self.text(), origin)).map_or(origin, |l| l.range().end);
+        let below = next.max(self.step_right(end));
+        if is_after_block(&root, origin)
+            && end < below
+            && self.text()[end..].trim_start_matches(' ').starts_with('\n')
+        {
+            return self.go_below(end, below);
         }
         // The words of a heading or of an item below come in this line without its sign.
         let mut first = next;
@@ -2690,11 +2811,23 @@ impl Document {
             }
             leaf = after(&root, l.range().end.max(l.offset() + 1));
         }
+        let note = |pos| {
+            self.call_around_place("footnote", pos)
+                .map(|(code, _)| code)
+        };
+        let on = self.text()[origin..next].contains('\n') && note(origin) == note(next);
+        let old = self.text().to_owned();
         self.caret = next;
         self.anchor = next;
         let mut result = self.backspace_one();
-        // From the end of the words of a block there is nothing to delete after them.
-        if self.selection().is_some_and(|s| s.start < origin) {
+        // From the end of the words of a box, or before a comment, nothing can join them.
+        let stuck = self.text() == old && (result.is_err() || self.caret <= origin)
+            || self.selection().is_some_and(|s| s.start < origin);
+        if stuck && on {
+            (self.caret, self.anchor) = (next, next);
+            return Ok(());
+        }
+        if stuck {
             result = Err(Refusal::Nothing);
         }
         if result.is_err() {
@@ -2927,6 +3060,9 @@ impl Document {
                 return self.commit(edits, Some(caret), false);
             }
         }
+        if let Some((edits, caret)) = self.ending_in_block(&root, &range) {
+            return self.commit(edits, Some(caret), false);
+        }
         // The label goes away with all the words of its heading.
         if let Some(label) = label_of_heading(&root, range.end).filter(|l| l.start == range.end)
             && let Some(heading) = before(&root, range.start)
@@ -3051,6 +3187,77 @@ impl Document {
             Edit::new(code.end..rest.end, ""),
         ];
         Some((edits, range.start))
+    }
+
+    /// A selection from the middle of a paragraph to the words of a quote, of columns or of
+    /// a title across the page under it: what is left of the last paragraph joins the
+    /// first, and the others stay where they are.
+    fn ending_in_block(
+        &self,
+        root: &LinkedNode,
+        range: &Range<usize>,
+    ) -> Option<(Vec<Edit>, usize)> {
+        let text = self.text();
+        let names = ["quote", "columns", "place"];
+        let (code, content) = names.iter().find_map(|name| {
+            let (code, content) = self.call_around_place(name, range.end)?;
+            let across = text[code.start..content.start].contains("scope");
+            (range.start < code.start && (*name != "place" || across)).then_some((code, content))
+        })?;
+        let around = |pos: usize| content_around(root, &(pos..pos)).range();
+        let start = code.start - usize::from(text[..code.start].ends_with('#'));
+        let formats = |pos: usize| wrappers_at(root, pos).iter().any(|w| self.is_format(w));
+        // Definitions are not on the page: they stay.
+        let rule = root
+            .children()
+            .any(|c| is_statement(c.kind()) && range.start <= c.offset() && c.offset() < range.end);
+        if rule
+            || starts_line(root, range.start)
+            || !text[range.start..start].contains('\n')
+            || before(root, range.start)
+                .is_some_and(|l| is_marker(l.kind()) || marker_before(root, &l).is_some())
+            || formats(range.start)
+            || formats(range.end)
+        {
+            return None;
+        }
+        // Where the paragraph of the first words ends, and what is under it.
+        let (close, below) = if around(range.start) == around(start) {
+            (start, start)
+        } else {
+            let (first, words) = self.block_left(root, range)?;
+            if around(first.start) != around(start) {
+                return None;
+            }
+            (words.end, first.end)
+        };
+        let parent = content_around(root, &(range.end..range.end));
+        if parent.range().start < content.start - 1 || parent.range().end > content.end + 1 {
+            return None;
+        }
+        let found = blocks(text, &parent, &(range.end..content.end));
+        let rest = found
+            .first()
+            .filter(|b| b.start <= range.end && range.end <= b.end)?;
+        let words = text[range.end..rest.end].to_owned();
+        let caret = range.start;
+        let edits = match found.get(1) {
+            Some(next) if close == below => vec![
+                Edit::new(range.start..start, words + "\n\n"),
+                Edit::new(content.start..next.start, ""),
+            ],
+            Some(next) => vec![
+                Edit::new(range.start..close, words),
+                Edit::new(below..start, "\n\n"),
+                Edit::new(content.start..next.start, ""),
+            ],
+            None if close == below => vec![Edit::new(range.start..code.end, words)],
+            None => vec![
+                Edit::new(range.start..close, words),
+                Edit::new(below..code.end, ""),
+            ],
+        };
+        Some((edits, caret))
     }
 
     /// The label of a heading that a deletion divides from the start of its words, and
@@ -5656,7 +5863,10 @@ impl Document {
         let cell = cell.filter(|c| c.content.is_some()).or_else(near);
         self.caret = match cell.and_then(|c| c.content.as_ref()) {
             Some(content) => content.end - 1,
-            None => self.step_right(changed.range.end),
+            None => {
+                let (root, end) = (LinkedNode::new(self.source.root()), changed.range.end);
+                words_below(&root, end).unwrap_or_else(|| self.step_right(end))
+            }
         };
         self.anchor = self.caret;
         if let Some(last) = self.undo.last_mut() {
@@ -8483,13 +8693,38 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
         .filter(|c| c.kind() != SyntaxKind::Hash && !c.kind().is_trivia())
         .collect();
     let words = parts.iter().any(is_textual);
+    // Typst leaves out of the page a box among words that are justified, and what is in a
+    // link of more paragraphs.
+    let divided = |call: &LinkedNode| {
+        !call_name_is(call, "footnote")
+            && body(call).is_some_and(|words| {
+                words.children().any(|c| {
+                    c.kind() == SyntaxKind::Parbreak
+                        || is_marked_block(c.kind())
+                        || is_block_call(&c)
+                })
+            })
+    };
+    let is_box = |name: &str| {
+        root.children().any(|binding| {
+            binding.kind() == SyntaxKind::LetBinding
+                && binding.children().any(|c| {
+                    let first = c.children().next();
+                    c.kind() == SyntaxKind::Closure && first.is_some_and(|n| n.leaf_text() == name)
+                })
+                && BLOCKS
+                    .iter()
+                    .any(|b| has_call(&binding, &binding.range(), b))
+        })
+    };
     parts.iter().all(|c| match c.kind() {
         kind if is_statement(kind) || is_marked_block(kind) => false,
         // A function of the writer can be anything: among words it is one of them.
+        SyntaxKind::FuncCall if divided(c) => false,
         SyntaxKind::FuncCall if !is_block_call(c) => call_name(c).is_none_or(|name| {
             INLINE.contains(&name.as_str())
                 || with_lines && name == "par"
-                || words && !BLOCKS.contains(&name.as_str())
+                || words && !BLOCKS.contains(&name.as_str()) && !is_box(&name)
         }),
         SyntaxKind::FuncCall => false,
         SyntaxKind::Raw => !raw::is_block(c),
@@ -8899,7 +9134,29 @@ fn empty_line(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
         .find(is_line_mark)?
         .range();
     let starts = starts_line(root, mark.start) || line_start(root, &mark) < mark.start;
-    (starts && ends_line(root, mark.end)).then_some(mark)
+    let labelled = || {
+        let item = before(root, mark.start).is_some_and(|l| marker_before(root, &l).is_some());
+        (starts || item) && label_alone(root, mark.end)
+    };
+    (starts && ends_line(root, mark.end) || labelled()).then_some(mark)
+}
+
+/// Whether from `pos` to the end of its line there is only the label of what was there.
+fn label_alone(root: &LinkedNode, pos: usize) -> bool {
+    let mut next = after(root, pos);
+    if let Some(space) = next
+        .as_ref()
+        .filter(|l| l.kind() == SyntaxKind::Space && !l.leaf_text().contains('\n'))
+    {
+        next = after(root, space.range().end);
+    }
+    next.is_some_and(|l| {
+        l.kind() == SyntaxKind::Label
+            && l.parent_kind() == Some(SyntaxKind::Markup)
+            && after(root, l.range().end).is_none_or(|end| {
+                end.leaf_text().contains('\n') || end.kind() == SyntaxKind::RightBracket
+            })
+    })
 }
 
 /// Not between the sign of an escape and its character.
@@ -10896,8 +11153,11 @@ fn wrap_runs(
                 child.kind() != SyntaxKind::FuncCall || !has_blocks(text, &child, &w.inner);
             if same && simple {
                 // One command for these words and those that have it.
+                // Signs inside of others would end them.
                 words = true;
                 piece = Some(w.outer.clone());
+                let inside = wrap.style.map(|s| styled_nodes(&child, s));
+                nested.extend(inside.into_iter().flatten().filter(|i| i.outer != w.outer));
                 nested.push(w);
             } else if same {
                 flush(&mut run, &mut words, &mut nested, edits);
@@ -10969,6 +11229,46 @@ fn look_call<'a>(
     let call = children.find(|c| range.start < c.offset())?;
     let whole = call_name_is(&call, "text") && wrapper(&call)?.outer == *range;
     whole.then(|| call.children().next_back()).flatten()
+}
+
+/// Whether a table, a figure or a formula on a line of its own ends right before `pos`.
+fn ends_alone(root: &LinkedNode, pos: usize) -> bool {
+    let formula = || {
+        let leaf = before(root, pos).filter(|l| l.range().end == pos)?;
+        let formula = leaf.parent()?.cast::<ast::Equation>()?;
+        (leaf.kind() == SyntaxKind::Dollar && formula.block()).then_some(())
+    };
+    // A line, a rectangle: something with no words in it.
+    let drawing = || {
+        let leaf = before(root, pos).filter(|l| l.range().end == pos)?;
+        let code = syntax::code_around(&leaf).filter(|c| c.end == pos)?;
+        let call = ancestor_call(&after(root, code.start + 1)?, code.start + 1)?;
+        let alone = leaf.kind() == SyntaxKind::RightParen && starts_line(root, code.start);
+        (alone && contents(&call).is_empty()).then_some(())
+    };
+    is_after_block(root, pos) || formula().is_some() || drawing().is_some()
+}
+
+/// The words under the table, the figure or the like that ends at `pos`.
+fn words_below(root: &LinkedNode, pos: usize) -> Option<usize> {
+    if !ends_alone(root, pos) {
+        return None;
+    }
+    let mut space = after(root, pos)?;
+    let label = match space.kind() {
+        SyntaxKind::Space => after(root, space.range().end),
+        _ => Some(space.clone()),
+    };
+    if let Some(label) = label.filter(|l| l.kind() == SyntaxKind::Label) {
+        space = after(root, label.range().end)?;
+    }
+    if !matches!(space.kind(), SyntaxKind::Space | SyntaxKind::Parbreak) {
+        return None;
+    }
+    let words = skip_markers(root, space.range().end);
+    let textual = after(root, words).as_ref().is_some_and(is_textual);
+    let empty = empty_line(root, words).is_some();
+    (!empty && (textual || starting_at(root, words).is_some())).then_some(words)
 }
 
 fn contains_style(node: &LinkedNode, style: Style) -> bool {

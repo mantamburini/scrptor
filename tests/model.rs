@@ -3038,8 +3038,36 @@ fn the_colon_of_a_term_is_not_a_step() {
 
 #[test]
 fn delete_at_the_end_of_a_figure() {
-    let from = "#figure(image(\"a\"), caption: [C *d|*])\n\nb";
-    check(from, delete, from);
+    // Nothing joins it: the caret goes on, and only a second key deletes.
+    let figure = "#figure(image(\"a\"), caption: [C *d*])";
+    let after = format!("{figure}\n\n|b");
+    check(
+        &after.replace("d*", "d|*").replace("|b", "b"),
+        delete,
+        &after,
+    );
+    // Under it, the caret is seen before the next words already.
+    check(
+        &format!("{figure}|\n\nbc"),
+        delete,
+        &after.replace('b', "c"),
+    );
+    check("$ x $|\n\n*bc*", delete, "$ x $\n\n*|c*");
+    let table = "#table(\n  [a],\n)";
+    check(
+        &format!("{figure}| <x>\n\n= b"),
+        delete,
+        &format!("{figure} <x>\n\n= |"),
+    );
+    check(
+        &format!("a\n\n{figure}|"),
+        delete,
+        &format!("a\n\n{figure}|"),
+    );
+    let mut doc = open(&format!("{figure}|\n\n{table}\n\nb"));
+    delete(&mut doc);
+    let selected = doc.selection().map(|range| &doc.text()[range]);
+    assert_eq!(selected, Some(table));
     let from = "#align(center)[#image(\"a\")]|\n\nb";
     let mut doc = open(from);
     _ = doc.delete_forward();
@@ -6562,6 +6590,114 @@ fn what_is_typed_over_the_word_after_a_hard_space() {
     check("a\n\n~[[last]]", typed("new"), "a\n\nnew|");
     check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
     check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
+}
+
+#[test]
+fn bold_around_a_function_with_bold_words_in_it() {
+    let mut doc = open("[[#strong[a *b* c]d]] e");
+    doc.toggle(Style::Bold).unwrap();
+    assert_eq!(doc.text(), "*a b cd* e");
+    assert!(doc.has_style(Style::Bold));
+}
+
+#[test]
+fn a_box_among_words_is_not_justified() {
+    let justify = |d: &mut Document| d.set_alignment(Alignment::Justified).unwrap();
+    // Typst would leave it out of the page.
+    let mut doc = open("[[a#x[b\n\n- c]\n\nd]]");
+    justify(&mut doc);
+    assert_eq!(doc.text(), "a#x[b\n\n- c]\n\n#par(justify: true)[d]");
+    let mut doc = open("a #link(\"x\")[b\n\n- c] d|");
+    assert_eq!(doc.set_alignment(Alignment::Justified), Err(Refusal::Title));
+    let define = |body: &str| format!("#let x(body) = {body}\n\na #x[b] c|");
+    let mut doc = open(&define("block(body)"));
+    assert_eq!(doc.set_alignment(Alignment::Justified), Err(Refusal::Title));
+    let mut doc = open(&define("strong(body)"));
+    justify(&mut doc);
+    assert!(doc.text().ends_with("#par(justify: true)[a #x[b] c]"));
+}
+
+#[test]
+fn what_is_typed_before_a_comment_goes_after_it() {
+    check(
+        "a\n\n|// x\nb",
+        typed("http://c.d "),
+        "a\n\n// x\nhttp://c.d |b",
+    );
+}
+
+#[test]
+fn the_arrows_beside_a_table_with_words_on_its_line() {
+    check("#table([a])| bc", right, "#table([a]) b|c");
+    check("a\n\n#line()|\n\nbc", right, "a\n\n#line()\n\nb|c");
+    check("$ x $| bc", right, "$ x $ b|c");
+    check("#table([a]) |bc", left, "#table([a|]) bc");
+    check("a\n\n$ x $ |bc", left, "a\n\n|$ x $ bc");
+}
+
+#[test]
+fn a_reference_is_one_word() {
+    let mut doc = open("a @t|ab b");
+    doc.select_word();
+    assert_eq!(doc.selection(), Some(2..6));
+}
+
+#[test]
+fn a_deletion_ends_in_a_quote_or_a_title_across_the_page() {
+    let place = |words: &str| format!("#place(top, scope: \"parent\", float: true)[{words}]");
+    let from = format!("a[[b\n\n{}\n\ne", place("= c]]d"));
+    check(&from, delete, "a|d\n\ne");
+    let from = format!("a[[b\n\n{}\n\ne", place("= c]]d\n\nf"));
+    check(&from, delete, &format!("a|d\n\n{}\n\ne", place("f")));
+    let from = format!("{}\n\n{}\n\ne", place("a[[b"), place("= c]]d"));
+    check(&from, delete, &format!("{}\n\ne", place("a|d")));
+    check("a[[b\n\n#quote(block: true)[c]]d]", delete, "a|d");
+}
+
+#[test]
+fn the_label_of_emptied_words_keeps_something_to_be_of() {
+    let leave = |d: &mut Document| d.set_caret(0, false);
+    let color = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    check(
+        "a\n\n- [[b]] <x>\n\n@x",
+        |d| {
+            delete(d);
+            color(d);
+            leave(d)
+        },
+        "|a\n\n- ~ <x>\n\n@x",
+    );
+    check(
+        "a\n\n= b| <x>\n\n@x",
+        |d| {
+            backspace(d);
+            leave(d)
+        },
+        "|a\n\n= ~ <x>\n\n@x",
+    );
+    // What is written there takes its place.
+    check("- |~ <x>\n\n@x", typed("w"), "- w| <x>\n\n@x");
+    check("- |~ <x>\n\na", delete, "- ~ <x>\n\n|a");
+}
+
+#[test]
+fn delete_at_the_end_of_a_box_or_before_a_comment() {
+    let note = "#let note(body) = block(body)\n\n#note[\n  a\n\n  - b|\n]\n\nc";
+    let to = "#let note(body) = block(body)\n\n#note[\n  a\n\n  - b\n]\n\n|c";
+    check(note, delete, to);
+    check("#block[a|]\n\nb", delete, "#block[a]\n\n|b");
+    check("a|\n// x\nb", delete, "a\n// x\n|b");
+    check("#block[a]|\n\n// x\nb", delete, "#block[a]\n\n// x\n|b");
+    // The words under a quote join it, also after bold ones; a rectangle does not.
+    let quote = |words: &str| format!("#quote(block: true)[{words}]");
+    let from = format!("{}\n\nc", quote("a *b|*"));
+    check(&from, delete, &quote("a #strong[b|]c"));
+    let mut doc = open(&format!("{}\n\n#rect()", quote("a|")));
+    delete(&mut doc);
+    assert_eq!(doc.selection().map(|r| &doc.text()[r]), Some("#rect()"));
+    // The label of a title is not on the page.
+    let from = "#columns(2)[= A #link(<x>)[b]| <x>]\n\nc";
+    check(from, delete, "#columns(2)[= A #link(<x>)[b] <x>]\n\n|c");
 }
 
 #[test]

@@ -1034,9 +1034,22 @@ fn leave_out_copies(pages: &mut [Vec<Cell>], links: &[Vec<Area>]) {
             }
         }
     }
+    // Of the words of a link in a heading, which are in a link in both places, the larger
+    // ones are written, or the last.
+    let mut written: HashMap<usize, (f32, usize, f32)> = HashMap::new();
+    for &(page, i) in &copies {
+        let cell = &pages[page][i];
+        let height = cell.bottom - cell.top;
+        let best = written.entry(cell.range.start).or_insert((0.0, 0, 0.0));
+        if height > best.0 - 0.1 {
+            *best = (height, page, cell.middle());
+        }
+    }
     for (page, i) in copies {
         let cell = &mut pages[page][i];
-        cell.copy = places[cell.range.start];
+        let (_, own, line) = written[&cell.range.start];
+        let elsewhere = own != page || (line - cell.middle()).abs() > 1.0;
+        cell.copy = places[cell.range.start] || elsewhere;
     }
 }
 

@@ -20,7 +20,7 @@ All in the **Insert** menu.
 
 **Format > Block Quote** (Ctrl+Shift+Q) turns the selected paragraphs into a quote and back; who said it, if the file has it, goes in a paragraph under the words. Enter on an empty paragraph at the end of the quote goes on after it.
 
-To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted. A page or column break goes away at once.
+To delete a note, a formula or anything made by code, press Backspace or Delete next to it: the first time it is selected, the second it is deleted. A page or column break goes away at once. Nothing joins a caption or a box: Delete at the end of its words takes the caret to the words that follow, and only a second press deletes them.
 
 ## References, citations, formulas
 

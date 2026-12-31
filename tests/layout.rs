@@ -68,6 +68,12 @@ fn the_words_of_a_heading_are_not_in_the_table_of_contents() {
     };
     assert_eq!(layout.map.locate(text, title, Some(near)), Some(spot));
     assert_eq!(layout.map.vertical(text, spot, spot.x, false), None);
+    // Of a link in a heading there are two: the arrows go on after it.
+    let linked = "#outline()\n\n= T <a>\n\n== b #link(<a>)[there]\n\nAfter";
+    let page = engine.layout(&Document::new(linked)).unwrap();
+    let there = page.map.locate(linked, linked.find("there").unwrap(), None);
+    let below = page.map.vertical(linked, there.unwrap(), 200.0, true);
+    assert!(below >= linked.find("After"));
     // The words of a link are in their own place.
     let there = text.find("there").unwrap();
     assert!(layout.map.locate(text, there, None).is_some());

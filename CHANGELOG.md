@@ -2,6 +2,15 @@
 
 ## Next version
 
+- The down arrow no longer stops for ever at a heading with a link in it, when there is a table of contents.
+- Bold on words that are bold in part no longer takes it away from some of them.
+- Justify no longer hides a box that is among the words of a paragraph.
+- An address typed in front of a hidden comment no longer puts the comment on the page.
+- Right after a table or a formula on its line moves at the first press.
+- A reference is selected and formatted as one word.
+- Deleting from a paragraph into a quote or a title across the page joins the words that are left.
+- Emptying an item or a title that others refer to no longer stops the page.
+- Delete under a figure takes away the first letter that follows; at the end of a caption or of a box it goes on to what follows, and only a second press deletes. Before, nothing happened.
 - A citation is written `@key` in the file, as one does by hand.
 - Alt+Up and Alt+Down move a table also when the caret is in an empty cell.
 - A paragraph moved through a list with Alt+Up and Alt+Down no longer leaves the items far from each other.

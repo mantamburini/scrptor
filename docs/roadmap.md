@@ -447,6 +447,16 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
 | 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |
 | 2026-12-31 | 1.4 | Typing over the only word of a line that starts with a hard space no longer closes the program at the end of the text. |
+| 2026-12-31 | 1.4 | The arrows go past a heading with a link or a reference in it in a document with a table of contents: before, Down stopped there for ever, a letter further at each key. |
+| 2026-12-31 | 1.6 | Bold on words that have some bold ones among them, right after others written in bold: all of it is bold. Before, the ones that were bold already lost it. |
+| 2026-12-31 | 1.6 | Justify leaves alone a paragraph with a box of the document among its words: before, the box went out of the page, because Typst does not take one there. |
+| 2026-12-31 | 1.4 | What is typed above the words of a paragraph that starts with a comment goes after the comment: before, an address typed there put the comment on the page. |
+| 2026-12-31 | 1.4 | Right and Left between a table, or a formula on its line, and the words after it move at the first press: before, two were needed. |
+| 2026-12-31 | 2.7 | A double click, and the format brush, take a reference as one word: before, only its name without the sign, and Left stopped inside of it. |
+| 2026-12-31 | 1.4, 3.1 | A deletion from the middle of a paragraph into a quote, columns or a title across the page under it joins what is left to the first words; the other paragraphs stay where they are. Before, the rest of the title was left alone at the top of the page. |
+| 2026-12-31 | 2.7 | When all the words of an item, a paragraph or a title with a name are deleted and the caret goes away, its place stays, with a hard space: before, Typst did not find the name of the references, and the page was not made again. |
+| 2026-12-31 | 1.4 | Delete always does something: after a caption, at the end of a box and before a comment the caret goes to the words that follow, or the table that follows is selected, and a second press deletes there. Right under a figure or a table, where the caret is seen before the next words, their first letter goes away. Bold words at the end of a quote are joined by the paragraph under it. After the last figure of the text it does nothing: before, it selected the figure. |
+| 2026-12-31 | 1.4 | Right under a table, a figure or a line, Right goes past the first letter of the next words at once: the caret was seen there already. |
 | 2026-12-31 | 2.7 | A citation is written `@key`, as a person does and as references to figures already were; `#cite(<key>)` stays where a letter follows or a place has the same name. |
 | 2026-12-31 | 2.3 | Move Up and Move Down take the table also from an empty cell: before, nothing happened and nothing was said. |
 | 2026-12-31 | 2.2 | A paragraph moved up or down through a list leaves its items as close as they were: before, each step left an empty line between two of them, and the whole list became wider. |
