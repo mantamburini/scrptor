@@ -417,7 +417,8 @@ impl Editor {
             // the place of the counts, or there would be nothing of it to read.
             status.set_tooltip_text(Some(&*text).filter(|text| !text.is_empty()));
             let width = status.root().map_or(0, |window| window.width());
-            beside.set_visible(text.is_empty() || width == 0 || width >= 720);
+            let short = text.chars().count() < 20;
+            beside.set_visible(short || width == 0 || width >= 720);
         });
         let bottom = gtk::Box::builder().css_classes(["status"]).build();
         bottom.append(&status);

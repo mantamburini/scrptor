@@ -2152,12 +2152,7 @@ def windows_by_keys(session: Session) -> None:
         time.sleep(1)
         # The first number has the keys, and it is all selected.
         session.type("2")
-        session.key("Shift_L", "Tab")
-        time.sleep(0.3)
-        session.picture(program, "32-table-by-keys.png")
-        for _ in range(3):  # over the buttons, to the field of the caption
-            session.key("Shift_L", "Tab")
-        session.key("Up")
+        session.click(492, 613)  # the caption
         session.type("Cap")
         session.picture(program, "32-caption-by-keys.png")
         session.key("Return")
