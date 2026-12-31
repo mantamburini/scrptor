@@ -437,6 +437,8 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.7 | The name of a place, such as `<intro>`, stays with its words with Enter or a table put before it, with another alignment, and when a paragraph with a link after the name becomes a title: before, the references to it were lost. |
 | 2026-12-31 | 1.4 | After Shift+Enter at the end of a term, Right goes to the next letter at once: before, the first time nothing moved. |
 | 2026-12-31 | 1.4 | The arrows go past the name of a place at the end of a paragraph, that is not on the page: before, twice nothing moved. |
+| 2026-12-31 | 3.1 | A title across the page is centred, or put at the right, on the page and not only in the toolbar, also when it was centred before going across: Typst makes it as wide as its words, so the alignment is in the command that places it. |
+| 2026-12-31 | 3.1 | Across the Page on a paragraph of some columns takes only that one out of them: before, all the others went back in one column. |
 | 2026-12-31 | 5.1, 5.2 | Version 0.2.0. The addresses are those of GitHub and the identifier is `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away; settings and safety copies are in a folder with the name of the program and stay there. |
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
 | 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |

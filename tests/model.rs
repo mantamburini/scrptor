@@ -4638,7 +4638,7 @@ fn paragraphs_in_columns() {
     check(
         "#align(center)[a|\n\nb]",
         columns(ACROSS),
-        &format!("#align(center)[{across}a|]\n\nb]"),
+        "#place(top + center, scope: \"parent\", float: true)[a|]\n\n#align(center)[b]",
     );
     let enter = |d: &mut Document| {
         d.enter().unwrap();
@@ -6260,7 +6260,53 @@ fn the_alignment_of_a_placed_title() {
     check(
         title,
         |d| d.set_alignment(Alignment::Left).unwrap(),
-        "#place(top + center, scope: \"parent\", float: true)[#align(left)[= T|]]",
+        "#place(top, scope: \"parent\", float: true)[= T|]",
+    );
+    // It is only as wide as its words: a command inside would not be seen.
+    let place = |at: &str, words: &str| {
+        format!("#place({at}, scope: \"parent\", float: true)[{words}]\n\nb")
+    };
+    let center = |d: &mut Document| d.set_alignment(Alignment::Center).unwrap();
+    let across = |d: &mut Document| d.set_columns(ACROSS).unwrap();
+    check(&place("top", "T|"), center, &place("top + center", "T|"));
+    check(
+        "#align(center)[T|]\n\nb",
+        across,
+        &place("top + center", "T|"),
+    );
+    check(
+        "#align(center)[[[T\n\nS]]]\n\nb",
+        across,
+        &place("top + center", "T\n\nS|"),
+    );
+    // One of two has its own, both of them the one of the command.
+    let one = place("top", "T\n\n#align(center)[S|]");
+    check(&place("top", "T\n\nS|"), center, &one);
+    for words in ["T", "T\n\nS"] {
+        let mut doc = Document::new(&place("top", words));
+        let start = doc.text().find('T').unwrap();
+        doc.set_caret(start, false);
+        doc.set_caret(start + words.len(), true);
+        doc.set_alignment(Alignment::Center).unwrap();
+        assert_eq!(doc.text(), place("top + center", words));
+        assert_eq!(doc.alignment(), Alignment::Center, "{words}");
+        doc.set_alignment(Alignment::Left).unwrap();
+        assert_eq!(doc.text(), place("top", words));
+    }
+}
+
+#[test]
+fn a_title_goes_out_of_the_columns() {
+    let across = |d: &mut Document| d.set_columns(ACROSS).unwrap();
+    let title = "#place(top, scope: \"parent\", float: true)[T|]";
+    let after = format!("{title}\n\n#columns(2)[a\n\nb]\n\nc");
+    check("#columns(2)[T|\n\na\n\nb]\n\nc", across, &after);
+    check("#columns(2)[a\n\nT|\n\nb]\n\nc", across, &after);
+    check("#columns(2)[a\n\nb\n\nT|]\n\nc", across, &after);
+    check(
+        "#columns(2)[#align(center)[T|]\n\na\n\nb]\n\nc",
+        across,
+        &after.replace("top", "top + center"),
     );
 }
 
