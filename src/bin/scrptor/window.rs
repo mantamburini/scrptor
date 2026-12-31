@@ -970,21 +970,16 @@ impl Editor {
         for (style, button) in &self.formats {
             button.set_active(doc.has_style(*style));
         }
-        let alignment = doc.alignment();
+        let alignment = doc.shared_alignment();
         for (value, button) in &self.alignments {
-            button.set_active(*value == alignment);
+            button.set_active(Some(*value) == alignment);
         }
-        let list = doc.list_kind();
+        let list = doc.shared_list();
         self.bulleted.set_active(list == Some(ListKind::Bulleted));
         self.numbered.set_active(list == Some(ListKind::Numbered));
-        let level = doc.heading_level();
+        let level = doc.shared_level();
         self.updating.set(true);
-        // Deeper titles exist in Typst but not in the list.
-        self.styles.set_selected(if level < menus::STYLES.len() {
-            level as u32
-        } else {
-            gtk::INVALID_LIST_POSITION
-        });
+        self.show_style(level);
         self.updating.set(false);
         self.show_size(&doc);
         if let Some(header) = self
@@ -1027,9 +1022,34 @@ impl Editor {
         let selected = doc.selection().is_some();
         self.allow(&["cut", "copy"], selected);
         self.allow(&TABLE_COMMANDS, doc.in_table());
-        self.allow(&["open-link", "remove-link"], doc.link().is_some());
+        self.allow(&["open-link"], doc.link().is_some());
+        self.allow(&["remove-link"], doc.has_link());
         drop(doc);
         self.show_title();
+    }
+
+    /// The style of the selected paragraphs in the list. Deeper titles than those that can
+    /// be chosen, and nothing if there are more styles, are one entry more at its end: the
+    /// list has no way to show none.
+    fn show_style(&self, level: Option<usize>) {
+        let known = menus::STYLES.len();
+        let Some(names) = self.styles.model().and_downcast::<gtk::StringList>() else {
+            return;
+        };
+        if let Some(level) = level.filter(|level| *level < known) {
+            self.styles.set_selected(level as u32);
+            names.splice(known as u32, names.n_items() - known as u32, &[]);
+            return;
+        }
+        // As wide as a name, so that the rest of the bar does not move.
+        let blank = || "\u{2007}".repeat(tr(menus::STYLES[1]).chars().count());
+        let name = level.map_or_else(blank, |level| {
+            tr(menus::STYLES[1]).replace('1', &level.to_string())
+        });
+        if names.string(known as u32).is_none_or(|old| old != name) {
+            names.splice(known as u32, names.n_items() - known as u32, &[&name]);
+        }
+        self.styles.set_selected(known as u32);
     }
 
     /// Commands that would do nothing here are grey in the menus.
@@ -2349,7 +2369,7 @@ impl Editor {
         self.styles.connect_selected_notify(move |list| {
             if let Some(editor) = editor.upgrade()
                 && !editor.updating.get()
-                && list.selected() != gtk::INVALID_LIST_POSITION
+                && (list.selected() as usize) < menus::STYLES.len()
             {
                 let level = list.selected() as usize;
                 editor.edit(|d| d.set_heading(level));

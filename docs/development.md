@@ -70,6 +70,7 @@ tests/gui/run.sh /tmp/editor-test basics # only some of the tests
 | `tests/model.rs` | each command: the text before and after, with the caret as `\|` and the selection as `[[`..`]]` |
 | `tests/layout.rs` | the page made by Typst, and the way from a click to the text and back |
 | `tests/editing.rs` | random sequences of commands, against what a writer expects |
+| `tests/formats.rs` | formats put on any selection and taken away again: page, state and code |
 | `tests/settings.rs`, `tests/html.rs`, `tests/images.rs`, `tests/files.rs`, `tests/recovery.rs`, `tests/remembered.rs`, `tests/spelling.rs`, `tests/universe.rs` | one part each |
 | `tests/reading.rs` | the words that a screen reader gets |
 | `tests/gui/drive.py` | keys and mouse on the real window |

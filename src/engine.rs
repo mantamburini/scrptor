@@ -768,7 +768,11 @@ fn broken_code(source: &Source, range: Range<usize>) -> Option<Range<usize>> {
 fn sign(len: usize) -> String {
     match len {
         8.. => format!("#(\"⚠\"{})", " ".repeat(len - 8)),
-        6.. => format!("#(\"!\"{})", " ".repeat(len - 6)),
+        // A reference with a short name.
+        7 => "#\"⚠ \"".to_owned(),
+        6 => "#\"⚠\"".to_owned(),
+        5 => "#\"! \"".to_owned(),
+        4 => "#\"!\"".to_owned(),
         _ => " ".repeat(len),
     }
 }

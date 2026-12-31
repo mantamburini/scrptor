@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use typst::syntax::{LinkedNode, Source};
 
-use super::{Document, Edit, Look, Looks, Outcome, Refusal, close_call, keep_marks, text_leaves};
+use super::{Document, Edit, Look, Looks, Outcome, Refusal, close_call, keep_marks};
 use crate::syntax::{Style, Wrapper, after, before, styles_at, wrapper, wrappers_at};
 
 /// Whether two formats of two texts are the same.
@@ -202,13 +202,7 @@ impl Document {
     /// The format of the first selected letter, or of the one before the caret.
     pub fn format(&self) -> Format {
         let root = LinkedNode::new(self.source.root());
-        let at = self.selection().map_or(self.caret, |range| {
-            let leaves = text_leaves(&root, &range);
-            leaves
-                .first()
-                .map_or(range.start, |l| l.start.max(range.start) + 1)
-        });
-        let styles = styles_at(&root, at);
+        let styles = styles_at(&root, self.first_letter(&root));
         Format {
             styles: Style::ALL
                 .into_iter()

@@ -113,6 +113,10 @@ impl Document {
     /// Puts in alphabetical order, or from the last with `down`, the selected paragraphs
     /// or items, the list of the caret, or the rows of its table by the column it is in.
     pub fn sort(&mut self, down: bool) -> Outcome {
+        self.in_order(|d| d.sort_chosen(down))
+    }
+
+    fn sort_chosen(&mut self, down: bool) -> Outcome {
         if self.in_table() && self.list_kind().is_none() {
             return self.sort_rows(down);
         }

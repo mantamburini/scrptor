@@ -16,7 +16,7 @@ impl Table {
 
     /// The cells from the row and the column of one to those of another, with all of those
     /// merged that are partly there: rows, columns.
-    fn area(&self, first: usize, last: usize) -> (Range<usize>, Range<usize>) {
+    pub fn area(&self, first: usize, last: usize) -> (Range<usize>, Range<usize>) {
         let (a, b) = (&self.cells[first], &self.cells[last]);
         let mut rows = a.row.min(b.row)..a.below().max(b.below());
         let mut columns = a.column.min(b.column)..a.after().max(b.after());
@@ -90,7 +90,7 @@ impl Table {
     }
 
     /// The code of a cell with another size and other words; what else it says stays.
-    fn written(
+    pub(super) fn written(
         &self,
         root: &LinkedNode,
         cell: &Cell,
