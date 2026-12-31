@@ -32,7 +32,7 @@ use crate::syntax::{
     is_after_block, is_block_call, is_closed, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
-use crate::tables::{self, Lines, TableChange, new_table};
+use crate::tables::{self, Lines, Table, TableChange, new_table};
 
 /// Stands in for "nothing" where the caret sits but Typst would draw no glyph.
 /// It only exists in the text sent to the compiler, never in the document.
@@ -698,7 +698,10 @@ impl Document {
     /// Moves to the start or the end of the document.
     pub fn move_to_edge(&mut self, end: bool, extend: bool) {
         let target = if end {
-            self.after_last_block()
+            // With Shift, all of the columns are selected.
+            let inside = self.end_of_last_columns().filter(|_| !extend);
+            inside
+                .or_else(|| self.after_last_block())
                 .unwrap_or(self.text().trim_end().len())
                 .max(self.first_position())
         } else {
@@ -709,6 +712,23 @@ impl Document {
         if end && !extend {
             self.leave_format();
         }
+    }
+
+    /// The end of the text in columns that is the last thing in the document: who writes an
+    /// article goes on in its columns.
+    fn end_of_last_columns(&self) -> Option<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let last = root.children().rfind(|c| !c.kind().is_trivia())?;
+        let call = Some(last).filter(|c| call_name(c).as_deref() == Some("columns"))?;
+        let body = call.children().next_back()?.children().next_back()?;
+        if body.kind() != SyntaxKind::ContentBlock || !is_closed(&body) {
+            return None;
+        }
+        let start = body.offset() + 1;
+        let words = &self.text()[start..body.range().end - 1];
+        let end = words.trim_end().len();
+        let empty = words[end..].matches('\n').count() >= 2;
+        Some(start + end + if empty { 2 } else { 0 })
     }
 
     /// Where to write above a table, a list of contents or the like that is the first thing
@@ -3893,6 +3913,9 @@ impl Document {
 
     /// The same, or none if the selected paragraphs have more than one.
     pub fn shared_alignment(&self) -> Option<Alignment> {
+        if let Some((table, cells)) = self.area() {
+            return self.alignment_of_cells(&table, &cells);
+        }
         let document = self.document_alignment();
         let root = LinkedNode::new(self.source.root());
         let range = self.selection().unwrap_or(self.caret..self.caret);
@@ -3946,6 +3969,25 @@ impl Document {
             [] => Some(document),
             _ => None,
         }
+    }
+
+    /// The one of all the selected cells, each seen as if the caret were in it.
+    fn alignment_of_cells(&self, table: &Table, cells: &[usize]) -> Option<Alignment> {
+        // The toolbar asks at every move: of a very long table the first ones are enough.
+        let mut all = cells
+            .iter()
+            .filter_map(|i| table.cells[*i].content.as_ref())
+            .take(50)
+            .map(|content| {
+                let mut cell = Self::new("");
+                cell.source = self.source.clone();
+                (cell.caret, cell.anchor) = (content.start + 1, content.end - 1);
+                cell.shared_alignment()
+            });
+        let first = all
+            .next()
+            .unwrap_or_else(|| Some(self.document_alignment()))?;
+        all.all(|other| other == Some(first)).then_some(first)
     }
 
     /// The alignment that comes from what the paragraphs are in: another command, a figure,
@@ -5748,6 +5790,17 @@ impl Document {
         }
     }
 
+    /// `@name` for the label `code`, if what follows `pos` would not become part of it.
+    fn short_reference(&self, code: &str, pos: usize) -> Option<String> {
+        let name = code.strip_prefix('<')?.strip_suffix('>')?;
+        let next = &self.text()[pos..];
+        let longer = next.starts_with(['-', '_'])
+            || next
+                .trim_start_matches(['.', ':', '-', '_'])
+                .starts_with(|c: char| c.is_alphanumeric() || c == '[');
+        (!longer).then(|| format!("@{name}"))
+    }
+
     /// Refers to a place returned by [`Document::places`], giving it a label if it has
     /// none. Headings without numbers are referred to by their text.
     pub fn insert_reference(&mut self, place: &Place) -> Outcome {
@@ -5767,13 +5820,8 @@ impl Document {
         let code = references::label_code(&label);
         let link = if place.kind == PlaceKind::Heading && !numbered {
             format!("#link({code})[{}]", escape_all(&place.text))
-        } else if let Some(name) = code.strip_prefix('<').and_then(|c| c.strip_suffix('>'))
-            && !self.text()[pos..].starts_with(['-', '_'])
-            && !self.text()[pos..]
-                .trim_start_matches(['.', ':', '-', '_'])
-                .starts_with(|c: char| c.is_alphanumeric() || c == '[')
-        {
-            format!("@{name}")
+        } else if let Some(short) = self.short_reference(&code, pos) {
+            short
         } else {
             format!("#ref({code})")
         };
@@ -5826,7 +5874,12 @@ impl Document {
 
     /// Cites an entry of the bibliography.
     pub fn insert_citation(&mut self, key: &str) -> Outcome {
-        self.insert_inline(&format!("#cite({})", references::label_code(key)))
+        let code = references::label_code(key);
+        let pos = self.selection().map_or(self.caret, |s| s.end);
+        // Typst does not know which one is meant if a place has the same name.
+        let place = self.text().contains(&code);
+        let short = self.short_reference(&code, pos).filter(|_| !place);
+        self.insert_inline(&short.unwrap_or_else(|| format!("#cite({code})")))
     }
 
     /// Adds a line that imports a package, after the ones that are already there.

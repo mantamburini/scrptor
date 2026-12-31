@@ -1267,12 +1267,24 @@ fn citations() {
             d.insert_citation("x1").unwrap();
             typed(".")(d)
         },
-        "a #cite(<x1>).|\n\n#bibliography(\"b.bib\")\n",
+        "a @x1.|\n\n#bibliography(\"b.bib\")\n",
     );
     check(
         "a |",
         |d| d.insert_citation("a/b").unwrap(),
         "a #cite(label(\"a/b\"))|",
+    );
+    // Not with letters after it, nor where a place has the same name.
+    let cite = |d: &mut Document| d.insert_citation("x1").unwrap();
+    check("a |b", cite, "a #cite(<x1>)|b");
+    check("= A <x1>\n\nb |", cite, "= A <x1>\n\nb #cite(<x1>)|");
+    check(
+        "a |",
+        |d| {
+            d.insert_citation("x1").unwrap();
+            typed("b")(d)
+        },
+        "a #ref(<x1>)b|",
     );
     assert_eq!(
         open("|a #bibliography((\"x.bib\", \"y.bib\"))")
@@ -4246,6 +4258,9 @@ fn words_are_carried_with_the_mouse() {
     );
     assert_eq!(carry("= [[One]] two\n\nx", "x", false), "= two\n\nOne x");
     assert_eq!(carry("+ [[a]] b c", "c", false), "+ b a c");
+    // After the end of a sentence, but not inside of a bracket.
+    assert_eq!(carry("[[One]] two.\n\nx", "\n\nx", false), "two. One\n\nx");
+    assert_eq!(carry("[[One]] (two)", "two", false), "(One two)");
     assert_eq!(carry("Some *[[a]] b* c", "c", false), "Some *b* *a* c");
     assert_eq!(carry("[[One]] two\n\nx", "x", false), "two\n\nOne x");
     // On itself nothing happens.
@@ -6547,4 +6562,100 @@ fn what_is_typed_over_the_word_after_a_hard_space() {
     check("a\n\n~[[last]]", typed("new"), "a\n\nnew|");
     check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
     check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
+}
+
+#[test]
+fn a_table_moves_from_an_empty_cell_too() {
+    let up = |d: &mut Document| d.move_block(false).unwrap();
+    let down = |d: &mut Document| d.move_block(true).unwrap();
+    check(
+        "a\n\n#table([b], [|])\n\nc",
+        up,
+        "#table([b], [|])\n\na\n\nc",
+    );
+    check(
+        "a\n\n#table([b], [|])\n\nc",
+        down,
+        "a\n\nc\n\n#table([b], [|])",
+    );
+    // An empty document has nothing to move.
+    assert!(open("|").move_block(true).is_err());
+}
+
+#[test]
+fn the_end_of_an_article_is_in_its_columns() {
+    let end = |d: &mut Document| d.move_to_edge(true, false);
+    check(
+        "|a\n\n#columns(2)[b\n\nc]\n",
+        end,
+        "a\n\n#columns(2)[b\n\nc|]\n",
+    );
+    check("|#columns(2)[b\n\n]", end, "#columns(2)[b\n\n|]");
+    check("|#columns(2)[\n  b\n]", end, "#columns(2)[\n  b|\n]");
+    check(
+        "|#columns(2)[#table([b])]",
+        |d| {
+            d.move_to_edge(true, false);
+            typed("c")(d)
+        },
+        "#columns(2)[#table([b])\n\nc|]",
+    );
+    // Not when something comes after them.
+    check("|#columns(2)[b]\n\nc", end, "#columns(2)[b]\n\nc|");
+}
+
+#[test]
+fn a_paragraph_that_goes_through_a_list_leaves_it_as_it_was() {
+    let up = |d: &mut Document| d.move_block(false).unwrap();
+    let down = |d: &mut Document| d.move_block(true).unwrap();
+    let list = "- a\n- b\n- c";
+    let thrice = |go: fn(&mut Document)| move |d: &mut Document| (0..3).for_each(|_| go(d));
+    check(
+        &format!("{list}\n\nP|"),
+        thrice(up),
+        &format!("P|\n\n{list}"),
+    );
+    check(
+        &format!("P|\n\n{list}"),
+        thrice(down),
+        &format!("{list}\n\nP|"),
+    );
+    // Unless its items are far from each other.
+    let wide = "- a\n\n- b\n\n- c";
+    check(
+        &format!("{wide}\n\nP|"),
+        thrice(up),
+        &format!("P|\n\n{wide}"),
+    );
+    check(
+        &format!("P|\n\n{wide}"),
+        thrice(down),
+        &format!("{wide}\n\nP|"),
+    );
+}
+
+#[test]
+fn the_alignment_of_more_cells_is_theirs() {
+    // From the cell with `one` to the one with `two`.
+    let of = |text: &str| {
+        let mut d = Document::new(text);
+        d.set_caret(text.find("one").unwrap(), false);
+        d.set_caret(text.find("two").unwrap() + 3, true);
+        d.shared_alignment()
+    };
+    let center = Some(Alignment::Center);
+    assert_eq!(
+        of("#figure(table(columns: 2, [one], [two], [], []))"),
+        center
+    );
+    assert_eq!(
+        of("#table(columns: 2, [one], [two])"),
+        Some(Alignment::Left)
+    );
+    let ends = "#table(columns: 2, align: (left, right), [one], [two])";
+    assert_eq!(of(ends), None);
+    let column = "#table(columns: 2, align: (left, right), [a], [one], [], [two])";
+    assert_eq!(of(column), Some(Alignment::Right));
+    let own = "#table(columns: 1, [#align(right)[one]], [#align(right)[two]])";
+    assert_eq!(of(own), Some(Alignment::Right));
 }

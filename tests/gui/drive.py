@@ -2209,7 +2209,7 @@ def references(session: Session) -> None:
         time.sleep(0.6)
         text = document.read_text()
         assert text == (
-            "= Apples\n\n= Pears <pears>\n\nText#link(<pears>)[Pears]#cite(<verdi>)$y^2$ end"
+            "= Apples\n\n= Pears <pears>\n\nText#link(<pears>)[Pears]@verdi$y^2$ end"
             '\n\n#bibliography("books.bib")\n'
         ), repr(text)
     finally:
@@ -3491,8 +3491,8 @@ def references_in_book(session: Session) -> None:
         session.key("Control_L", "s")
         time.sleep(1)
         text = mill.read_text()
-        assert text.startswith("= The Mill\n\ntree housse see #link(<the-river>)[The River] and #cite("), text
-        assert text.endswith("#cite(<stone>)"), text
+        assert text.startswith("= The Mill\n\ntree housse see #link(<the-river>)[The River] and @stone"), text
+        assert text.endswith("@stone"), text
         assert river.read_text().startswith("= The River <"), river.read_text()
         assert program.poll() is None, "the program crashed"
     finally:

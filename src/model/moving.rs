@@ -40,7 +40,11 @@ impl Document {
 
     fn move_chosen(&mut self, down: bool) -> Outcome {
         let root = LinkedNode::new(self.source.root());
-        let mut chosen = self.chosen(&root).ok_or(Refusal::Nothing)?;
+        // An empty cell has nothing to move, but its table has.
+        let mut chosen = self
+            .chosen(&root)
+            .or_else(|| self.outside(&self.enclosing_markup(&root), &(self.caret..self.caret)))
+            .ok_or(Refusal::Nothing)?;
         while chosen.next(down).is_none() {
             if let Some(edit) = self.apart_from_aligned(&chosen, down) {
                 return self.as_one_step(|d| {
@@ -76,9 +80,15 @@ impl Document {
                 .is_some_and(|item| item.offset() == at)
             })
         };
-        let gap = |right: usize, between: Range<usize>| {
+        // So does an item below a paragraph, unless they are the words of its own item.
+        let own = in_item(&chosen.markup);
+        let gap = |left: usize, right: usize, between: Range<usize>| {
             let close = text[between].matches('\n').count() == 1;
-            if close && !item(right) { "\n" } else { "" }
+            if close && !(item(right) && (own || item(left))) {
+                "\n"
+            } else {
+                ""
+            }
         };
         let (i, j) = if down {
             (chosen.first, chosen.last + 1)
@@ -88,22 +98,53 @@ impl Document {
         let all = &chosen.all;
         let first_below = if down { j } else { chosen.first };
         let previous = i.checked_sub(1).map(|i| &all[i]);
-        let lead = previous.map_or("", |p| gap(all[first_below].start, p.end..above.start));
+        let lead = previous.map_or("", |p| {
+            gap(p.start, all[first_below].start, p.end..above.start)
+        });
         let next = all.get(j + 1);
-        let tail = next.map_or("", |n| gap(n.start, below.end..n.start));
+        let last_above = if down { chosen.last } else { i };
+        let tail = next.map_or("", |n| {
+            gap(all[last_above].start, n.start, below.end..n.start)
+        });
+
+        // Items that were divided by the chosen paragraph are again as close as the others.
+        let (over, under) = if down {
+            (i.checked_sub(1), j)
+        } else {
+            (Some(i), j + 1)
+        };
+        let blank = |left: usize, right: usize| {
+            let (Some(a), Some(b)) = (all.get(left), all.get(right)) else {
+                return None;
+            };
+            let kind = |at| after(&root, at).map(|l| l.kind());
+            let alike = item(a.start) && item(b.start) && kind(a.start) == kind(b.start);
+            alike.then(|| text[a.end..b.start].starts_with("\n\n"))
+        };
+        let joined = over
+            .filter(|over| !item(range.start) && blank(*over, under) == Some(true))
+            .filter(|over| over.checked_sub(1).and_then(|o| blank(o, *over)) != Some(true))
+            .filter(|_| blank(under, under + 1) != Some(true));
+        let joined = joined.map(|over| {
+            // The empty line next to the chosen paragraph, on the side it leaves.
+            let at = if down { all[over].end } else { below.end };
+            Edit::new(at..at + 1, "")
+        });
 
         let new_above = format!("{lead}{}", &text[below.clone()]);
         let new_below = format!("{}{tail}", &text[above.clone()]);
         let middle = below.start - above.end;
         // Where the chosen text goes.
         let start = if down {
-            above.start + new_above.len() + middle
+            above.start + new_above.len() + middle - joined.iter().len()
         } else {
             above.start + lead.len()
         };
         let moved = |pos: usize| start + pos.clamp(range.start, range.end) - range.start;
         let ends = (moved(self.caret), moved(self.anchor));
-        let edits = vec![Edit::new(above, new_above), Edit::new(below, new_below)];
+        let mut edits = vec![Edit::new(above, new_above), Edit::new(below, new_below)];
+        edits.extend(joined);
+        edits.sort_by_key(|edit| edit.range.start);
         self.commit_at(edits, Some(ends), false)
     }
 
@@ -222,12 +263,16 @@ impl Document {
 
     /// What contains the chosen paragraphs, as a paragraph among others.
     fn around<'a>(&self, chosen: &Chosen<'a>) -> Option<Chosen<'a>> {
-        let mut node = chosen.markup.parent()?.clone();
+        self.outside(&chosen.markup, &chosen.range())
+    }
+
+    /// The paragraphs at `range` in what contains `markup`.
+    fn outside<'a>(&self, markup: &LinkedNode<'a>, range: &Range<usize>) -> Option<Chosen<'a>> {
+        let mut node = markup.parent()?.clone();
         while node.kind() != SyntaxKind::Markup {
             node = node.parent()?.clone();
         }
-        let range = chosen.range();
-        self.among(node, &range)
+        self.among(node, range)
     }
 
     /// The edit that gives a command of its own to the paragraphs at the edge of an
