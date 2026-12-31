@@ -26,7 +26,9 @@ What was repaired:
 - **Lists.** A numbered list divided by a paragraph goes on from where it was.
 - **Tables.** Rows and columns are added and deleted as many as are selected; a row with a tall merged cell can be deleted.
 - **Mouse.** Text can be carried between files, figures land between paragraphs, and clicks beside a title or between columns go where they should.
-- Several ways to close the program by typing in a file with an error in it.
+- **Labels** stay with their words when an alignment, a heading or a table comes near them, and references go on working.
+- **Messages.** The common errors of Typst are said in plain words, in English and Italian. Escape closes every window, and in a narrow one nothing important is cut.
+- Several ways to close the program by typing: in a file with an error in it, and over the only word of a line that begins with a hard space.
 
 The identifier of the program is now `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away, and settings and safety copies stay where they are.
 
