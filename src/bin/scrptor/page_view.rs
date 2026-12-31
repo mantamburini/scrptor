@@ -351,6 +351,15 @@ impl PageView {
         self.queue_draw();
     }
 
+    /// Shows these images for the pages that have none.
+    pub fn fill_pages(&self, images: Vec<(usize, Image)>) {
+        let mut textures = self.imp().textures.borrow_mut();
+        for (page, image) in images {
+            textures.entry(page).or_insert_with(|| texture(image));
+        }
+        self.queue_draw();
+    }
+
     pub fn update_pages(&self, keep: &Range<usize>, images: Vec<(usize, Image)>) {
         let mut textures = self.imp().textures.borrow_mut();
         textures.retain(|page, _| keep.contains(page));

@@ -200,6 +200,13 @@ impl EditorWorld {
         used.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// The same for the same files with the same text.
+    pub(crate) fn used_hash(&self) -> u128 {
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        let each = used.iter().map(|file| typst::utils::hash128(&file));
+        each.fold(0, u128::wrapping_add)
+    }
+
     /// The active file, with the spans used by the last compilation.
     pub fn active_source(&self) -> FileResult<Source> {
         self.source(self.active)

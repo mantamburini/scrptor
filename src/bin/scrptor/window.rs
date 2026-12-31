@@ -943,6 +943,7 @@ impl Editor {
                     self.show_caret(true);
                 }
             }
+            Answer::Meanwhile(images) => self.view.fill_pages(images),
             Answer::Pages {
                 version,
                 keep,
