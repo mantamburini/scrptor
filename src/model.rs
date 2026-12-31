@@ -5748,6 +5748,17 @@ impl Document {
         }
     }
 
+    /// `@name` for the label `code`, if what follows `pos` would not become part of it.
+    fn short_reference(&self, code: &str, pos: usize) -> Option<String> {
+        let name = code.strip_prefix('<')?.strip_suffix('>')?;
+        let next = &self.text()[pos..];
+        let longer = next.starts_with(['-', '_'])
+            || next
+                .trim_start_matches(['.', ':', '-', '_'])
+                .starts_with(|c: char| c.is_alphanumeric() || c == '[');
+        (!longer).then(|| format!("@{name}"))
+    }
+
     /// Refers to a place returned by [`Document::places`], giving it a label if it has
     /// none. Headings without numbers are referred to by their text.
     pub fn insert_reference(&mut self, place: &Place) -> Outcome {
@@ -5767,13 +5778,8 @@ impl Document {
         let code = references::label_code(&label);
         let link = if place.kind == PlaceKind::Heading && !numbered {
             format!("#link({code})[{}]", escape_all(&place.text))
-        } else if let Some(name) = code.strip_prefix('<').and_then(|c| c.strip_suffix('>'))
-            && !self.text()[pos..].starts_with(['-', '_'])
-            && !self.text()[pos..]
-                .trim_start_matches(['.', ':', '-', '_'])
-                .starts_with(|c: char| c.is_alphanumeric() || c == '[')
-        {
-            format!("@{name}")
+        } else if let Some(short) = self.short_reference(&code, pos) {
+            short
         } else {
             format!("#ref({code})")
         };
@@ -5826,7 +5832,12 @@ impl Document {
 
     /// Cites an entry of the bibliography.
     pub fn insert_citation(&mut self, key: &str) -> Outcome {
-        self.insert_inline(&format!("#cite({})", references::label_code(key)))
+        let code = references::label_code(key);
+        let pos = self.selection().map_or(self.caret, |s| s.end);
+        // Typst does not know which one is meant if a place has the same name.
+        let place = self.text().contains(&code);
+        let short = self.short_reference(&code, pos).filter(|_| !place);
+        self.insert_inline(&short.unwrap_or_else(|| format!("#cite({code})")))
     }
 
     /// Adds a line that imports a package, after the ones that are already there.

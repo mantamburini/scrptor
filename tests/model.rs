@@ -1267,12 +1267,24 @@ fn citations() {
             d.insert_citation("x1").unwrap();
             typed(".")(d)
         },
-        "a #cite(<x1>).|\n\n#bibliography(\"b.bib\")\n",
+        "a @x1.|\n\n#bibliography(\"b.bib\")\n",
     );
     check(
         "a |",
         |d| d.insert_citation("a/b").unwrap(),
         "a #cite(label(\"a/b\"))|",
+    );
+    // Not with letters after it, nor where a place has the same name.
+    let cite = |d: &mut Document| d.insert_citation("x1").unwrap();
+    check("a |b", cite, "a #cite(<x1>)|b");
+    check("= A <x1>\n\nb |", cite, "= A <x1>\n\nb #cite(<x1>)|");
+    check(
+        "a |",
+        |d| {
+            d.insert_citation("x1").unwrap();
+            typed("b")(d)
+        },
+        "a #ref(<x1>)b|",
     );
     assert_eq!(
         open("|a #bibliography((\"x.bib\", \"y.bib\"))")

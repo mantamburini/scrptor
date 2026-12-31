@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+- A citation is written `@key` in the file, as one does by hand.
+
 ## 0.2.0 (31 December 2026)
 
 Books in more files, folders, and a long review of what happens at every key.
