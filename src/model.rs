@@ -1814,6 +1814,32 @@ impl Document {
                 end = end.max(w.outer.end);
                 words = w.inner;
             }
+            // The items inside an empty one stay, one level up when it leaves the list.
+            let inner = body(&item)
+                .and_then(|b| b.children().find(|c| ListKind::of(c.kind()).is_some()))
+                .filter(|c| {
+                    self.text()[body_start.min(c.offset())..c.offset()]
+                        .trim()
+                        .is_empty()
+                });
+            if let Some(inner) = inner {
+                if self.is_inner_item(&root) {
+                    return self.change_level(false);
+                }
+                let text = self.text();
+                let line = |at: usize| text[..at].rfind('\n').map_or(0, |i| i + 1);
+                let column = |at: usize| at - line(at);
+                let first = line(inner.offset());
+                let deep = column(inner.offset()).saturating_sub(column(marker.offset()));
+                let mut edits = vec![Edit::new(marker.offset()..first, "\n\n")];
+                let mut at = first;
+                for part in text[first..item.range().end].split_inclusive('\n') {
+                    let spaces = part.len() - part.trim_start_matches(' ').len();
+                    edits.push(Edit::new(at..at + spaces.min(deep), ""));
+                    at += part.len();
+                }
+                return self.commit(edits, Some(marker.offset() + 1), false);
+            }
             if self.text()[words].trim().is_empty() {
                 // Empty item: up one level, or the list ends here.
                 let edit = Edit::new(marker.offset()..body_start.max(end), "\n");
@@ -2084,7 +2110,7 @@ impl Document {
             return self.remove(space);
         }
 
-        // Start of a heading or item: it becomes a plain paragraph.
+        // Start of a heading or item: it becomes a plain paragraph, or an item outside.
         let marker = if is_marker(leaf.kind()) {
             Some(leaf.clone())
         } else {
@@ -2099,6 +2125,10 @@ impl Document {
                 let line = line_start(&root, &line)..marker.offset();
                 let caret = self.caret - line.len();
                 return self.commit(vec![Edit::new(line, "")], Some(caret), false);
+            }
+            // One level up, as long as it is inside another item.
+            if self.is_inner_item(&root) {
+                return self.change_level(false);
             }
             let head = &text[..marker.offset()];
             let trimmed = head.trim_end_matches([' ', '\t']);
@@ -2767,6 +2797,15 @@ impl Document {
         {
             range.start = marker.offset();
         }
+        if let Some((code, content)) = self.block_left(&root, &range) {
+            let first = self.text()[content.start..range.start].trim().is_empty();
+            if first {
+                // Nothing is left in it.
+                range.start = code.start;
+            } else if let Some((edits, caret)) = self.out_of_block(&root, &range, code, content) {
+                return self.commit(edits, Some(caret), false);
+            }
+        }
         // The label goes away with all the words of its heading.
         if let Some(label) = label_of_heading(&root, range.end).filter(|l| l.start == range.end)
             && let Some(heading) = before(&root, range.start)
@@ -2821,6 +2860,74 @@ impl Document {
             (self.caret, self.anchor) = (caret, caret);
         }
         Ok(())
+    }
+
+    /// The quote, the columns or the title across the page that a selection starts in and
+    /// goes out of, and its content.
+    fn block_left(
+        &self,
+        root: &LinkedNode,
+        range: &Range<usize>,
+    ) -> Option<(Range<usize>, Range<usize>)> {
+        let text = self.text();
+        let names = ["quote", "columns", "place"];
+        let mut found = names.iter().filter_map(|name| {
+            let (code, content) = self.call_around_place(name, range.start)?;
+            let across = text[code.start..content.start].contains("scope");
+            (code.end < range.end && (*name != "place" || across)).then_some((code, content))
+        });
+        let (code, content) = found.next()?;
+        // Not from a cell or a note in it.
+        let around = content_around(root, &(range.start..range.start)).range();
+        (content.start <= around.start + 1 && content.end <= around.end + 1)
+            .then_some((code, content))
+    }
+
+    /// A selection that goes from a quote or the like to the text under it: the words left
+    /// there join those before, or are a paragraph of their own if it was whole ones.
+    fn out_of_block(
+        &self,
+        root: &LinkedNode,
+        range: &Range<usize>,
+        code: Range<usize>,
+        content: Range<usize>,
+    ) -> Option<(Vec<Edit>, usize)> {
+        let text = self.text();
+        let around = |pos: usize| content_around(root, &(pos..pos)).range();
+        if around(code.start) != around(range.end) {
+            return None;
+        }
+        let head = &text[content.start..range.start];
+        let close = content.start + text[content.clone()].trim_end().len();
+        if head.trim_end_matches([' ', '\t']).ends_with("\n\n") {
+            let words = content.start + head.trim_end().len();
+            let edits = vec![
+                Edit::new(words..close, ""),
+                Edit::new(code.end..range.end, "\n\n"),
+            ];
+            let caret = shift(range.end, &edits);
+            return Some((edits, caret));
+        }
+        let parent = content_around(root, &(range.end..range.end));
+        let found = blocks(text, &parent, &(range.end..range.end));
+        let rest = found
+            .first()
+            .filter(|b| !b.marked && b.start <= range.end)?;
+        if wrappers_at(root, range.start)
+            .iter()
+            .any(|w| self.is_format(w))
+            || wrappers_at(root, range.end)
+                .iter()
+                .any(|w| self.is_format(w))
+        {
+            return None;
+        }
+        let words = text[range.end..rest.end].to_owned();
+        let edits = vec![
+            Edit::new(range.start..close, words),
+            Edit::new(code.end..rest.end, ""),
+        ];
+        Some((edits, range.start))
     }
 
     /// The label of a heading that a deletion divides from the start of its words, and
@@ -4094,8 +4201,11 @@ impl Document {
     /// The innermost call of `name` whose content contains the caret: all of it, and
     /// its content.
     fn call_around(&self, name: &str) -> Option<(Range<usize>, Range<usize>)> {
+        self.call_around_place(name, self.caret)
+    }
+
+    fn call_around_place(&self, name: &str, pos: usize) -> Option<(Range<usize>, Range<usize>)> {
         let root = LinkedNode::new(self.source.root());
-        let pos = self.caret;
         for leaf in [before(&root, pos), after(&root, pos)]
             .into_iter()
             .flatten()
@@ -4741,9 +4851,19 @@ impl Document {
             d.anchor = d.caret;
             // The place to write under it is there already, if something follows.
             let end = start + code.len();
-            if d.text()[end..].starts_with("\n\n\n\n") {
+            let rest = &d.text()[end..];
+            let next = rest.trim_start_matches([' ', '\n']);
+            let line = rest[..rest.len() - next.len()].rfind('\n').unwrap_or(0);
+            let more = match next.is_empty() || next.starts_with(']') {
+                true if rest.starts_with("\n\n\n\n") => 2,
+                true => 0,
+                // Also the blank line that an item had after its own.
+                false => (line + 1).saturating_sub(2),
+            };
+            if more > 0 {
                 let caret = Some(d.caret);
-                d.commit(vec![Edit::new(end..end + 2, "")], caret, false)?;
+                let edit = Edit::new(end..end + more + 2, "\n\n");
+                d.commit(vec![edit], caret, false)?;
             }
             if caption.is_some() {
                 d.break_tables()?;
@@ -6559,6 +6679,22 @@ impl Document {
             }
         }
         self.commit_blocks(edits)
+    }
+
+    /// Whether the item of the caret is inside another one, on a line of its own.
+    fn is_inner_item(&self, root: &LinkedNode) -> bool {
+        let Some(item) = self.item_at(root, self.caret) else {
+            return false;
+        };
+        let line = self.text()[..item.offset()].rsplit('\n').next();
+        let mut around = item.parent().cloned();
+        while let Some(node) = around.filter(|n| n.kind() != SyntaxKind::ContentBlock) {
+            if ListKind::of(node.kind()).is_some() {
+                return line.is_some_and(|line| line.trim().is_empty());
+            }
+            around = node.parent().cloned();
+        }
+        false
     }
 
     /// Commits edits to whole blocks, keeping the selection on the same text.

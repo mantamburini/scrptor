@@ -5690,7 +5690,11 @@ fn backspace_after_a_line_break_joins_the_lines() {
 
 #[test]
 fn an_inner_item_made_a_paragraph_leaves_no_blanks() {
-    check("- a\n  - |b\n- c", backspace, "- a\n\n|b\n- c");
+    let twice = |d: &mut Document| {
+        backspace(d);
+        backspace(d)
+    };
+    check("- a\n  - |b\n- c", twice, "- a\n\n|b\n- c");
 }
 
 #[test]
@@ -6271,5 +6275,68 @@ fn the_edges_of_columns_and_quotes() {
         let mut doc = open(&text);
         assert_eq!(doc.delete_forward(), Err(Refusal::Nothing));
         assert_eq!((show(&doc), doc.selection()), (text, None));
+    }
+}
+
+#[test]
+fn a_quote_is_not_left_empty_by_a_selection_that_goes_out_of_it() {
+    let delete = |from: &str, to: &str| {
+        let mut doc = open(from);
+        let original = doc.text().to_owned();
+        doc.delete_forward().unwrap();
+        assert_eq!(show(&doc), to, "from {from:?}");
+        doc.undo();
+        assert_eq!(doc.text(), original);
+    };
+    let quote = "Before\n\n#quote(block: true)[\n  [[One.\n]\n\nAf]]ter";
+    delete(quote, "Before\n\n|ter");
+    delete(&quote.replace("Af]]ter", "]]After"), "Before\n\n|After");
+    // What stays in it is as it was, and the rest is under it.
+    delete(
+        "#quote(block: true)[\n  One.\n\n  [[Two.\n\n  Three.\n]\n\nAf]]ter",
+        "#quote(block: true)[\n  One.\n]\n\n|ter",
+    );
+    // From the middle of a paragraph the words join it.
+    delete(
+        "#quote(block: true)[\n  Sa[[id so.\n]\n\nAf]]ter *b*.\n\nEnd",
+        "#quote(block: true)[\n  Sa|ter *b*.\n]\n\nEnd",
+    );
+    delete("#columns(2)[\n  [[One.\n]\n\nAf]]ter", "|ter");
+}
+
+#[test]
+fn an_item_goes_up_level_by_level_with_the_ones_inside() {
+    // An empty one leaves the list, and those inside it stay items.
+    check(
+        "- a\n- |\n  - b\n    - deep\n  - c\n\nEnd",
+        enter,
+        "- a\n\n|\n- b\n  - deep\n- c\n\nEnd",
+    );
+    check(
+        "- a\n  - |\n    - c\n\nEnd",
+        enter,
+        "- a\n- |\n  - c\n\nEnd",
+    );
+    check("- a\n  - |b\n  - c", backspace, "- a\n- |b\n  - c");
+    check("- a\n  + |b", backspace, "- a\n- |b");
+    check("- a\n- |b", backspace, "- a\n\n|b");
+}
+
+#[test]
+fn a_table_in_a_list_leaves_no_blank_lines() {
+    for (from, to) in [
+        (
+            "- a|\n- b",
+            "- a\n\n#table(\n  columns: (1fr, 1fr),\n  [|], [],\n  [], [],\n)\n\n- b",
+        ),
+        ("- a\n  - in|\n  - on", "- a\n  - in\n  - on\n\n#table("),
+        (
+            "- |\n- b",
+            "#table(\n  columns: (1fr, 1fr),\n  [|], [],\n  [], [],\n)\n\n- b",
+        ),
+    ] {
+        let mut doc = open(from);
+        doc.insert_table(2, 2, false, None).unwrap();
+        assert!(show(&doc).starts_with(to), "{:?}", show(&doc));
     }
 }
