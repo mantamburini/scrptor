@@ -443,3 +443,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.7 | After a reference to a title in bold that had no name yet, the caret is right after it: it was some letters further. |
 | 2026-12-31 | 2.7 | The name of a place, such as `<intro>`, stays with its words with Enter or a table put before it, with another alignment, and when a paragraph with a link after the name becomes a title: before, the references to it were lost. |
 | 2026-12-31 | 1.4 | After Shift+Enter at the end of a term, Right goes to the next letter at once: before, the first time nothing moved. |
+| 2026-12-31 | 1.4 | The arrows go past the name of a place at the end of a paragraph, that is not on the page: before, twice nothing moved. |

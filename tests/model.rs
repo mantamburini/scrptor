@@ -6476,3 +6476,11 @@ fn the_arrows_pass_the_break_at_the_end_of_a_term() {
     check("/ Term \\ : |words", left, "/ Term |\\ : words");
     check("/ Term|: words", right, "/ Term: |words");
 }
+
+#[test]
+fn the_arrows_pass_the_label_of_a_paragraph() {
+    check("Words <one>|", left, "Word|s <one>");
+    check("Words <one>\n\n|Next", left, "Words| <one>\n\nNext");
+    check("Words| <one>\n\nNext", right, "Words <one>\n\n|Next");
+    check("- Words| <one>\n- Next", right, "- Words <one>\n- |Next");
+}

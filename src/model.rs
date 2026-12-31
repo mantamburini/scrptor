@@ -1056,7 +1056,7 @@ impl Document {
         // Where the code we are in is seen from: inside it, once entered.
         let mut origin = from;
         loop {
-            if let Some(tail) = label_of_heading(&root, pos).filter(|t| pos < t.end) {
+            if let Some(tail) = label_to_pass(&root, pos).filter(|t| pos < t.end) {
                 pos = tail.end;
                 continue;
             }
@@ -1229,7 +1229,7 @@ impl Document {
         let mut pos = from;
         let mut origin = from;
         loop {
-            if let Some(tail) = label_of_heading(&root, pos).filter(|t| t.start < pos) {
+            if let Some(tail) = label_to_pass(&root, pos).filter(|t| t.start < pos) {
                 pos = tail.start;
                 continue;
             }
@@ -9389,6 +9389,31 @@ fn label_of_heading(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
     let start = heading.range().end.max(label.offset() - 1);
     let tail = start..label.range().end;
     (tail.start <= pos && pos <= tail.end).then_some(tail)
+}
+
+/// The label at `pos` of a heading, or of the words that it ends, with the space before:
+/// it is not on the page, and the arrows go past it.
+fn label_to_pass(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
+    if let Some(tail) = label_of_heading(root, pos) {
+        return Some(tail);
+    }
+    let label = [before(root, pos), after(root, pos)]
+        .into_iter()
+        .flatten()
+        .find_map(|leaf| match leaf.kind() {
+            SyntaxKind::Label => Some(leaf),
+            SyntaxKind::Space => after(root, leaf.range().end),
+            _ => None,
+        })
+        .filter(|l| l.kind() == SyntaxKind::Label && l.parent_kind() == Some(SyntaxKind::Markup))?;
+    let space = before(root, label.offset())
+        .filter(|l| l.kind() == SyntaxKind::Space && !l.leaf_text().contains('\n'));
+    let start = space.map_or(label.offset(), |l| l.offset());
+    let words = before(root, start).is_some_and(|l| l.kind() == SyntaxKind::Text);
+    let end = label.range().end;
+    let last = after(root, end)
+        .is_none_or(|l| l.kind() == SyntaxKind::RightBracket || l.leaf_text().starts_with('\n'));
+    (words && start <= pos && pos <= end && last).then_some(start..end)
 }
 
 /// The addresses written in the text that an edit has left with a bracket too few or too
