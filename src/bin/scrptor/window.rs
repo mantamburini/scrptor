@@ -1041,7 +1041,9 @@ impl Editor {
             names.splice(known as u32, names.n_items() - known as u32, &[]);
             return;
         }
-        let name = level.map_or_else(String::new, |level| {
+        // As wide as a name, so that the rest of the bar does not move.
+        let blank = || "\u{2007}".repeat(tr(menus::STYLES[1]).chars().count());
+        let name = level.map_or_else(blank, |level| {
             tr(menus::STYLES[1]).replace('1', &level.to_string())
         });
         if names.string(known as u32).is_none_or(|old| old != name) {

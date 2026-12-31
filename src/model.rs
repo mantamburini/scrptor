@@ -5912,7 +5912,8 @@ impl Document {
         let root = LinkedNode::new(self.source.root());
         let markup = self.enclosing_markup(&root);
         let pos = self.selection().map_or(self.caret, |s| s.start);
-        blocks(self.text(), &markup, &(pos..pos))
+        let found = blocks(self.text(), &markup, &(pos..pos));
+        inside_of(self.text(), &root, found, &(pos..pos))
             .first()
             .map_or(0, |b| b.level)
     }
@@ -5924,7 +5925,7 @@ impl Document {
         };
         let root = LinkedNode::new(self.source.root());
         let found = blocks(self.text(), &self.enclosing_markup(&root), &range);
-        let mut levels: Vec<_> = inside_of(self.text(), &root, found)
+        let mut levels: Vec<_> = inside_of(self.text(), &root, found, &range)
             .iter()
             .filter(|b| !is_spacing(&root, b))
             .map(|b| b.level)
@@ -6012,7 +6013,7 @@ impl Document {
         let mut late = Vec::new();
         // The paragraphs in the command of an alignment, of columns and so on, not the
         // command.
-        let found = inside_of(text, &root, found);
+        let found = inside_of(text, &root, found, &range);
         for block in &found {
             // A table or a figure is not a title, and a table of contents that is one
             // would list itself, without end.
@@ -8105,7 +8106,7 @@ fn units(
             // The paragraphs in the command of an alignment, of columns or of a quote, not
             // the command.
             let before = out.len();
-            if let Some((inside, _)) = (!in_item && !block.marked)
+            if let Some((inside, words)) = (!in_item && !block.marked)
                 .then(|| {
                     holder(
                         markup,
@@ -8115,7 +8116,8 @@ fn units(
                 })
                 .flatten()
             {
-                units(text, &inside, range, false, out);
+                let near = range.is_empty().then(|| nearest(text, words, range.start));
+                units(text, &inside, near.as_ref().unwrap_or(range), false, out);
             }
             if !in_item && out.len() == before {
                 let Block {
@@ -9201,15 +9203,32 @@ fn holder<'a>(
     Some((body_of_block(&block)?, inner))
 }
 
+/// The place in the words of a command that is next to `pos`.
+fn nearest(text: &str, words: Range<usize>, pos: usize) -> Range<usize> {
+    let inner = &text[words.clone()];
+    let start = words.end - inner.trim_start().len();
+    let end = words.start + inner.trim_end().len();
+    let pos = pos.clamp(start.min(end), end);
+    pos..pos
+}
+
 /// The paragraphs of some blocks, also of those that are in the command of an alignment, of
-/// columns, of a quote or of a title across the page.
-fn inside_of(text: &str, root: &LinkedNode, found: Vec<Block>) -> Vec<Block> {
+/// columns, of a quote or of a title across the page. Beside the command, with only the
+/// caret, it is the paragraph next to it.
+fn inside_of(text: &str, root: &LinkedNode, found: Vec<Block>, range: &Range<usize>) -> Vec<Block> {
     let names = ["align", "columns", "quote", "place"];
     let inside = |block: Block| {
         let inner = holder(root, block.start..block.end, &names)
-            .map(|(markup, words)| blocks(text, &markup, &words))
+            .map(|(markup, words)| {
+                let words = if range.is_empty() {
+                    nearest(text, words, range.start)
+                } else {
+                    words
+                };
+                blocks(text, &markup, &words)
+            })
             .filter(|inner| !inner.is_empty());
-        inner.map_or_else(|| vec![block], |inner| inside_of(text, root, inner))
+        inner.map_or_else(|| vec![block], |inner| inside_of(text, root, inner, range))
     };
     found.into_iter().flat_map(inside).collect()
 }

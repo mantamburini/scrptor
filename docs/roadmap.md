@@ -405,3 +405,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | The list of the styles says "Heading 4" in a deeper heading and is blank with more styles selected: before, it went on showing the last one. |
 | 2026-12-31 | 2.7 | A reference with a short name, such as `@fig`, that has lost what it refers to leaves a sign on the page, as longer ones did: before, nothing was there to be found. |
 | 2026-12-31 | 3.2, 2.2 | Superscript takes the place of subscript, and the other way round. Remove Link takes away all the links in the selection. |
+| 2026-12-31 | 1.4, 3.1 | With only the caret beside columns or a quote, as after Ctrl+End, a style or a list goes to the paragraph next to it, not to all of them. |

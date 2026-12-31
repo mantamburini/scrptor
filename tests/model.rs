@@ -5975,3 +5975,17 @@ fn all_the_selected_links_are_removed() {
         "- c\n- a d| b",
     );
 }
+
+#[test]
+fn beside_columns_and_quotes_it_is_the_paragraph_next_to_the_caret() {
+    let heading = |d: &mut Document| d.set_heading(2).unwrap();
+    let list = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    let text = "#columns(2)[\n  One\n\n  Two\n]";
+    let last = |sign: &str| format!("#columns(2)[\n  One\n\n  {sign} Two\n]|");
+    check(&format!("{text}|"), heading, &last("=="));
+    check(&format!("{text}|"), list, &last("-"));
+    let first = "|#quote(block: true)[== One\n\nTwo]";
+    check("|#quote(block: true)[One\n\nTwo]", heading, first);
+    assert_eq!(open(first).heading_level(), 2);
+    assert_eq!(open(&last("==")).heading_level(), 2);
+}
