@@ -432,6 +432,11 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | Enter in the words of a command written on lines of their own, such as `#place` or `#align`, keeps the spaces before the new paragraph in the file. In a `#block` it no longer divides the box in two. |
 | 2026-12-31 | 1.4 | Right at the end of columns that end the document leaves the caret where it is: before, it went out of them in the file, with nothing to see on the page. |
 | 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
+| 2026-12-31 | 1.4 | With lines justified in all the text or in more paragraphs, a list, a table or a box among them, Align Left and Justify work again: before, nothing happened, because the selection had more than one alignment. |
+| 2026-12-31 | 2.7 | After a reference to a title in bold that had no name yet, the caret is right after it: it was some letters further. |
+| 2026-12-31 | 2.7 | The name of a place, such as `<intro>`, stays with its words with Enter or a table put before it, with another alignment, and when a paragraph with a link after the name becomes a title: before, the references to it were lost. |
+| 2026-12-31 | 1.4 | After Shift+Enter at the end of a term, Right goes to the next letter at once: before, the first time nothing moved. |
+| 2026-12-31 | 1.4 | The arrows go past the name of a place at the end of a paragraph, that is not on the page: before, twice nothing moved. |
 | 2026-12-31 | 1.1 | The errors of Typst are said in plain words, in the language of the program, in the status bar, in the code panel and when a PDF or a download fails: before, they were in English and with the whole path of a missing file. Those that are not known stay as Typst says them. Errors of the system no longer end with their number, and the file that cannot be opened has its name. |
 | 2026-12-31 | 2.5, 2.7, 2.8 | Escape closes the windows of references and citations also from their search field. The window of a new table starts on the number of columns, and Enter in the caption inserts it. |
 | 2026-12-31 | 1.10 | In Italian, sizes and papers have a comma as in the rest of the program; labels that were cut or said in two ways are put right. |
@@ -440,3 +445,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 3.1 | Across the Page on a paragraph of some columns takes only that one out of them: before, all the others went back in one column. |
 | 2026-12-31 | 5.1, 5.2 | Version 0.2.0. The addresses are those of GitHub and the identifier is `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away; settings and safety copies are in a folder with the name of the program and stay there. |
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
+| 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |
+| 2026-12-31 | 1.4 | Typing over the only word of a line that starts with a hard space no longer closes the program at the end of the text. |

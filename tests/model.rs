@@ -6447,3 +6447,104 @@ fn right_stays_at_the_end_of_columns_that_end_the_text() {
     let from = "#columns(2)[\n  One|\n]\n\nTwo";
     check(from, right, "#columns(2)[\n  One\n]\n\n|Two");
 }
+
+#[test]
+fn a_label_stays_with_its_words() {
+    // Enter before it, and a table there, leave it to the words above.
+    check("Words| <one>", enter, "Words <one>\n\n|");
+    check("- Words| <one>\n- b", enter, "- Words <one>\n- |\n- b");
+    check(
+        "#par(justify: true)[Words| <one>]\n\nEnd",
+        enter,
+        "#par(justify: true)[Words <one>]\n\n#par(justify: true)[|]\n\nEnd",
+    );
+    let mut doc = open("+ #par(justify: true)[Words| <one>]\n\nEnd");
+    doc.insert_table(1, 1, false, None).unwrap();
+    assert_eq!(
+        doc.text(),
+        "+ #par(justify: true)[Words <one>]\n+ #table(\n  columns: (1fr,),\n  [],\n)\n\nEnd"
+    );
+    // On a line of its own it is still of the paragraph above.
+    check(
+        "#align(right)[Words|\n\n<one>]\n\nEnd",
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "Words|\n\n<one>\n\nEnd",
+    );
+    check(
+        "#align(right)[Words|\n\n<one>\n\nMore]",
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "Words|\n\n<one>\n\n#align(right)[More]",
+    );
+    // A heading ends at its label: the words after it would be out.
+    check(
+        "`a `<one>#link(\"https://x.org\")[site|]\n\nEnd",
+        |d| d.set_heading(1).unwrap(),
+        "= `a `#link(\"https://x.org\")[site|]<one>\n\nEnd",
+    );
+}
+
+#[test]
+fn a_reference_leaves_the_caret_after_it() {
+    let mut doc = open("= #strong[T• a]\n\nSee | now");
+    let place = doc.places()[0].clone();
+    doc.insert_reference(&place).unwrap();
+    assert!(
+        doc.text()[..doc.caret()].ends_with("See #link(<t-a>)[T• a]"),
+        "{}",
+        show(&doc)
+    );
+}
+
+#[test]
+fn justified_lines_of_all_the_text_go_back_to_the_left() {
+    // Also with a list, a table or a box, which do not take the command around them.
+    for text in [
+        "First.\n\n- one\n- two\n\nEnd.",
+        "First.\n\n#table([a])\n\nEnd.",
+        "First.\n\n#note[\n  Inside.\n\n  - one\n]\n\nEnd.",
+    ] {
+        let mut doc = Document::new(text);
+        doc.select_all();
+        doc.set_alignment(Alignment::Justified).unwrap();
+        assert!(doc.text().starts_with("#par(justify: true)[First.]"));
+        doc.set_alignment(Alignment::Left).unwrap();
+        assert_eq!(doc.text(), text);
+    }
+    let mut doc = Document::new("First.\n\n- one\n- two");
+    doc.select_all();
+    doc.set_alignment(Alignment::Justified).unwrap();
+    assert_eq!(doc.shared_alignment(), Some(Alignment::Justified));
+}
+
+#[test]
+fn the_arrows_pass_the_break_at_the_end_of_a_term() {
+    check("/ Term \\ |: words", right, "/ Term \\ : w|ords");
+    check("/ Term \\ : |words", left, "/ Term |\\ : words");
+    check("/ Term|: words", right, "/ Term: |words");
+}
+
+#[test]
+fn the_arrows_pass_the_label_of_a_paragraph() {
+    check("Words <one>|", left, "Word|s <one>");
+    check("Words <one>\n\n|Next", left, "Words| <one>\n\nNext");
+    check("Words| <one>\n\nNext", right, "Words <one>\n\n|Next");
+    check("- Words| <one>\n- Next", right, "- Words <one>\n- |Next");
+}
+
+#[test]
+fn no_note_at_the_end_of_a_selection_in_a_title_across() {
+    let title = "One\n\n#place(top, scope: \"parent\", float: true)[Title]\n\nEnd";
+    let mut doc = Document::new(title);
+    doc.set_caret(title.find("itle").unwrap(), false);
+    doc.set_caret(1, true);
+    assert_eq!(doc.footnote(), Err(Refusal::NoNotes));
+    assert_eq!(doc.text(), title);
+}
+
+#[test]
+fn what_is_typed_over_the_word_after_a_hard_space() {
+    // It closed the program at the end of the text.
+    check("a\n\n~[[last]]", typed("new"), "a\n\nnew|");
+    check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
+    check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
+}
