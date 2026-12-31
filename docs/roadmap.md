@@ -416,6 +416,9 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.7 | A reference with a short name, such as `@fig`, that has lost what it refers to leaves a sign on the page, as longer ones did: before, nothing was there to be found. |
 | 2026-12-31 | 3.2, 2.2 | Superscript takes the place of subscript, and the other way round. Remove Link takes away all the links in the selection. |
 | 2026-12-31 | 1.4, 3.1 | With only the caret beside columns or a quote, as after Ctrl+End, a style or a list goes to the paragraph next to it, not to all of them. |
+| 2026-12-31 | 4.1 | The quick preview is also for headings, lists, tables, notes, paragraphs with notes, references and citations, across pages and columns, and for Enter and Backspace that make or take away paragraphs. It checks the pixels, not only the letters: with columns it wiped the one beside. The foot of the page and the notes no longer jump when a line is added. |
+| 2026-12-31 | 4.1 | Where there is no preview, the caret stays with the last letter seen while one writes fast: it waited for a pause. |
+| 2026-12-31 | 1.7 | Replace All of hundreds of words is one change and not one for each: on 75 pages the window was stopped for minutes. |
 | 2026-12-30 | 1.2 | Notes copied from Word and LibreOffice are notes: before, their numbers became plain words, with a line and the notes under the text. The notes copied here go out in the same way: before, they were lost. The comments of Word stay out, the words marked in yellow stay marked. |
 | 2026-12-30 | 1.2 | `1.50` pasted at the start of a cell or of a paragraph is written as it is, without a sign before the point. |
 | 2026-12-31 | 1.4 | A right click with the menu already open opens it at the new place: before, it only closed it. |

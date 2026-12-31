@@ -83,6 +83,7 @@ enum QuickJob {
         version: u64,
         file: Option<PathBuf>,
         text: String,
+        placeholders: Vec<usize>,
         caret: usize,
     },
 }
@@ -123,6 +124,7 @@ impl Jobs {
                     version: *version,
                     file: file.clone(),
                     text: without_placeholders(text, placeholders),
+                    placeholders: placeholders.clone(),
                     caret: *caret,
                 });
             }
@@ -155,13 +157,14 @@ fn run_quick(inbox: &Receiver<QuickJob>, outbox: &async_channel::Sender<Answer>)
                     version,
                     file,
                     text,
+                    placeholders,
                     caret,
-                } => request = Some((version, file, text, caret)),
+                } => request = Some((version, file, text, placeholders, caret)),
             }
         }
-        if let Some((version, file, text, caret)) = request
+        if let Some((version, file, text, placeholders, caret)) = request
             && quick.is_of(file.as_deref().or(main.as_deref()))
-            && let Some(preview) = quick.preview(&text, caret)
+            && let Some(preview) = quick.preview(&text, caret, &placeholders)
             && outbox
                 .send_blocking(Answer::Quick { version, preview })
                 .is_err()

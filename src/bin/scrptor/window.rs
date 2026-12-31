@@ -899,6 +899,8 @@ impl Editor {
                     for action in self.pending.take() {
                         self.perform(action);
                     }
+                } else if version > self.previewed.get().0 {
+                    self.keep_caret_close();
                 }
                 self.update_view();
                 self.count();
@@ -1095,6 +1097,37 @@ impl Editor {
         drop(doc);
         self.view.tell(true);
         self.show_caret(scroll);
+    }
+
+    /// While one writes faster than the page is laid out, the caret stays with the last
+    /// letter that is seen.
+    fn keep_caret_close(&self) {
+        let doc = self.document.borrow();
+        let (Some(layout), None) = (self.view.layout(), doc.selection()) else {
+            return;
+        };
+        let Some(text) = layout.text_of(&layout.active()) else {
+            return;
+        };
+        let caret = Range {
+            start: doc.caret(),
+            end: doc.caret(),
+        };
+        let place = follow(&[caret], doc.text(), &text);
+        let place = place.first().map_or_else(
+            || {
+                let same = doc.text().bytes().zip(text.bytes());
+                let same = same.take_while(|(a, b)| a == b).count();
+                text.floor_char_boundary(same)
+            },
+            |place| place.start,
+        );
+        let spot = layout.map.locate(&text, place, self.view.caret());
+        drop(doc);
+        if spot.is_some() {
+            self.view.set_caret(spot, Vec::new());
+            self.show_caret(true);
+        }
     }
 
     /// Tells the input method where the caret is, and brings it into view.

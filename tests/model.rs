@@ -621,6 +621,33 @@ fn replacing_everything_is_one_step() {
 }
 
 #[test]
+fn replacing_everything_is_like_one_by_one() {
+    let text = "ab ab-ab *ab* _x ab_ #emph[ab]ab\n\n= ab <ab>\n\n- ab\n+ ab. ab\n\nab: see @ab.ab `ab` #let ab = 1\n\n$ab$ #link(\"ab\")[ab] //ab\nab \\ab /ab: ab";
+    for new in ["xyz", "x y", "1", "http", "é", "x.", "日", "let"] {
+        let mut at_once = Document::new(text);
+        let count = at_once.replace_all(&query("ab"), new).unwrap_or(0);
+        let mut one_by_one = Document::new(text);
+        let mut done = 0;
+        for range in one_by_one.find(&query("ab")).iter().rev() {
+            one_by_one.select(range);
+            done += usize::from(one_by_one.replace(&query("ab"), new).is_ok());
+        }
+        assert_eq!((at_once.text(), count), (one_by_one.text(), done), "{new}");
+        assert!(at_once.undo() && !at_once.undo());
+        assert_eq!(at_once.text(), text);
+    }
+}
+
+#[test]
+fn replacing_hundreds_of_words_does_not_take_minutes() {
+    let mut doc = Document::new(&"Some words of a long book.\n\n".repeat(4000));
+    let start = std::time::Instant::now();
+    assert_eq!(doc.replace_all(&query("words"), "letters"), Ok(4000));
+    // One by one it took minutes.
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
 fn code_around_the_caret() {
     let code = |marked: &str| {
         let doc = open(marked);
