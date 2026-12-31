@@ -81,7 +81,6 @@ struct Known {
     head: String,
     range: Range<usize>,
     in_note: Option<usize>,
-    before: &'static str,
     pieces: Vec<Piece>,
     next: f32,
 }
@@ -194,66 +193,19 @@ impl Quick {
         }
         let old_links = references(&self.source, &old);
         let new_links = references(&source, &new);
-        let is_part = |cell: &Cell, notes: &[Range<usize>], links: &[Reference]| {
-            let inside = |n: &Range<usize>| n.start <= cell.range.start && cell.range.end <= n.end;
-            cell.editable
-                && !cell.copy
-                // Not a stand-in just before one.
-                && !links.iter().any(|(_, code)| !cell.range.is_empty() && inside(code))
-                && match note {
-                    Some(i) => notes.get(i).is_some_and(inside),
-                    None => !notes.iter().any(inside),
-                }
-        };
-
-        let was = on_pages(base, &self.source, &old, |cell| {
-            is_part(cell, &old_notes, &old_links)
-        })?;
-        let rules = rules(&source, new.start);
-        let real = base.layout.document.pages().get(was.first_page()?)?;
-        let head = format!(
-            "{rules}{}{}",
-            page(&rules, real),
-            known_words(base, &old, &old_links)?
-        );
-        // The paragraph before decides the indentation of this one.
+        // The rules are the same as long as the page is.
         let known = self.known.take();
-        let known = known.filter(|k| k.head == head && k.range == old && k.in_note == note);
-        let (before, pieces, next) = match known {
-            Some(known) => (known.before, known.pieces, known.next),
-            None => ["x\n\n", ""].into_iter().find_map(|before| {
-                let head = format!("{head}{before}");
-                let part = self.lay_out(&head, &base.text, &old, base.layout.stand_ins())?;
-                let cells = part
-                    .cells
-                    .iter()
-                    .filter(|c| is_part(c, &old_notes, &old_links));
-                let cells: Vec<_> = cells.cloned().collect();
-                let mut pieces = pieces(&cells, &was)?;
-                let same = pieces.iter_mut().all(|piece| {
-                    let image = base.images.iter().find(|(page, _)| *page == piece.page);
-                    image.is_none_or(|(_, image)| {
-                        Sheet::new(image, base.scale as f32, piece).find_edges(piece);
-                        part.is_drawn(piece, image, base)
-                    })
-                });
-                same.then_some((before, pieces, part.next))
-            })?,
+        let known = known.filter(|k| k.range == old && k.in_note == note);
+        let known = match known {
+            Some(known) => known,
+            None => self.as_it_was(base, &old, note, (&old_notes, &old_links))?,
         };
-        self.known = Some(Known {
-            head: head.clone(),
-            range: old.clone(),
-            in_note: note,
-            before,
-            pieces: pieces.clone(),
-            next,
-        });
-        let head = format!("{head}{before}");
-        let part = self.lay_out(&head, text, &new, stand_ins)?;
+        let (pieces, next) = (&known.pieces, known.next);
+        let part = self.lay_out(&known.head, text, &new, stand_ins)?;
         let cells: Vec<_> = part
             .cells
             .iter()
-            .filter(|c| is_part(c, &new_notes, &new_links))
+            .filter(|c| is_part(c, note, &new_notes, &new_links))
             .cloned()
             .collect();
         let map = PageMap::from_cells(cells.clone());
@@ -313,14 +265,55 @@ impl Quick {
         let (drawn, at) = part.draw(dx, dy, (piece.left, piece.right), rows, base, image.width)?;
         sheet.put(&drawn, at)?;
 
-        spot.page = piece.page;
+        let page = piece.page;
+        self.known = Some(known);
+        spot.page = page;
         spot.x += dx;
         spot.top += dy;
         spot.bottom += dy;
         Some(Preview {
-            page: piece.page,
+            page,
             image: sheet.done(),
             spot,
+        })
+    }
+
+    /// What the paragraph was before the changes, laid out alone, if it is exactly what is
+    /// on the page.
+    fn as_it_was(
+        &mut self,
+        base: &Base,
+        old: &Range<usize>,
+        note: Option<usize>,
+        (notes, links): (&[Range<usize>], &[Reference]),
+    ) -> Option<Known> {
+        let is_part = |cell: &Cell| is_part(cell, note, notes, links);
+        let was = on_pages(base, &self.source, old, is_part)?;
+        let rules = rules(&self.source, old.start);
+        let real = base.layout.document.pages().get(was.first_page()?)?;
+        let words = known_words(base, &self.source, old, links)?;
+        let start = format!("{rules}{}{words}", page(&rules, real));
+        // The paragraph before decides the indentation of this one.
+        ["x\n\n", ""].into_iter().find_map(|before| {
+            let head = format!("{start}{before}");
+            let part = self.lay_out(&head, &base.text, old, base.layout.stand_ins())?;
+            let cells = part.cells.iter().filter(|c| is_part(c));
+            let cells: Vec<_> = cells.cloned().collect();
+            let mut pieces = pieces(&cells, &was)?;
+            let same = pieces.iter_mut().all(|piece| {
+                let image = base.images.iter().find(|(page, _)| *page == piece.page);
+                image.is_none_or(|(_, image)| {
+                    Sheet::new(image, base.scale as f32, piece).find_edges(piece);
+                    part.is_drawn(piece, image, base)
+                })
+            });
+            same.then(|| Known {
+                head,
+                range: old.clone(),
+                in_note: note,
+                pieces,
+                next: part.next,
+            })
         })
     }
 
@@ -369,6 +362,20 @@ impl Quick {
             cells,
         })
     }
+}
+
+/// Whether a letter is of what is being written: a note, or else the paragraph without its
+/// notes. What references say is not looked at.
+fn is_part(cell: &Cell, note: Option<usize>, notes: &[Range<usize>], links: &[Reference]) -> bool {
+    let inside = |n: &Range<usize>| n.start <= cell.range.start && cell.range.end <= n.end;
+    cell.editable
+        && !cell.copy
+        // Not a stand-in just before one.
+        && !links.iter().any(|(_, code)| !cell.range.is_empty() && inside(code))
+        && match note {
+            Some(i) => notes.get(i).is_some_and(inside),
+            None => !notes.iter().any(inside),
+        }
 }
 
 impl Part {

@@ -42,7 +42,12 @@ pub fn references(source: &Source, range: &Range<usize>) -> Vec<Reference> {
 /// Rules that make a paragraph alone say what it says in the document: the numbers of
 /// notes, headings and figures go on from those before, references and citations have the
 /// words that are on the page. Nothing if they are not known.
-pub fn known_words(base: &Base, range: &Range<usize>, links: &[Reference]) -> Option<String> {
+pub fn known_words(
+    base: &Base,
+    source: &Source,
+    range: &Range<usize>,
+    links: &[Reference],
+) -> Option<String> {
     let mut out = String::new();
     if !links.is_empty() {
         let codes = links.iter().map(|(_, code)| code.clone()).collect();
@@ -67,7 +72,7 @@ pub fn known_words(base: &Base, range: &Range<usize>, links: &[Reference]) -> Op
             }
         }
     }
-    counters(&base.layout, range, &mut out);
+    counters(&base.layout, &numbered(source, range), range, &mut out);
     out.push('\n');
     Some(out)
 }
@@ -177,8 +182,31 @@ impl Reader<'_> {
     }
 }
 
+/// What can have a number in a paragraph: to look for it in a long document takes a while.
+/// An empty name is code that can make anything.
+fn numbered(source: &Source, range: &Range<usize>) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    for_each(source, range, &mut |node| match node.kind() {
+        SyntaxKind::Heading => found.push("heading"),
+        SyntaxKind::Equation => found.push("equation"),
+        SyntaxKind::FuncCall => found.push(match call_name(node).as_deref() {
+            Some("footnote") => "footnote",
+            Some("figure") => "figure",
+            Some(
+                "text" | "emph" | "strong" | "link" | "cite" | "ref" | "table" | "underline"
+                | "strike" | "highlight" | "super" | "sub" | "quote" | "par" | "align",
+            ) => return,
+            _ => "",
+        }),
+        SyntaxKind::Ident if node.prev_sibling_kind() == Some(SyntaxKind::Hash) => found.push(""),
+        _ => {}
+    });
+    found
+}
+
 /// Sets the counters of what is numbered in a paragraph as they are before it.
-fn counters(layout: &Layout, range: &Range<usize>, out: &mut String) {
+fn counters(layout: &Layout, numbered: &[&str], range: &Range<usize>, out: &mut String) {
+    let is_there = |name| numbered.contains(&name) || numbered.contains(&"");
     let mut set = |name: &str, steps: Vec<CounterUpdate>| {
         let mut state: Vec<usize> = Vec::new();
         for step in steps {
@@ -194,16 +222,24 @@ fn counters(layout: &Layout, range: &Range<usize>, out: &mut String) {
             let _ = writeln!(out, "#counter({name}).update(({}))", state.concat());
         }
     };
-    if let Some((before, _)) = before::<FootnoteElem>(layout, range) {
+    if is_there("footnote")
+        && let Some((before, _)) = before::<FootnoteElem>(layout, range)
+    {
         set("footnote", steps(&before));
     }
-    if let Some((before, _)) = before::<HeadingElem>(layout, range) {
+    if is_there("heading")
+        && let Some((before, _)) = before::<HeadingElem>(layout, range)
+    {
         set("heading", steps(&before));
     }
-    if let Some((before, _)) = before::<EquationElem>(layout, range) {
+    if is_there("equation")
+        && let Some((before, _)) = before::<EquationElem>(layout, range)
+    {
         set("math.equation", steps(&before));
     }
-    if let Some((mut before, own)) = before::<FigureElem>(layout, range) {
+    if is_there("figure")
+        && let Some((mut before, own)) = before::<FigureElem>(layout, range)
+    {
         let kind =
             |figure: &Packed<FigureElem>| figure.kind.get_cloned(StyleChain::default()).custom();
         let own = kind(&own);

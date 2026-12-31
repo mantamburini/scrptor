@@ -6667,7 +6667,9 @@ impl Document {
         {
             let root = LinkedNode::new(new.root());
             for style in [Style::Bold, Style::Italic] {
-                for w in styled_nodes(&old_root, style) {
+                // The `#` of a command is just before it.
+                let near = |r: &Range<usize>| touches(edits, &(r.start.saturating_sub(1)..r.end));
+                for w in styled_near(&old_root, style, &near) {
                     if self.text()[w.outer.start..].starts_with('#') {
                         continue;
                     }
@@ -8346,13 +8348,13 @@ fn broken_addresses(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
 /// Square brackets in the text go in pairs: the ones that lose the other, or that would
 /// pair with the end of a command, are written as signs.
 fn unpaired(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
-    let kept = pairs(&LinkedNode::new(new.root()));
+    let touched =
+        |range: &Range<usize>| touches(edits.edits, &(range.start..range.end.saturating_add(1)));
+    // Usually there are none, and it does not have to look through the document again.
+    let kept = std::cell::LazyCell::new(|| pairs(&LinkedNode::new(new.root()), &|_| true));
     let mut fixes = Vec::new();
-    for (open, close) in pairs(&LinkedNode::new(old.root())) {
-        if !edits
-            .iter()
-            .any(|e| e.range.start <= close + 1 && open <= e.range.end)
-        {
+    for (open, close) in pairs(&LinkedNode::new(old.root()), &touched) {
+        if !touched(&(open..close)) {
             continue;
         }
         let place = |at: usize| {
@@ -8441,20 +8443,21 @@ fn with_paired_brackets(part: &str) -> String {
 }
 
 /// The square brackets written in the text, each with the one that closes it.
-fn pairs(root: &LinkedNode) -> Vec<(usize, usize)> {
+fn pairs(root: &LinkedNode, near: &dyn Fn(&Range<usize>) -> bool) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut stack = vec![root.clone()];
     while let Some(node) = stack.pop() {
         let mut open = Vec::new();
         for child in node.children() {
-            match child.leaf_text().as_str() {
-                "[" if child.kind() == SyntaxKind::Text => open.push(child.offset()),
-                "]" if child.kind() == SyntaxKind::Text => {
-                    found.extend(open.pop().map(|start| (start, child.offset())));
+            if child.kind() == SyntaxKind::Text && child.len() == 1 {
+                match child.leaf_text().as_str() {
+                    "[" => open.push(child.offset()),
+                    "]" => found.extend(open.pop().map(|start| (start, child.offset()))),
+                    _ => {}
                 }
-                _ => {}
+            } else if child.children().len() > 0 && near(&child.range()) {
+                stack.push(child);
             }
-            stack.push(child);
         }
     }
     found
@@ -9264,6 +9267,16 @@ fn links(root: &LinkedNode) -> Vec<Range<usize>> {
 
 /// All wrappers of a given style.
 fn styled_nodes(root: &LinkedNode, style: Style) -> Vec<Wrapper> {
+    styled_near(root, style, &|_| true)
+}
+
+/// Those in the places that are `near`: to look through a long document at every key is
+/// felt.
+fn styled_near(
+    root: &LinkedNode,
+    style: Style,
+    near: &dyn Fn(&Range<usize>) -> bool,
+) -> Vec<Wrapper> {
     let mut found = Vec::new();
     let mut stack = vec![root.clone()];
     while let Some(node) = stack.pop() {
@@ -9272,9 +9285,17 @@ fn styled_nodes(root: &LinkedNode, style: Style) -> Vec<Wrapper> {
         {
             found.push(w);
         }
-        stack.extend(node.children().filter(|c| c.children().len() > 0));
+        let has_more = |c: &LinkedNode| c.children().len() > 0 && near(&c.range());
+        stack.extend(node.children().filter(has_more));
     }
     found
+}
+
+/// Whether an edit is in a range or at its ends.
+fn touches(edits: &[Edit], range: &Range<usize>) -> bool {
+    edits
+        .iter()
+        .any(|e| e.range.start <= range.end && range.start <= e.range.end)
 }
 
 /// Ranges of the visible text leaves that intersect `range`.

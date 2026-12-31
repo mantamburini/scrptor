@@ -11,6 +11,7 @@ use scrptor::engine::{Engine, render};
 use scrptor::model::Document;
 use scrptor::quick::{Base, Quick};
 use scrptor::search::Query;
+use scrptor::spelling::Speller;
 use scrptor::syntax::Style;
 
 /// The kinds of places, with words that are only there.
@@ -254,6 +255,16 @@ fn whole(text: &str) {
         styles[0] + doc.heading_level() + doc.columns()
     });
     time("text to lay out", &mut || doc.layout_text().0.len());
+    let base = std::env::temp_dir().join(format!("scrptor-words-{}", std::process::id()));
+    let (aff, dic) = (base.with_extension("aff"), base.with_extension("dic"));
+    std::fs::write(&aff, "SET UTF-8\n").expect("written");
+    std::fs::write(&dic, "4\nmountain\npath\nwater\nlight\n").expect("written");
+    let speller = Speller::new(&aff, &dic, &base).expect("a dictionary");
+    time("wrong words", &mut || doc.misspelled(&speller).len());
+    time("wrong words again", &mut || doc.misspelled(&speller).len());
+    for file in [&aff, &dic] {
+        let _ = std::fs::remove_file(file);
+    }
     let query = Query {
         text: "stone".into(),
         ..Query::default()
