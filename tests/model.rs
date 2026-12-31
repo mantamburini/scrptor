@@ -6301,6 +6301,11 @@ fn a_quote_is_not_left_empty_by_a_selection_that_goes_out_of_it() {
         "#quote(block: true)[\n  Sa[[id so.\n]\n\nAf]]ter *b*.\n\nEnd",
         "#quote(block: true)[\n  Sa|ter *b*.\n]\n\nEnd",
     );
+    let across = "#place(top, scope: \"parent\", float: true)";
+    delete(
+        &format!("{across}[One [[]\n\nAf]]ter"),
+        &format!("{across}[One |ter]"),
+    );
     delete("#columns(2)[\n  [[One.\n]\n\nAf]]ter", "|ter");
 }
 
@@ -6383,4 +6388,16 @@ fn a_new_paragraph_starts_where_the_others_of_its_block_do() {
         out,
         "#align(center)[\n  - One\n\n  x|\n]",
     );
+}
+
+#[test]
+fn right_stays_at_the_end_of_columns_that_end_the_text() {
+    for text in [
+        "#columns(2)[\n  One|\n]\n",
+        "#columns(2)[One\n\n#table(\n  [a],\n)|]",
+    ] {
+        check(text, right, text);
+    }
+    let from = "#columns(2)[\n  One|\n]\n\nTwo";
+    check(from, right, "#columns(2)[\n  One\n]\n\n|Two");
 }

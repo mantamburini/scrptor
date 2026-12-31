@@ -542,7 +542,14 @@ impl Document {
     /// The caret position after (or before) the current one.
     pub fn neighbour(&self, forward: bool) -> usize {
         if forward {
-            self.step_right(self.caret)
+            let next = self.step_right(self.caret);
+            // Nothing on the page is after the columns that end the text.
+            let last = next > self.caret && self.text()[next..].trim().is_empty();
+            let columns = last.then(|| self.call_around("columns")).flatten();
+            match columns {
+                Some((code, _)) if self.caret < code.end && code.end <= next => self.caret,
+                _ => next,
+            }
         } else {
             self.step_left(self.caret)
         }
@@ -2944,12 +2951,14 @@ impl Document {
         content: Range<usize>,
     ) -> Option<(Vec<Edit>, usize)> {
         let text = self.text();
+        // Not before the space that is the last thing selected in it.
+        let close = content.start + text[content.clone()].trim_end().len();
+        let close = close.max(range.start);
         let around = |pos: usize| content_around(root, &(pos..pos)).range();
         if around(code.start) != around(range.end) {
             return None;
         }
         let head = &text[content.start..range.start];
-        let close = content.start + text[content.clone()].trim_end().len();
         if head.trim_end_matches([' ', '\t']).ends_with("\n\n") {
             let words = content.start + head.trim_end().len();
             let edits = vec![

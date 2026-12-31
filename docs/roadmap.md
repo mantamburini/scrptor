@@ -437,3 +437,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | Backspace at the start of an inner item takes it up one level, and out of the list from the first one. Enter on an empty item with others inside ends the list, and those stay items: before, it left one empty item after another. |
 | 2026-12-31 | 1.4, 2.5 | A table inserted in a list has one blank line under it in the file, not two. |
 | 2026-12-31 | 1.4 | Enter in the words of a command written on lines of their own, such as `#place` or `#align`, keeps the spaces before the new paragraph in the file. In a `#block` it no longer divides the box in two. |
+| 2026-12-31 | 1.4 | Right at the end of columns that end the document leaves the caret where it is: before, it went out of them in the file, with nothing to see on the page. |
