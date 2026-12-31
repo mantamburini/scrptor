@@ -378,6 +378,7 @@ impl Editor {
         match request {
             Request::Open(path) => self.open_from_folder(&path).await,
             Request::Tell(why) => self.warn(&why),
+            Request::Look => self.look_at_file(),
             Request::Leave => {
                 self.view.grab_focus();
             }
@@ -454,9 +455,18 @@ impl Editor {
         if to.symlink_metadata().is_err() {
             return self.folder.tree.read();
         }
-        if let Some(caret) = self.folder.places.borrow_mut().remove(from) {
-            self.folder.places.borrow_mut().insert(to.to_owned(), caret);
-        }
+        // Also the files inside of a folder: the caret goes back to its place in them, and
+        // they stay among the last ones.
+        let new = |path: PathBuf| match path.strip_prefix(from) {
+            Ok(inside) if inside.as_os_str().is_empty() => to.to_owned(),
+            Ok(inside) => to.join(inside),
+            Err(_) => path,
+        };
+        let places = self.folder.places.take().into_iter();
+        let places = places.map(|(path, caret)| (new(path), caret)).collect();
+        self.folder.places.replace(places);
+        let last = self.folder.last.take().into_iter().map(new).collect();
+        self.folder.last.replace(last);
         self.folder.tree.moved(from, to);
         self.folder.tree.wait_for(to);
         self.tell_who_names(from, is_folder).await;
@@ -517,7 +527,10 @@ impl Editor {
             return;
         }
         if let Err(error) = file.trash_future(glib::Priority::DEFAULT).await {
-            return self.alert(&tr("tree-trash-failed"), error.message());
+            // Without the path, that is long: the name was in the question.
+            let path = format!("{}: ", path.display());
+            let why = error.message().rsplit(&path).next();
+            return self.alert(&tr("tree-trash-failed"), why.unwrap_or_default());
         }
         while let Some((index, part)) = self.part_inside(path) {
             if !self.take_part_away(index, &part) {

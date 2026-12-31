@@ -173,8 +173,16 @@ impl OnDisk {
     ) -> Result<(), Unwritten> {
         let file = other.or(self.file.as_ref());
         let file = file.cloned().ok_or(Unwritten::Failed(String::new()))?;
-        if other.is_none() && !over && self.look() == State::Changed {
-            return Err(Unwritten::Changed);
+        match self.look() {
+            State::Changed if other.is_none() && !over => return Err(Unwritten::Changed),
+            // Its folder may have gone with it.
+            State::Gone if other.is_none() => {
+                if let Some(folder) = file.path().as_deref().and_then(Path::parent) {
+                    // If it cannot be made, writing the file says why.
+                    let _ = std::fs::create_dir_all(folder);
+                }
+            }
+            _ => {}
         }
         let content = self.shape.write(text);
         self.version = write(&file, content.as_bytes()).map_err(Unwritten::Failed)?;

@@ -205,6 +205,11 @@ impl Editor {
             if clicks == 2 {
                 self.edit(|d| d.fit_column(&border));
             } else {
+                let mut border = border;
+                if let Some(layout) = self.view.layout() {
+                    let doc = self.document.borrow();
+                    layout.map.measure_words(doc.text(), &mut border);
+                }
                 self.hand.border.replace(Some((border, x)));
             }
             return;
@@ -307,7 +312,7 @@ impl Editor {
             return;
         }
         if let Some((border, from)) = &*self.hand.border.borrow() {
-            let x = border.x + self.points(x - from);
+            let x = border.x + border.limit(self.points(x - from));
             let guide = (border.page, [x, border.top, border.bottom]);
             self.view.set_guide(Some(guide));
             return;

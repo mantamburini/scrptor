@@ -438,6 +438,9 @@ pub struct Engine {
     placeholders: Vec<usize>,
     /// What was seen of the files, by the hash of their text.
     known: HashMap<FileId, (u128, Known)>,
+    /// What the last layout was made from.
+    last: u128,
+    unchanged: bool,
 }
 
 /// What has to be known of a file before it is laid out.
@@ -470,6 +473,8 @@ impl Engine {
             world: EditorWorld::new(path, shared_fonts()),
             placeholders: Vec::new(),
             known: HashMap::new(),
+            last: 0,
+            unchanged: false,
         }
     }
 
@@ -571,6 +576,11 @@ impl Engine {
         self.placeholders = placeholders;
     }
 
+    /// Whether the last layout was of the same files as the one before.
+    pub fn is_unchanged(&self) -> bool {
+        self.unchanged
+    }
+
     /// Compiles the files as they are now.
     fn compile(&mut self) -> Result<PagedDocument, Problem> {
         let active = self.world.active();
@@ -585,10 +595,19 @@ impl Engine {
             });
         }
         let result = compile(&self.world);
-        comemo::evict(match result {
-            Ok(_) => CACHE_AGE,
-            Err(_) => CACHE_AGE_FAILED,
-        });
+        // The same text again uses only the last result, not those it was made from: they
+        // would go, and the next letter would wait for a layout from the beginning.
+        self.unchanged = false;
+        if result.is_ok() {
+            let now = self.world.used_hash();
+            self.unchanged = std::mem::replace(&mut self.last, now) == now;
+        }
+        if !self.unchanged {
+            comemo::evict(match result {
+                Ok(_) => CACHE_AGE,
+                Err(_) => CACHE_AGE_FAILED,
+            });
+        }
         result.map_err(|errors| {
             let places: Vec<_> = errors.iter().map(|e| self.place(e, &included)).collect();
             let messages = errors.iter().zip(&places).map(|(error, place)| {

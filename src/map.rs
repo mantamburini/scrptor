@@ -77,10 +77,27 @@ pub struct Border {
     pub column: usize,
     /// How wide all the columns are, in points.
     pub widths: Vec<f32>,
+    /// How narrow they can get; see [`PageMap::measure_words`].
+    pub least: Vec<f32>,
     pub x: f32,
     /// The height of the table on this page.
     pub top: f32,
     pub bottom: f32,
+}
+
+/// No column gets narrower than this: a letter with the space around it.
+const LEAST: f32 = 14.0;
+/// The space that Typst leaves at the sides of what is in a cell.
+const INSET: f32 = 5.0;
+
+impl Border {
+    /// How far it can be carried when `by` points are asked: until the longest word of the
+    /// column that gets narrower. A column that is too narrow already stays as it is.
+    pub fn limit(&self, by: f32) -> f32 {
+        let room = |column: usize| Some((self.widths.get(column)? - self.least[column]).max(0.0));
+        let left = room(self.column).unwrap_or(0.0);
+        by.clamp(-left, room(self.column + 1).unwrap_or(f32::MAX))
+    }
 }
 
 /// What another file has at a place of the page.
@@ -351,10 +368,61 @@ impl PageMap {
             // The edge at the left has no column to make wider.
             column: at.checked_sub(1)?,
             widths: places.windows(2).map(|p| p[1] - p[0]).collect(),
+            least: vec![LEAST; places.len() - 1],
             x: area[0],
             top: own().map(|a| a[1]).fold(f32::MAX, f32::min),
             bottom: own().map(|a| a[3]).fold(f32::MIN, f32::max),
         })
+    }
+
+    /// Finds how narrow the columns of the table of a border can get without words that
+    /// stick out of them. `text` is that of the map.
+    pub fn measure_words(&self, text: &str, border: &mut Border) {
+        let mut words = vec![0.0_f32; border.widths.len()];
+        let mut inset = INSET;
+        for (cells, lines) in self.pages.iter().zip(&self.lines) {
+            let own = lines.iter().filter(|(table, _)| *table == border.table);
+            let mut places: Vec<f32> = own.map(|(_, area)| area[0]).collect();
+            places.sort_by(f32::total_cmp);
+            places.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+            if places.len() != words.len() + 1 {
+                continue;
+            }
+            let inside = |cell: &&Cell| {
+                border.table.start <= cell.range.start && cell.range.end <= border.table.end
+            };
+            let mut word: Option<Cell> = None;
+            for cell in cells.iter().filter(inside) {
+                let letters = text.get(cell.range.clone()).unwrap_or_default();
+                if letters.chars().all(char::is_whitespace) {
+                    word = None;
+                    continue;
+                }
+                let goes_on = word.take().filter(|w| {
+                    cell.editable
+                        && w.range.end <= cell.range.start
+                        && (w.middle() - cell.middle()).abs() < 2.0
+                        && (w.x1 - cell.x0).abs() < 1.0
+                });
+                let x0 = goes_on.map_or(cell.x0, |w| w.x0);
+                // Over a border there are cells put together: they have the room of both.
+                if let Some(column) = places
+                    .windows(2)
+                    .position(|p| p[0] - 0.5 <= x0 && x0 < p[1] && cell.x0 < p[1])
+                {
+                    words[column] = words[column].max(cell.x1 - x0);
+                    inset = inset.min((x0 - places[column]).max(0.0));
+                }
+                // A line can end after a hyphen, and code is not made of words.
+                if cell.editable && !letters.ends_with(['-', '–', '—']) {
+                    word = Some(Cell { x0, ..cell.clone() });
+                }
+            }
+        }
+        // A little more: at the exact width a word would go to the next line.
+        for (least, word) in border.least.iter_mut().zip(words) {
+            *least = LEAST.max(word + 2.0 * inset + 0.5);
+        }
     }
 
     /// The cells of a page.

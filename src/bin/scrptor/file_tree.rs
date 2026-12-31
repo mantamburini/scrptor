@@ -34,6 +34,8 @@ pub enum Request {
         to: PathBuf,
     },
     Trash(PathBuf),
+    /// Files came or went by themselves: the one being written may be one of them.
+    Look,
     CopyPath(PathBuf),
     Show(PathBuf),
     /// Something could not be done.
@@ -322,6 +324,7 @@ impl FileTree {
             if let Some(tree) = tree.upgrade() {
                 tree.waiting.set(false);
                 tree.read();
+                tree.ask(Request::Look);
             }
         });
     }

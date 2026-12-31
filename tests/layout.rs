@@ -865,6 +865,58 @@ fn the_borders_of_the_columns_are_carried() {
     assert!(number.starts_with("#table(columns: ("), "{number}");
 }
 
+/// Carries the first border of the first table by some points, as the mouse does.
+fn carry_first(doc: &mut Document, by: f32) -> scrptor::map::Border {
+    let layout = Engine::new(None).layout(doc).unwrap();
+    let cell = &layout.map.cells(0)[0];
+    let y = (cell.top + cell.bottom) / 2.0;
+    let borders = (0..600).filter_map(|x| layout.map.border(0, x as f32, y, 0.6));
+    let mut border = borders.min_by_key(|b| b.column).unwrap();
+    layout.map.measure_words(doc.text(), &mut border);
+    doc.carry_border(&border, by).unwrap();
+    border
+}
+
+#[test]
+fn a_border_stops_at_the_longest_word() {
+    for columns in [
+        "2",
+        "(auto, auto)",
+        "(8cm, auto)",
+        "(1fr, 1fr)",
+        "(auto, 1fr)",
+    ] {
+        for by in [900.0, -900.0] {
+            let table = "[a hippopotamus], [some thermometers, _photo_*graphs*], [b], [c]";
+            let mut doc = Document::new(&format!("#table(columns: {columns}, {table})"));
+            carry_first(&mut doc, by);
+            // No letter of a column is over the border of the next one, or beyond the last.
+            let layout = Engine::new(None).layout(&doc).unwrap();
+            let y = layout.map.cells(0)[0].top + 2.0;
+            let mut lines: Vec<f32> = (0..700)
+                .filter_map(|x| layout.map.border(0, x as f32, y, 0.6))
+                .map(|b| b.x)
+                .collect();
+            lines.dedup();
+            let split = doc.text().find("[some").unwrap();
+            for cell in layout.map.cells(0) {
+                let first = cell.range.start < split
+                    || cell.range.start > doc.text().find("[b]").unwrap()
+                        && cell.range.start < doc.text().find("[c]").unwrap();
+                let end = lines[usize::from(!first)];
+                assert!(
+                    cell.x1 < end - 1.0,
+                    "{} by {by}: {cell:?} {lines:?}",
+                    doc.text()
+                );
+            }
+            // And it went as far as it could.
+            let text = doc.text().to_owned();
+            assert!(!text.contains(&format!("columns: {columns},")), "{text}");
+        }
+    }
+}
+
 #[test]
 fn empty_cells_are_seen_in_a_selection() {
     let text = "#table(columns: 2, [a], [], [], [b])";

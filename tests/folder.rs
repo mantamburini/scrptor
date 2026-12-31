@@ -126,6 +126,10 @@ fn the_text_to_open_first() {
     assert_eq!(naming(&book, &map, false), [book.join("b.typ")]);
     assert_eq!(naming(&book, &book.join("images"), true).len(), 1);
     assert!(naming(&book, &book.join("p.png"), false).is_empty());
+    // A name with quotes is written in another way.
+    fs::write(book.join("d.typ"), r#"#image("the \"old\" map.png")"#).unwrap();
+    let quoted = book.join("the \"old\" map.png");
+    assert_eq!(naming(&book, &quoted, false), [book.join("d.typ")]);
     fs::write(book.join("c.typ"), "#include \"b.typ\"").unwrap();
     assert_eq!(first_text(&book), None);
     fs::write(book.join("main.typ"), "").unwrap();
