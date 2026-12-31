@@ -542,9 +542,12 @@ fn quick_previews_have_the_rules_of_the_book() {
         let layout = engine.layout_text(&text, Vec::new()).unwrap();
         let page = spot(&layout, &text, word).page;
         let mut quick = Quick::new(Some(&main));
-        assert!(!quick.is_of(None));
-        quick.set_base(base(&layout, &text, page));
-        assert!(quick.is_of(Some(&book.path(file))) && !quick.is_of(Some(&main)));
+        assert!(!quick.turn_to(None));
+        // The caret comes from the main file.
+        let before = layout.for_file(&main).unwrap();
+        quick.set_base(base(&before, &before.text_of(&main).unwrap(), page));
+        assert!(quick.turn_to(Some(&book.path(file))));
+        assert!(!quick.turn_to(Some(&book.path("nowhere.typ"))));
 
         let at = text.find(word).unwrap();
         let mut new = text.clone();

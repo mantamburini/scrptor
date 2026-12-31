@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -69,6 +69,9 @@ pub enum Answer {
         version: u64,
         preview: Preview,
     },
+    /// Pages on screen, drawn while a complete layout is on its way: only for those that
+    /// have no drawing at all.
+    Meanwhile(Vec<(usize, Image)>),
     /// New drawings of this version; those outside of `keep` can be thrown away.
     Pages {
         version: u64,
@@ -82,6 +85,11 @@ enum QuickJob {
     /// The main file.
     Open(Option<PathBuf>),
     Base(Box<Base>),
+    /// These pages are on screen, and the other thread is at work on a layout.
+    View {
+        pages: Range<usize>,
+        scale: f64,
+    },
     Text {
         version: u64,
         file: Option<PathBuf>,
@@ -107,6 +115,9 @@ pub struct Jobs {
     slow: Arc<AtomicBool>,
     /// Pages with a preview in place of their drawing.
     covered: Arc<Mutex<HashSet<usize>>>,
+    /// The last version sent, and the last one laid out.
+    asked: AtomicU64,
+    done: Arc<AtomicU64>,
 }
 
 impl Jobs {
@@ -122,7 +133,12 @@ impl Jobs {
                 text,
                 placeholders,
                 caret,
-            } if self.slow.load(Ordering::Relaxed) => {
+            } => {
+                self.asked.store(*version, Ordering::Relaxed);
+                if !self.slow.load(Ordering::Relaxed) {
+                    let _ = self.layout.send(job);
+                    return;
+                }
                 let _ = self.quick.send(QuickJob::Text {
                     version: *version,
                     file: file.clone(),
@@ -130,6 +146,13 @@ impl Jobs {
                     placeholders: placeholders.clone(),
                     caret: *caret,
                 });
+            }
+            // The other thread would draw them only at the end of its layout.
+            Job::View { pages, scale }
+                if self.asked.load(Ordering::Relaxed) > self.done.load(Ordering::Relaxed) =>
+            {
+                let (pages, scale) = (pages.clone(), *scale);
+                let _ = self.quick.send(QuickJob::View { pages, scale });
             }
             _ => {}
         }
@@ -146,16 +169,24 @@ impl Jobs {
 fn run_quick(inbox: &Receiver<QuickJob>, outbox: &async_channel::Sender<Answer>) {
     let mut quick = Quick::new(None);
     let mut main = None;
+    let mut layout: Option<Arc<Layout>> = None;
     while let Ok(first) = inbox.recv() {
         let mut request = None;
+        let mut view = None;
         for job in std::iter::once(first).chain(inbox.try_iter()) {
             match job {
                 QuickJob::Open(path) => {
                     quick = Quick::new(path.as_deref());
                     main = path;
+                    layout = None;
                     request = None;
+                    view = None;
                 }
-                QuickJob::Base(base) => quick.set_base(*base),
+                QuickJob::Base(base) => {
+                    layout = Some(base.layout.clone());
+                    quick.set_base(*base);
+                }
+                QuickJob::View { pages, scale } => view = Some((pages, scale)),
                 QuickJob::Text {
                     version,
                     file,
@@ -166,13 +197,22 @@ fn run_quick(inbox: &Receiver<QuickJob>, outbox: &async_channel::Sender<Answer>)
             }
         }
         if let Some((version, file, text, placeholders, caret)) = request
-            && quick.is_of(file.as_deref().or(main.as_deref()))
+            && quick.turn_to(file.as_deref().or(main.as_deref()))
             && let Some(preview) = quick.preview(&text, caret, &placeholders)
             && outbox
                 .send_blocking(Answer::Quick { version, preview })
                 .is_err()
         {
             return;
+        }
+        if let (Some((pages, scale)), Some(layout)) = (view, &layout) {
+            let shown = layout.document.pages().iter().enumerate();
+            let shown = shown.take(pages.end).skip(pages.start);
+            let images = shown.map(|(index, page)| (index, render(page, scale)));
+            let images = Answer::Meanwhile(images.collect());
+            if outbox.send_blocking(images).is_err() {
+                return;
+            }
         }
     }
 }
@@ -187,6 +227,8 @@ pub fn start() -> (Jobs, async_channel::Receiver<Answer>) {
         quick: quick.clone(),
         slow: Arc::default(),
         covered: Arc::default(),
+        asked: AtomicU64::default(),
+        done: Arc::default(),
     };
     let quick_outbox = outbox.clone();
     let worker = Worker {
@@ -194,6 +236,7 @@ pub fn start() -> (Jobs, async_channel::Receiver<Answer>) {
         quick,
         slow: jobs.slow.clone(),
         covered: jobs.covered.clone(),
+        done: jobs.done.clone(),
     };
     let start = |name: &str, run: Box<dyn FnOnce() + Send>| {
         thread::Builder::new()
@@ -216,6 +259,30 @@ struct Worker {
     quick: Sender<QuickJob>,
     slow: Arc<AtomicBool>,
     covered: Arc<Mutex<HashSet<usize>>>,
+    done: Arc<AtomicU64>,
+}
+
+/// Pages that are drawn, with what they were drawn from.
+type Drawn = HashMap<usize, ((u128, f64), Image)>;
+
+/// Draws those of these pages that are not as they were.
+fn draw(
+    layout: &Layout,
+    pages: Range<usize>,
+    scale: f64,
+    drawn: &mut Drawn,
+) -> Vec<(usize, Image)> {
+    let mut images = Vec::new();
+    let all = layout.document.pages().iter().enumerate();
+    for (index, page) in all.take(pages.end).skip(pages.start) {
+        let key = (typst::utils::hash128(page), scale);
+        if drawn.get(&index).map(|(key, _)| key) != Some(&key) {
+            let image = render(page, scale);
+            drawn.insert(index, (key, image.clone()));
+            images.push((index, image));
+        }
+    }
+    images
 }
 
 impl Worker {
@@ -225,7 +292,9 @@ impl Worker {
         let mut main = None;
         let mut current: Option<(u64, String, Arc<Layout>)> = None;
         let mut view = (0..2, 2.0);
-        let mut drawn: HashMap<usize, ((u128, f64), Image)> = HashMap::new();
+        let mut drawn = Drawn::new();
+        // Whether `current` is of the document of before.
+        let mut left = false;
 
         let mut used = false;
         loop {
@@ -244,11 +313,13 @@ impl Worker {
             used = true;
             // Only the latest text and the latest view matter.
             let mut request: Option<Request> = None;
+            let mut moved = false;
             for job in std::iter::once(first).chain(inbox.try_iter()) {
                 match job {
                     Job::Open { main: path, active } => {
                         engine = Engine::new(path.as_deref());
                         main = path;
+                        left = true;
                         activate(&mut engine, active.as_deref(), main.as_deref());
                         request = None;
                     }
@@ -293,7 +364,23 @@ impl Worker {
                         };
                         let _ = reply.send_blocking(pdf);
                     }
-                    Job::View { pages, scale } => view = (pages, scale),
+                    Job::View { pages, scale } => {
+                        view = (pages, scale);
+                        moved = true;
+                    }
+                }
+            }
+
+            // The pages that come into view are not left white until the end of a layout.
+            if moved
+                && !left
+                && request.is_some()
+                && let Some((version, _, layout)) = &current
+            {
+                let (pages, scale) = &view;
+                let images = draw(layout, pages.clone(), *scale, &mut drawn);
+                if !self.send_pages(*version, pages, images) {
+                    return;
                 }
             }
 
@@ -309,13 +396,18 @@ impl Worker {
                 activate(&mut engine, file.as_deref(), main.as_deref());
                 let answer = match engine.layout_anyway(&text, placeholders) {
                     Ok((layout, problem)) => {
-                        self.slow.store(start.elapsed() > SLOW, Ordering::Relaxed);
+                        // A text that is the same takes no time, however long it is.
+                        let slow = start.elapsed() > SLOW;
+                        if slow || !engine.is_unchanged() {
+                            self.slow.store(slow, Ordering::Relaxed);
+                        }
                         let covered = self.covered.lock();
                         for page in covered.unwrap_or_else(PoisonError::into_inner).drain() {
                             drawn.remove(&page);
                         }
                         let layout = Arc::new(layout);
                         current = Some((version, own, layout.clone()));
+                        left = false;
                         Answer::Layout {
                             version,
                             layout,
@@ -324,6 +416,7 @@ impl Worker {
                     }
                     Err(message) => Answer::Error { version, message },
                 };
+                self.done.store(version, Ordering::Relaxed);
                 if outbox.send_blocking(answer).is_err() {
                     return;
                 }
@@ -331,24 +424,14 @@ impl Worker {
 
             if let Some((version, text, layout)) = &current {
                 let (pages, scale) = &view;
-                let keep = pages.start.saturating_sub(1)..pages.end + 1;
-                drawn.retain(|page, _| keep.contains(page));
-                let mut images = Vec::new();
-                for (index, page) in layout
-                    .document
-                    .pages()
-                    .iter()
-                    .enumerate()
-                    .take(keep.end)
-                    .skip(keep.start)
-                {
-                    let key = (typst::utils::hash128(page), *scale);
-                    if drawn.get(&index).map(|(key, _)| key) != Some(&key) {
-                        let image = render(page, *scale);
-                        drawn.insert(index, (key, image.clone()));
-                        images.push((index, image));
-                    }
+                // First what is seen, then the pages around it.
+                let images = draw(layout, pages.clone(), *scale, &mut drawn);
+                if !images.is_empty() && !self.send_pages(*version, pages, images) {
+                    return;
                 }
+                let keep = around(pages);
+                drawn.retain(|page, _| keep.contains(page));
+                let images = draw(layout, keep, *scale, &mut drawn);
                 if self.slow.load(Ordering::Relaxed) {
                     let visible = drawn
                         .iter()
@@ -360,19 +443,28 @@ impl Worker {
                         scale: *scale,
                     })));
                 }
-                if outbox
-                    .send_blocking(Answer::Pages {
-                        version: *version,
-                        keep,
-                        images,
-                    })
-                    .is_err()
-                {
+                if !self.send_pages(*version, pages, images) {
                     return;
                 }
             }
         }
     }
+
+    /// Sends drawings, with `pages` on screen. False if nobody listens any more.
+    fn send_pages(&self, version: u64, pages: &Range<usize>, images: Vec<(usize, Image)>) -> bool {
+        let keep = around(pages);
+        let answer = Answer::Pages {
+            version,
+            keep,
+            images,
+        };
+        self.outbox.send_blocking(answer).is_ok()
+    }
+}
+
+/// The pages to have ready when these are on screen.
+fn around(pages: &Range<usize>) -> Range<usize> {
+    pages.start.saturating_sub(1)..pages.end + 1
 }
 
 /// Makes a file the active one: the main one, if there is none.
@@ -404,6 +496,114 @@ mod tests {
                 } if version == wanted => return layout,
                 Answer::Error { message, .. } => panic!("{message}"),
                 _ => {}
+            }
+        }
+    }
+
+    /// An invented text of about sixty pages, slow enough to have previews.
+    fn long_text() -> String {
+        let line = "a long path over the mountain at evening ".repeat(18);
+        format!("Start.\n\n{}", format!("{}.\n\n", line.trim()).repeat(300))
+    }
+
+    fn write(jobs: &Jobs, version: u64, text: &str) {
+        jobs.send(Job::Layout {
+            version,
+            file: None,
+            text: text.into(),
+            placeholders: Vec::new(),
+            caret: 5,
+        });
+    }
+
+    /// Waits for the last drawing of the first layout: the previews have their base.
+    fn drawn(answers: &async_channel::Receiver<Answer>) {
+        let last = |images: &[(usize, Image)]| images.iter().any(|(page, _)| *page == 2);
+        while !matches!(answers.recv_blocking(), Ok(Answer::Pages { images, .. }) if last(&images))
+        {
+        }
+    }
+
+    #[test]
+    fn the_first_letter_after_a_move_has_its_preview() {
+        let (jobs, answers) = start();
+        let text = long_text();
+        write(&jobs, 1, &text);
+        layout(&answers, 1);
+        // The caret went elsewhere: the same text again, which takes no time.
+        for version in 2..4 {
+            write(&jobs, version, &text);
+            layout(&answers, version);
+        }
+        // Its drawings, and with them the base of the previews.
+        while !matches!(answers.recv_blocking(), Ok(Answer::Pages { .. })) {}
+        write(&jobs, 4, &text.replacen("Start", "Starta", 1));
+        loop {
+            match answers.recv_blocking().expect("an answer") {
+                Answer::Quick { version: 4, .. } => break,
+                Answer::Layout { version: 4, .. } => panic!("only the complete layout"),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_letter_in_another_chapter_has_its_preview() {
+        let folder = std::env::temp_dir().join(format!("scrptor-turn-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let (main, part) = (folder.join("main.typ"), folder.join("part.typ"));
+        let main_text = "= Book\n\n#include \"part.typ\"\n";
+        let text = long_text();
+        std::fs::write(&main, main_text).unwrap();
+        std::fs::write(&part, &text).unwrap();
+        let (jobs, answers) = start();
+        jobs.send(Job::Open {
+            main: Some(main),
+            active: None,
+        });
+        write(&jobs, 1, main_text);
+        layout(&answers, 1);
+        drawn(&answers);
+        // The caret is in the chapter now, which is on the same pages.
+        jobs.send(Job::Layout {
+            version: 2,
+            file: Some(part),
+            text: text.replacen("Start", "Starta", 1),
+            placeholders: Vec::new(),
+            caret: 6,
+        });
+        loop {
+            match answers.recv_blocking().expect("an answer") {
+                Answer::Quick { version: 2, .. } => break,
+                Answer::Layout { version: 2, .. } => panic!("only the complete layout"),
+                _ => {}
+            }
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_page_far_away_is_drawn_while_a_layout_is_running() {
+        let (jobs, answers) = start();
+        let text = long_text();
+        write(&jobs, 1, &text);
+        layout(&answers, 1);
+        drawn(&answers);
+        // All of it changes, so that the layout is long; then the end is on screen.
+        write(&jobs, 2, &text.replace("path", "way"));
+        thread::sleep(Duration::from_millis(5));
+        jobs.send(Job::View {
+            pages: 40..41,
+            scale: 1.0,
+        });
+        loop {
+            let images = match answers.recv_blocking().expect("an answer") {
+                Answer::Meanwhile(images) | Answer::Pages { images, .. } => images,
+                Answer::Layout { .. } => panic!("white until the layout is ready"),
+                _ => continue,
+            };
+            if images.iter().any(|(page, _)| *page == 40) {
+                break;
             }
         }
     }

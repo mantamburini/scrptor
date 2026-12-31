@@ -13,7 +13,7 @@ The commands are in the **File** menu and in the toolbar. A file can also be ope
 
 The title shows the name of the file and, below it, its folder. A dot before the name means there are unsaved changes. When the window is closed, the editor asks whether to save them. If another program has changed the file in the meantime, it warns before overwriting it.
 
-When you come back to the window and another program has changed the file, a bar above the page says so. If there is nothing to save here, **Load Again** shows the new text, with the caret where it was; Undo starts again from there. Nothing is loaded without asking. If the file was deleted or renamed, the bar says that too: what is in the window counts as not saved, and saving writes the file again with its old name.
+When you come back to the window and another program has changed the file, a bar above the page says so. If there is nothing to save here, **Load Again** shows the new text, with the caret where it was; Undo starts again from there. Nothing is loaded without asking. If the file was deleted or renamed, the bar says that too: what is in the window counts as not saved, and saving writes the file again with its old name, and makes its folder again if that went away too. With a [folder open](projects.md#a-folder-in-the-window) the bar appears at once, without leaving the window.
 
 A file is written whole or not at all: if the disk is full or the file can only be read, the old one stays as it was and the editor says why. A link goes on leading to its file, and permissions do not change.
 

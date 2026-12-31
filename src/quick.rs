@@ -143,11 +143,27 @@ impl Quick {
         self.known = None;
     }
 
-    /// Whether what it draws on is the page with this active file; none is the document
-    /// without a name.
-    pub fn is_of(&self, file: Option<&Path>) -> bool {
-        let base = self.base.as_ref();
-        base.is_some_and(|base| file.is_none_or(|file| base.layout.active() == file))
+    /// Goes on with another file of the same pages: the caret went there, and nothing had to
+    /// be laid out again. None is the document without a name. False if it is not on them.
+    pub fn turn_to(&mut self, file: Option<&Path>) -> bool {
+        let Some(base) = &self.base else {
+            return false;
+        };
+        let Some(file) = file.filter(|file| base.layout.active() != **file) else {
+            return true;
+        };
+        let (Some(layout), Some(text)) = (base.layout.for_file(file), base.layout.text_of(file))
+        else {
+            return false;
+        };
+        let (images, scale) = (base.images.clone(), base.scale);
+        self.set_base(Base {
+            text,
+            layout: Arc::new(layout),
+            images,
+            scale,
+        });
+        true
     }
 
     /// The page with the caret for a new text of the active file, or nothing if the change

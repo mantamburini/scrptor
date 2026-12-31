@@ -3249,6 +3249,64 @@ def folder_names(session: Session) -> None:
         program.wait(5)
 
 
+def folder_surprises(session: Session) -> None:
+    """Another name for a file that was left, and files taken away while they are open."""
+    folder = OUT / "surprises-test"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "zone/inner").mkdir(parents=True)
+    for n in range(12):
+        (folder / f"zone/inner/text {n}.typ").write_text(f"Text {n}")
+    (folder / "one.typ").write_text("First")
+    (folder / "two.typ").write_text("Second")
+    program = session.start(folder)
+
+    def go(letters: str) -> None:
+        session.key("Control_L", "Alt_L", "o")
+        time.sleep(0.8)
+        session.type(letters)
+        time.sleep(0.3)
+        session.key("Return")
+        time.sleep(1)
+
+    try:
+        # The tree stays on a file that gets another name, also after it was open.
+        go("one")
+        session.key("End")
+        go("two")
+        session.key("F6")
+        session.key("Up")
+        for name in ['the "first"', "le café"]:
+            session.key("F2")
+            time.sleep(0.6)
+            session.type(name)
+            session.key("Return")
+            time.sleep(1)
+        session.picture(program, "113-renamed.png")
+        assert (folder / "le café.typ").exists(), sorted(folder.iterdir())
+        # The caret is where it was left.
+        session.key("Return")
+        time.sleep(1)
+        session.type("!")
+        session.key("Control_L", "s")
+        time.sleep(0.8)
+        assert (folder / "le café.typ").read_text().strip() == "First!"
+        # Taken away with its folder: the window says so, and does not lose the text.
+        go("text 7")
+        shutil.rmtree(folder / "zone")
+        time.sleep(1.2)
+        session.picture(program, "113-gone.png")
+        go("two")
+        session.picture(program, "113-question.png")
+        session.key("Return")
+        time.sleep(1.2)
+        assert (folder / "zone/inner/text 7.typ").read_text().strip() == "Text 7"
+        session.picture(program, "113-two.png")
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def folder_with_a_book(session: Session) -> None:
     """The files of the book that is open: other names, the trash, what is not saved."""
     folder = small_book("folder-book-test")
@@ -4050,7 +4108,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, windows_by_keys, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_surprises, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, windows_by_keys, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

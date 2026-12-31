@@ -453,3 +453,8 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4, 3.1 | Ctrl+End in a document that ends with columns goes to the end of their text: before, it went under them, and an article went on in one column. A click under them still writes there. |
 | 2026-12-31 | 1.11 | A word dragged right after a full stop or a comma has a space before it, as between two words. |
 | 2026-12-31 | 1.9, 2.3 | With more cells selected the toolbar shows their alignment: before, always the one of the document, also for cells in the centre. |
+| 2026-12-31 | 4.1, 4.6 | The first letter after a pause or a move in a long document waited for the complete layout, 0.5 s on 250 pages: a text laid out again without changes made Typst forget the pieces of the pages, and turned the previews off. In a book the same happened at the first letter in each chapter: the previews follow the caret there. |
+| 2026-12-31 | 4.1 | After Ctrl+End the pages on screen are drawn before those beside them, and during a layout by the thread of the previews: no third thread is needed. |
+| 2026-12-31 | 2.5 | The border of a column carried with the mouse stops at the longest word of the column that gets narrower. |
+| 2026-12-31 | 4.6 | A file that was open before and gets another name in the panel stays selected, and its caret and its place in Go to File are kept: before, an error that nobody saw stopped the command halfway. The files that name an image with quotes in its name are listed too. |
+| 2026-12-31 | 4.6 | With a folder open, a file taken away by another program is noticed at once: before, going to another file lost its text without a question. Saving makes its folder again too. |
