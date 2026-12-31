@@ -619,7 +619,7 @@ def mouse_and_accents(session: Session) -> None:
         text = saved()
         assert text.endswith("Second lineéà"), repr(text)
         # Three clicks take the paragraph, and one Undo brings it back.
-        session.double_click(x - 40, y - 13, times=3)
+        session.double_click(x - 15, y - 13, times=3)
         session.type("New")
         text = saved()
         assert text.startswith("New\n\nSecond"), repr(text)
