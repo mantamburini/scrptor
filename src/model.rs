@@ -374,13 +374,25 @@ impl Document {
                 empty = Some(w.outer);
             }
         }
-        let Some(empty) = raw.map(|raw| raw.outer).or(empty) else {
-            return target;
+        let empty = raw.map(|raw| raw.outer).or(empty);
+        let place = empty.clone().unwrap_or(self.caret..self.caret);
+        // A label needs something to be of, or the references to it do not compile.
+        let bare = starts_line(&root, place.start)
+            || before(&root, place.start)
+                .is_some_and(|l| is_marker(l.kind()) || marker_before(&root, &l).is_some());
+        let keep = bare && label_alone(&root, place.end);
+        let (empty, mark) = match empty {
+            Some(empty) => (empty, if keep { EMPTY_LINE } else { "" }),
+            None if keep => (place, EMPTY_LINE),
+            None => return target,
         };
         // What is around can change too: the place goes along with it.
         let (caret, anchor) = (self.caret, self.anchor);
         (self.caret, self.anchor) = (target, target);
-        if self.commit(vec![Edit::new(empty, "")], None, false).is_ok() {
+        if self
+            .commit(vec![Edit::new(empty, mark)], None, false)
+            .is_ok()
+        {
             return self.caret;
         }
         (self.caret, self.anchor) = (caret, anchor);
@@ -2558,6 +2570,19 @@ impl Document {
         }
         let origin = self.caret;
         let mut next = self.neighbour(true);
+        // The label of an empty line is not seen: it does not go away by accident.
+        let root = LinkedNode::new(self.source.root());
+        if let Some(line) = empty_line(&root, origin)
+            && label_alone(&root, line.end)
+        {
+            let label = after(&root, skip_spaces(self.text(), line.end));
+            let end = label.map_or(line.end, |l| l.range().end);
+            let next = self.step_right(end);
+            return match next > end {
+                true => self.go_below(end, next),
+                false => Err(Refusal::Nothing),
+            };
+        }
         // The space before the sign of a line break is part of the break.
         let sign = after(
             &LinkedNode::new(self.source.root()),
@@ -8976,7 +9001,29 @@ fn empty_line(root: &LinkedNode, pos: usize) -> Option<Range<usize>> {
         .find(is_line_mark)?
         .range();
     let starts = starts_line(root, mark.start) || line_start(root, &mark) < mark.start;
-    (starts && ends_line(root, mark.end)).then_some(mark)
+    let labelled = || {
+        let item = before(root, mark.start).is_some_and(|l| marker_before(root, &l).is_some());
+        (starts || item) && label_alone(root, mark.end)
+    };
+    (starts && ends_line(root, mark.end) || labelled()).then_some(mark)
+}
+
+/// Whether from `pos` to the end of its line there is only the label of what was there.
+fn label_alone(root: &LinkedNode, pos: usize) -> bool {
+    let mut next = after(root, pos);
+    if let Some(space) = next
+        .as_ref()
+        .filter(|l| l.kind() == SyntaxKind::Space && !l.leaf_text().contains('\n'))
+    {
+        next = after(root, space.range().end);
+    }
+    next.is_some_and(|l| {
+        l.kind() == SyntaxKind::Label
+            && l.parent_kind() == Some(SyntaxKind::Markup)
+            && after(root, l.range().end).is_none_or(|end| {
+                end.leaf_text().contains('\n') || end.kind() == SyntaxKind::RightBracket
+            })
+    })
 }
 
 /// Not between the sign of an escape and its character.

@@ -6607,3 +6607,29 @@ fn a_deletion_ends_in_a_quote_or_a_title_across_the_page() {
     check(&from, delete, &format!("{}\n\ne", place("a|d")));
     check("a[[b\n\n#quote(block: true)[c]]d]", delete, "a|d");
 }
+
+#[test]
+fn the_label_of_emptied_words_keeps_something_to_be_of() {
+    let leave = |d: &mut Document| d.set_caret(0, false);
+    let color = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    check(
+        "a\n\n- [[b]] <x>\n\n@x",
+        |d| {
+            delete(d);
+            color(d);
+            leave(d)
+        },
+        "|a\n\n- ~ <x>\n\n@x",
+    );
+    check(
+        "a\n\n= b| <x>\n\n@x",
+        |d| {
+            backspace(d);
+            leave(d)
+        },
+        "|a\n\n= ~ <x>\n\n@x",
+    );
+    // What is written there takes its place.
+    check("- |~ <x>\n\n@x", typed("w"), "- w| <x>\n\n@x");
+    check("- |~ <x>\n\na", delete, "- ~ <x>\n\n|a");
+}
