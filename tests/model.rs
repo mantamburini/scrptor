@@ -5155,7 +5155,7 @@ fn enter_at_the_start_of_an_indented_block_adds_a_line() {
         let mut doc = Document::new(&format!("{open}\n  One\n\n  Two\n]"));
         doc.set_caret(doc.text().find("One").unwrap(), false);
         doc.enter().unwrap();
-        assert_eq!(doc.text(), format!("{open}\n  ~\n\nOne\n\n  Two\n]"));
+        assert_eq!(doc.text(), format!("{open}\n  ~\n\n  One\n\n  Two\n]"));
         assert!(doc.text()[doc.caret()..].starts_with("One"));
     }
 }
@@ -6339,4 +6339,48 @@ fn a_table_in_a_list_leaves_no_blank_lines() {
         doc.insert_table(2, 2, false, None).unwrap();
         assert!(show(&doc).starts_with(to), "{:?}", show(&doc));
     }
+}
+
+#[test]
+fn a_new_paragraph_starts_where_the_others_of_its_block_do() {
+    let on = |d: &mut Document| {
+        enter(d);
+        typed("x")(d)
+    };
+    for command in [
+        "place(top)",
+        "align(right)",
+        "block(inset: 8pt)",
+        "columns(2)",
+    ] {
+        let marked = |body: &str| format!("#{command}[\n{body}\n]");
+        check(&marked("  One|"), on, &marked("  One\n\n  x|"));
+        check(
+            &marked("  One|\n\n  Two"),
+            on,
+            &marked("  One\n\n  x|\n\n  Two"),
+        );
+        check(&marked("  O|ne"), enter, &marked("  O\n\n  |ne"));
+        check(&marked("  O *n|e*"), enter, &marked("  O *n*\n\n  *|e*"));
+        // Nothing is left on the line if nothing is written.
+        check(&marked("  One|"), enter, &marked("  One\n\n|"));
+    }
+    check("#align(right)[One|]", on, "#align(right)[One\n\nx|]");
+    let par = "#align(right)[\n  #par(justify: true)[O|ne]\n]";
+    let two = "#align(right)[\n  #par(justify: true)[O]\n\n  #par(justify: true)[|ne]\n]";
+    check(par, enter, two);
+    let back = |d: &mut Document| {
+        enter(d);
+        backspace(d)
+    };
+    check(par, back, par);
+    let out = |d: &mut Document| {
+        enter(d);
+        on(d)
+    };
+    check(
+        "#align(center)[\n  - One|\n]",
+        out,
+        "#align(center)[\n  - One\n\n  x|\n]",
+    );
 }

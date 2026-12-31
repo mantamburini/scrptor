@@ -962,8 +962,12 @@ impl Document {
                 let edit = Edit::new(start..end, sign.clone());
                 d.commit(vec![edit], Some(start + sign.len()), false)?;
                 d.start_block()?;
-                let caret = d.caret + open.len();
-                let edit = Edit::new(d.caret..d.caret, open + &close);
+                let indent = match d.text()[..d.caret].ends_with('\n') {
+                    true => d.block_indent(&LinkedNode::new(d.source.root()), d.caret),
+                    false => String::new(),
+                };
+                let caret = d.caret + indent.len() + open.len();
+                let edit = Edit::new(d.caret..d.caret, indent + &open + &close);
                 d.commit(vec![edit], Some(caret), false)
             });
         }
@@ -1521,6 +1525,12 @@ impl Document {
         {
             text.insert(0, ' ');
         }
+        // An empty line starts where the others of its block do only when it is written.
+        let blank = |c: Option<char>| c.is_none_or(|c| c == '\n');
+        if blank(self.text()[..pos].chars().next_back()) && blank(self.text()[pos..].chars().next())
+        {
+            text.insert_str(0, &self.block_indent(&root, pos));
+        }
         let caret = pos + text.len();
         // The first character takes the place of what keeps an empty line open, also
         // when bold or another format was turned on there.
@@ -1560,6 +1570,25 @@ impl Document {
             return self.commit(vec![Edit::new(pos..end, text)], Some(caret), true);
         }
         result
+    }
+
+    /// Whether nothing else is written on the line of the file.
+    fn is_line_over(&self, pos: usize) -> bool {
+        let rest = self.text()[pos..].trim_start_matches(' ');
+        rest.is_empty() || rest.starts_with('\n')
+    }
+
+    /// The spaces before the paragraphs of the command around `pos`, if its words are on
+    /// lines of their own.
+    fn block_indent(&self, root: &LinkedNode, pos: usize) -> String {
+        let around = content_around(root, &(pos..pos));
+        let words = &self.text()[around.range()];
+        if around.parent().is_none() || !words.starts_with('\n') {
+            return String::new();
+        }
+        let line = words.lines().find(|line| !line.trim().is_empty());
+        let line = line.unwrap_or_default();
+        line[..line.len() - line.trim_start_matches(' ').len()].to_owned()
     }
 
     /// The mark of the empty line right after `range`, which is alone with it.
@@ -1741,6 +1770,7 @@ impl Document {
         let mut open = String::new();
         // Where the formats that are split begin: they hide the item or the heading.
         let mut outside = None;
+        let mut divided = pos;
         let slash = self.text()[..pos].ends_with('/') && !self.text()[..pos].ends_with("\\/");
         if slash && wrappers_at(&root, pos).iter().any(|w| w.inner.end > pos) {
             // With the sign that closes the bold it would start a comment.
@@ -1764,7 +1794,12 @@ impl Document {
             let in_block = || {
                 after(&root, w.outer.start).is_some_and(|l| ancestor(&l, is_marked_block).is_some())
             };
-            if self.text()[w.outer.start..].starts_with("#align(") && !in_block() {
+            // So do the paragraphs of a box, that would be divided in two.
+            let words = &self.text()[w.inner.clone()];
+            let boxed = words.starts_with('\n')
+                && !self.is_format(&w)
+                && !self.text()[w.outer.start..].starts_with("#par(");
+            if (boxed || self.text()[w.outer.start..].starts_with("#align(")) && !in_block() {
                 break;
             }
             // Nor does that of justified lines stop, but it takes one paragraph only.
@@ -1776,6 +1811,7 @@ impl Document {
             } else {
                 close.push_str(&self.text()[w.inner.end..w.outer.end]);
                 open.insert_str(0, &self.text()[w.outer.start..w.inner.start]);
+                divided = w.outer.start;
                 outside = Some(&w)
                     .filter(|w| !self.text()[w.inner.clone()].contains("\n\n"))
                     .and_then(|w| after(&root, w.outer.start));
@@ -1842,8 +1878,13 @@ impl Document {
             }
             if self.text()[words].trim().is_empty() {
                 // Empty item: up one level, or the list ends here.
-                let edit = Edit::new(marker.offset()..body_start.max(end), "\n");
-                let caret = marker.offset() + 1;
+                let line = self.text()[..marker.offset()].trim_end_matches(' ').len();
+                let line = match self.text()[..line].ends_with('\n') {
+                    true => line,
+                    false => marker.offset(),
+                };
+                let edit = Edit::new(line..body_start.max(end), "\n");
+                let caret = line + 1;
                 if self.change_level(false).is_ok() {
                     return Ok(());
                 }
@@ -1885,10 +1926,14 @@ impl Document {
             return self.commit(vec![Edit::new(pos..pos, line)], Some(caret), false);
         }
         if starts_line(&root, pos) && close.is_empty() {
+            let indent = match self.is_line_over(pos) {
+                true => String::new(),
+                false => self.block_indent(&root, pos),
+            };
             if self.leave_quote().is_ok() {
                 return Ok(());
             }
-            let line = format!("{EMPTY_LINE}\n\n");
+            let line = format!("{EMPTY_LINE}\n\n{indent}");
             let caret = pos + line.len();
             return self.commit(vec![Edit::new(pos..pos, line)], Some(caret), false);
         }
@@ -1901,7 +1946,12 @@ impl Document {
             .map_or("", |h| {
                 &self.text()[h.offset()..skip_markers(&root, h.offset())]
             });
-        self.split(pos, &format!("{close}\n\n{sign}{open}"))
+        // Nothing is before a line that is still empty.
+        let indent = match self.is_line_over(pos) && open.is_empty() {
+            true => String::new(),
+            false => self.block_indent(&root, divided),
+        };
+        self.split(pos, &format!("{close}\n\n{indent}{sign}{open}"))
     }
 
     /// The formats at the caret, if it is at the end of a paragraph: how they open and how
@@ -2008,6 +2058,7 @@ impl Document {
         // The formats of the words are closed and opened again.
         let formats = last.new.split_once("\n\n").is_some_and(|(close, open)| {
             let close = close.trim_start_matches([']', '*', '_', ' ']);
+            let open = open.trim_start_matches(' ');
             close.is_empty() && open.starts_with('#') && open.ends_with(['[', '*', '_'])
         });
         if last.after != (self.caret, self.caret)
