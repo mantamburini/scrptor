@@ -3465,7 +3465,6 @@ impl Editor {
         glib::timeout_add_seconds_local(SAFETY_COPY_SECONDS, move || match editor.upgrade() {
             Some(editor) => {
                 editor.copy_for_safety();
-                editor.remember_folder();
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
