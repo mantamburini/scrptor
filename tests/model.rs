@@ -6556,3 +6556,18 @@ fn bold_around_a_function_with_bold_words_in_it() {
     assert_eq!(doc.text(), "*a b cd* e");
     assert!(doc.has_style(Style::Bold));
 }
+
+#[test]
+fn a_box_among_words_is_not_justified() {
+    let justify = |d: &mut Document| d.set_alignment(Alignment::Justified).unwrap();
+    // Typst would leave it out of the page.
+    let mut doc = open("[[a#x[b\n\n- c]\n\nd]]");
+    justify(&mut doc);
+    assert_eq!(doc.text(), "a#x[b\n\n- c]\n\n#par(justify: true)[d]");
+    let define = |body: &str| format!("#let x(body) = {body}\n\na #x[b] c|");
+    let mut doc = open(&define("block(body)"));
+    assert_eq!(doc.set_alignment(Alignment::Justified), Err(Refusal::Title));
+    let mut doc = open(&define("strong(body)"));
+    justify(&mut doc);
+    assert!(doc.text().ends_with("#par(justify: true)[a #x[b] c]"));
+}

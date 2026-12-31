@@ -8430,13 +8430,37 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
         .filter(|c| c.kind() != SyntaxKind::Hash && !c.kind().is_trivia())
         .collect();
     let words = parts.iter().any(is_textual);
+    // Typst leaves out of the page a box among words that are justified.
+    let is_box = |call: &LinkedNode, name: &str| {
+        let divided = |c: &LinkedNode| {
+            body(c).is_some_and(|words| {
+                words.children().any(|c| {
+                    c.kind() == SyntaxKind::Parbreak
+                        || is_marked_block(c.kind())
+                        || is_block_call(&c)
+                })
+            })
+        };
+        divided(call)
+            || root.children().any(|binding| {
+                binding.kind() == SyntaxKind::LetBinding
+                    && binding.children().any(|c| {
+                        let first = c.children().next();
+                        c.kind() == SyntaxKind::Closure
+                            && first.is_some_and(|n| n.leaf_text() == name)
+                    })
+                    && BLOCKS
+                        .iter()
+                        .any(|b| has_call(&binding, &binding.range(), b))
+            })
+    };
     parts.iter().all(|c| match c.kind() {
         kind if is_statement(kind) || is_marked_block(kind) => false,
         // A function of the writer can be anything: among words it is one of them.
         SyntaxKind::FuncCall if !is_block_call(c) => call_name(c).is_none_or(|name| {
             INLINE.contains(&name.as_str())
                 || with_lines && name == "par"
-                || words && !BLOCKS.contains(&name.as_str())
+                || words && !BLOCKS.contains(&name.as_str()) && !is_box(c, &name)
         }),
         SyntaxKind::FuncCall => false,
         SyntaxKind::Raw => !raw::is_block(c),

@@ -616,7 +616,8 @@ fn judge(
             }
         }
         "bold" | "italic" | "size" | "heading 1" | "heading 2" | "normal" | "bullets"
-        | "numbers" | "center" | "align left" | "quote" | "sort" | "sort down" => {
+        | "numbers" | "center" | "justify" | "align left" | "align right" | "quote" | "sort"
+        | "sort down" => {
             if !old_text.contains("outline") && sorted(&new) != sorted(&old) {
                 return fail("the words change");
             }
