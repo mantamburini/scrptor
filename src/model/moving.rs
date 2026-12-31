@@ -40,7 +40,11 @@ impl Document {
 
     fn move_chosen(&mut self, down: bool) -> Outcome {
         let root = LinkedNode::new(self.source.root());
-        let mut chosen = self.chosen(&root).ok_or(Refusal::Nothing)?;
+        // An empty cell has nothing to move, but its table has.
+        let mut chosen = self
+            .chosen(&root)
+            .or_else(|| self.outside(&self.enclosing_markup(&root), &(self.caret..self.caret)))
+            .ok_or(Refusal::Nothing)?;
         while chosen.next(down).is_none() {
             if let Some(edit) = self.apart_from_aligned(&chosen, down) {
                 return self.as_one_step(|d| {
@@ -222,12 +226,16 @@ impl Document {
 
     /// What contains the chosen paragraphs, as a paragraph among others.
     fn around<'a>(&self, chosen: &Chosen<'a>) -> Option<Chosen<'a>> {
-        let mut node = chosen.markup.parent()?.clone();
+        self.outside(&chosen.markup, &chosen.range())
+    }
+
+    /// The paragraphs at `range` in what contains `markup`.
+    fn outside<'a>(&self, markup: &LinkedNode<'a>, range: &Range<usize>) -> Option<Chosen<'a>> {
+        let mut node = markup.parent()?.clone();
         while node.kind() != SyntaxKind::Markup {
             node = node.parent()?.clone();
         }
-        let range = chosen.range();
-        self.among(node, &range)
+        self.among(node, range)
     }
 
     /// The edit that gives a command of its own to the paragraphs at the edge of an

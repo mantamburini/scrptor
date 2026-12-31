@@ -448,3 +448,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |
 | 2026-12-31 | 1.4 | Typing over the only word of a line that starts with a hard space no longer closes the program at the end of the text. |
 | 2026-12-31 | 2.7 | A citation is written `@key`, as a person does and as references to figures already were; `#cite(<key>)` stays where a letter follows or a place has the same name. |
+| 2026-12-31 | 2.3 | Move Up and Move Down take the table also from an empty cell: before, nothing happened and nothing was said. |

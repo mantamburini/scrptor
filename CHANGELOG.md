@@ -3,6 +3,7 @@
 ## Next version
 
 - A citation is written `@key` in the file, as one does by hand.
+- Alt+Up and Alt+Down move a table also when the caret is in an empty cell.
 
 ## 0.2.0 (31 December 2026)
 

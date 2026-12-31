@@ -6560,3 +6560,21 @@ fn what_is_typed_over_the_word_after_a_hard_space() {
     check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
     check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
 }
+
+#[test]
+fn a_table_moves_from_an_empty_cell_too() {
+    let up = |d: &mut Document| d.move_block(false).unwrap();
+    let down = |d: &mut Document| d.move_block(true).unwrap();
+    check(
+        "a\n\n#table([b], [|])\n\nc",
+        up,
+        "#table([b], [|])\n\na\n\nc",
+    );
+    check(
+        "a\n\n#table([b], [|])\n\nc",
+        down,
+        "a\n\nc\n\n#table([b], [|])",
+    );
+    // An empty document has nothing to move.
+    assert!(open("|").move_block(true).is_err());
+}
