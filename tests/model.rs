@@ -4212,6 +4212,15 @@ fn words_are_carried_with_the_mouse() {
     // The formats go along.
     assert_eq!(carry("a [[*b*]] c\n\nd e", "e", false), "a c\n\nd *b* e");
     assert_eq!(carry("= a [[b]] c\n\nd e", "d", false), "= a c\n\nb d e");
+    // The first word: the sign of an item or of a heading stays, and so does what follows.
+    assert_eq!(
+        carry("More.\n\n- [[one]] two\n- three", "More", false),
+        "one More.\n\n- two\n- three"
+    );
+    assert_eq!(carry("= [[One]] two\n\nx", "x", false), "= two\n\nOne x");
+    assert_eq!(carry("+ [[a]] b c", "c", false), "+ b a c");
+    assert_eq!(carry("Some *[[a]] b* c", "c", false), "Some *b* *a* c");
+    assert_eq!(carry("[[One]] two\n\nx", "x", false), "two\n\nOne x");
     // On itself nothing happens.
     let mut d = open("One [[two]] three.");
     assert!(d.carry(5, false).is_err());
@@ -4288,6 +4297,136 @@ fn a_selection_from_outside_has_the_whole_table() {
     let mut d = chosen("One «two.\n\n#table(columns: 2, [a], [»b])\n\nAfter");
     d.backspace().unwrap();
     assert_eq!(d.text(), "One \n\nAfter");
+}
+
+#[test]
+fn a_figure_goes_between_the_paragraphs() {
+    let text = "One par.\n\n#figure(image(\"b.svg\"), caption: [Cap]) <fig>\n\nTwo par.\n\n- first\n- second";
+    let figure = "#figure(image(\"b.svg\"), caption: [Cap]) <fig>";
+    let carry = |target: &str| {
+        let mut d = Document::new(text);
+        let code = d.code_at(text.find("#figure").unwrap() + 1).unwrap();
+        d.select_object(&code);
+        d.carry(text.find(target).unwrap(), false).unwrap();
+        let now = d.text().to_owned();
+        d.undo();
+        assert_eq!(d.text(), text);
+        now.replace(figure, "FIG")
+    };
+    let list = "- first\n- second";
+    assert_eq!(
+        carry("e par."),
+        format!("FIG\n\nOne par.\n\nTwo par.\n\n{list}")
+    );
+    assert_eq!(
+        carry("Two"),
+        format!("One par.\n\nFIG\n\nTwo par.\n\n{list}")
+    );
+    assert_eq!(
+        carry(".\n\n-"),
+        format!("One par.\n\nTwo par.\n\nFIG\n\n{list}")
+    );
+    assert_eq!(
+        carry("econd"),
+        "One par.\n\nTwo par.\n\n- first\n\nFIG\n\n- second"
+    );
+    // Pasted in the middle of a line it divides it.
+    let copied = Copied {
+        plain: "Cap".to_owned(),
+        typst: "#figure(image(\"b.svg\"))".to_owned(),
+    };
+    check(
+        "Some |words",
+        |d| paste(d, &copied),
+        "Some \n\n#figure(image(\"b.svg\"))\n\n|words",
+    );
+}
+
+#[test]
+fn what_is_typed_over_words_has_their_format() {
+    for (from, to) in [
+        ("Some *[[bold]] words* x", "Some *New| words* x"),
+        ("Some *bold [[words]]* x", "Some *bold New|* x"),
+        (
+            "Some #text(size: 14pt)[@@big]] words] x",
+            "Some #text(size: 14pt)[New| words] x",
+        ),
+        (
+            "Some #highlight[@@big words]]] x",
+            "Some #highlight[New|] x",
+        ),
+    ] {
+        let from = from.replace("@@", "[[");
+        check(
+            &from,
+            |d| {
+                "New"
+                    .chars()
+                    .for_each(|c| d.insert(&c.to_string()).unwrap())
+            },
+            to,
+        );
+    }
+}
+
+#[test]
+fn three_clicks_on_code_take_the_line() {
+    let mut d = Document::new("a\n\n```\none\n  two;\n```\n\nb");
+    d.set_caret(d.text().find("wo").unwrap(), false);
+    d.select_paragraph();
+    assert_eq!(d.selection().map(|r| &d.text()[r]), Some("  two;"));
+}
+
+#[test]
+fn the_first_letters_of_code_are_replaced_alone() {
+    for back in [false, true] {
+        let mut d = Document::new("x `one two` y");
+        let ends = if back { (6, 2) } else { (2, 6) };
+        d.set_caret(ends.0, false);
+        d.set_caret(ends.1, true);
+        assert_eq!(d.selection(), Some(3..6));
+        d.insert("N").unwrap();
+        assert_eq!(show(&d), "x `N| two` y");
+        d.undo();
+        d.set_caret(ends.0, false);
+        d.set_caret(ends.1, true);
+        d.backspace().unwrap();
+        assert_eq!(d.text(), "x ` two` y");
+        d.undo();
+        assert_eq!(d.text(), "x `one two` y");
+    }
+}
+
+#[test]
+fn whole_paragraphs_do_not_join_what_follows() {
+    // With its end, a paragraph copied from Word stays one.
+    let html = "<p>One</p><p>Two <b>b</b></p>";
+    check(
+        "Start.\n\n|Last words",
+        |d| d.paste_html(html, "One\r\nTwo b\r\n").unwrap(),
+        "Start.\n\nOne\n\nTwo *b*\n\n|Last words",
+    );
+    check(
+        "|Last words",
+        |d| d.paste_html(html, "One\nTwo b").unwrap(),
+        "One\n\nTwo #strong[b|]Last words",
+    );
+    check(
+        "Some |words",
+        |d| d.paste_plain("one\ntwo\n").unwrap(),
+        "Some one\n\ntwo\n\n|words",
+    );
+    // At the end there is nothing to divide, and a line alone goes among the words.
+    check(
+        "Some |\n\nx",
+        |d| d.paste_plain("one\ntwo\n").unwrap(),
+        "Some one\n\ntwo|\n\nx",
+    );
+    check(
+        "Some |words",
+        |d| d.paste_plain("one\n").unwrap(),
+        "Some one|words",
+    );
 }
 
 #[test]

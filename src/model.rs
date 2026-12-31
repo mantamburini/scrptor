@@ -840,6 +840,11 @@ impl Document {
 
     /// Selects the paragraph, or the cell of a table, around the caret.
     pub fn select_paragraph(&mut self) {
+        // In a block of code it is the line, as in any editor.
+        if let Some(line) = self.raw_line() {
+            (self.anchor, self.caret) = (line.start, line.end);
+            return;
+        }
         let (start, end) = (self.edge(self.caret, false), self.edge(self.caret, true));
         self.anchor = start;
         self.caret = end;
@@ -1415,7 +1420,10 @@ impl Document {
                 d.delete_selected(true)?;
                 match d.insert(typed) {
                     // A space next to another one is not written, but the words go away.
-                    Err(Refusal::Nothing) => Ok(()),
+                    Err(Refusal::Nothing) => {
+                        d.set_caret(d.caret, false);
+                        Ok(())
+                    }
                     other => other,
                 }
             })?;
@@ -2803,7 +2811,12 @@ impl Document {
         if let Some((at, label)) = label {
             edits.push(Edit::new(at..at, format!(" {label}")));
         }
-        self.commit(edits, Some(caret), false)
+        self.commit(edits, Some(caret), false)?;
+        // Words that stay in the format could draw the caret out of it, before them.
+        if keep && one && self.text().is_char_boundary(caret) {
+            (self.caret, self.anchor) = (caret, caret);
+        }
+        Ok(())
     }
 
     /// The label of a heading that a deletion divides from the start of its words, and
@@ -2973,7 +2986,11 @@ impl Document {
             let first = if alone(&typst) { "\n\n" } else { "" };
             let end = typst.rsplit("\n\n").next().unwrap_or_default();
             let closed = ["\n))", "\n```"].iter().any(|sign| typst.ends_with(sign));
-            let last = if closed || alone(end) { "\n\n" } else { "" };
+            let last = if closed || alone(end) || whole_paragraphs(plain) {
+                "\n\n"
+            } else {
+                ""
+            };
             format!("{first}{typst}{last}")
         });
         if let Some(typst) = &typst
@@ -2997,6 +3014,26 @@ impl Document {
 
     /// Pastes text from another program: every line is a paragraph.
     pub fn paste_plain(&mut self, text: &str) -> Outcome {
+        self.as_one_step(|d| {
+            d.paste_lines(text)?;
+            d.end_pasted(text)
+        })
+    }
+
+    /// Whole paragraphs do not take in the last one the words that they were pasted before.
+    fn end_pasted(&mut self, plain: &str) -> Outcome {
+        if !whole_paragraphs(plain) || self.in_raw().is_some() {
+            return Ok(());
+        }
+        let root = LinkedNode::new(self.source.root());
+        let at = self.caret;
+        if starts_line(&root, at) || ends_line(&root, at) || ends_paragraph(&root, at) {
+            return Ok(());
+        }
+        self.enter()
+    }
+
+    fn paste_lines(&mut self, text: &str) -> Outcome {
         if let Some(result) = self.raw_insert(text, false) {
             return result;
         }
@@ -3138,14 +3175,15 @@ impl Document {
         }
         let alone = copied.typst.trim();
         let alone_calls = ["#pagebreak(", "#outline("];
-        if alone_calls.iter().any(|call| alone.starts_with(call))
-            && end_of_code(alone) == Some(alone.len())
-        {
+        let is_call = alone_calls.iter().any(|call| alone.starts_with(call))
+            && end_of_code(alone) == Some(alone.len());
+        if is_call || is_figure(alone) {
             return self.as_one_step(|d| {
                 if d.selection().is_some() {
                     d.delete_selection()?;
                 }
-                d.insert_block(alone)
+                let code = d.without_known_labels(alone);
+                d.insert_block(&code)
             });
         }
         let rich = self.as_one_step(|d| {
@@ -7646,8 +7684,13 @@ fn without_page_breaks(code: &str) -> String {
 /// Text written so that Typst shows it as it is, inside square brackets.
 pub(crate) fn escape_all(text: &str) -> String {
     let mut out = String::new();
-    for ch in text.chars().filter(|c| !c.is_control()) {
-        let new = escape(ch, &out, false, false);
+    let mut chars = text.chars().filter(|c| !c.is_control()).peekable();
+    while let Some(ch) = chars.next() {
+        // The number of a list has a space after it: 1.50 is only a number.
+        let new = match (ch, chars.peek()) {
+            ('.', Some(next)) if next.is_ascii_digit() => ".".to_owned(),
+            _ => escape(ch, &out, false, false),
+        };
         // Typst makes a link of a plain address: here there is one already.
         out.push_str(if ch == '/' && out.ends_with(['/', ':']) {
             "\\/"
@@ -8387,6 +8430,21 @@ fn line_start(root: &LinkedNode, mark: &Range<usize>) -> usize {
         .and_then(|l| marker_before(root, &l))
         .filter(|m| m.kind() == SyntaxKind::HeadingMarker)
         .map_or(mark.start, |m| m.offset())
+}
+
+/// Whether some code is only a figure, with its label: it is not a word of a line.
+fn is_figure(code: &str) -> bool {
+    code.starts_with("#figure(")
+        && end_of_code(code).is_some_and(|end| {
+            let label = code[end..].trim();
+            label.is_empty() || label.starts_with('<') && label.find('>') == Some(label.len() - 1)
+        })
+}
+
+/// Whether a text of another program is of more paragraphs, with the end of the last one.
+fn whole_paragraphs(plain: &str) -> bool {
+    let lines = ['\n', '\r'];
+    plain.ends_with(lines) && plain.trim().contains(lines)
 }
 
 /// Whether a paragraph would start at `pos`.

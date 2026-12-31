@@ -21,6 +21,8 @@ enum Token {
     Text(String),
     /// `<![if …]>` and `<![endif]>`, with which Word hides the signs of its lists.
     Condition(String),
+    /// A note, with its text written in Typst.
+    Note(String),
 }
 
 fn tokens(html: &str) -> Vec<Token> {
@@ -62,6 +64,123 @@ fn tokens(html: &str) -> Vec<Token> {
                 continue;
             }
             out.push(Token::Open(name, attributes));
+        }
+    }
+    out
+}
+
+/// Which note a tag is the number of, in the text or before the words of the note; and
+/// which one it holds. Word and LibreOffice write the notes under the text, with links.
+fn note_of(name: &str, attributes: &[(String, String)]) -> (Option<String>, Option<String>) {
+    let get = |key: &str| {
+        let found = attributes.iter().find(|(k, _)| k == key);
+        found.map_or("", |(_, value)| value.as_str())
+    };
+    let is_note = |id: &str| {
+        let kind = id.trim_end_matches(|c: char| c.is_ascii_digit());
+        kind != id && matches!(kind, "ftn" | "edn" | "sdfootnote" | "sdendnote")
+    };
+    let id = match name {
+        "a" => {
+            let to = get("href").trim_start_matches(['#', '_']);
+            to.trim_end_matches("sym").to_owned()
+        }
+        "div" => get("id").to_owned(),
+        _ => String::new(),
+    };
+    match (name, is_note(&id)) {
+        ("a", true) => (Some(id), None),
+        ("div", true) => (None, Some(id)),
+        _ => (None, None),
+    }
+}
+
+/// After the element that opens at `from`.
+fn element_end(tokens: &[Token], from: usize) -> usize {
+    let Some(Token::Open(name, _)) = tokens.get(from) else {
+        return from + 1;
+    };
+    let mut depth = 0;
+    for (i, token) in tokens.iter().enumerate().skip(from) {
+        match token {
+            Token::Open(n, _) if n == name => depth += 1,
+            Token::Close(n) if n == name => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return i + 1;
+        }
+    }
+    tokens.len()
+}
+
+/// Puts the notes that are under the text back in their places. The comments of Word go
+/// away: they are not words of the document.
+fn gather_notes(tokens: Vec<Token>) -> Vec<Token> {
+    let mut notes: Vec<(String, String)> = Vec::new();
+    let mut left = Vec::new();
+    // Around the notes there is a line, which the page draws by itself.
+    let mut list_end = 0;
+    let mut i = 0;
+    while i < tokens.len() {
+        if let Token::Open(name, attributes) = &tokens[i] {
+            let end = element_end(&tokens, i);
+            let get = |key: &str| {
+                let found = attributes.iter().find(|(k, _)| k == key);
+                found.map_or("", |(_, value)| value.as_str())
+            };
+            let element = get("style").replace(' ', "");
+            let comment = element.contains("mso-element:comment-list")
+                || get("class").eq_ignore_ascii_case("msocomanchor");
+            if comment {
+                i = end;
+                continue;
+            }
+            if ["footnote-list", "endnote-list"]
+                .iter()
+                .any(|list| element.contains(&format!("mso-element:{list}")))
+            {
+                list_end = end;
+            }
+            if let (_, Some(id)) = note_of(name, attributes) {
+                let mut words = tokens[i + 1..end.max(i + 2) - 1].to_vec();
+                // The number that goes back to the text.
+                let number = words.iter().position(|t| match t {
+                    Token::Open(name, attributes) => {
+                        let to = attributes.iter().find(|(k, _)| k == "href");
+                        name == "a" && to.is_some_and(|(_, to)| to.starts_with('#'))
+                    }
+                    _ => false,
+                });
+                if let Some(number) = number {
+                    words.drain(number..element_end(&words, number));
+                }
+                let words = write_pieces(&read(words).pieces);
+                notes.push((id, words.trim().to_owned()));
+                i = end;
+                continue;
+            }
+        }
+        if i >= list_end {
+            left.push(tokens[i].clone());
+        }
+        i += 1;
+    }
+    if notes.is_empty() {
+        return left;
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < left.len() {
+        if let Token::Open(name, attributes) = &left[i]
+            && let (Some(id), _) = note_of(name, attributes)
+            && let Some((_, words)) = notes.iter().find(|(note, _)| *note == id)
+        {
+            out.push(Token::Note(words.clone()));
+            i = element_end(&left, i);
+        } else {
+            out.push(left[i].clone());
+            i += 1;
         }
     }
     out
@@ -175,6 +294,8 @@ fn entities(text: &str) -> String {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Look {
     link: Option<String>,
+    /// The words of a note, in Typst: the text is only a sign of its place.
+    note: Option<String>,
     bold: bool,
     italic: bool,
     underline: bool,
@@ -499,6 +620,11 @@ impl Reader {
                     let level = digits.parse::<usize>().unwrap_or(1);
                     self.item = Some((level.clamp(1, 9), false));
                 }
+                // The other colours are not kept: these are of the pen that marks words.
+                "mso-highlight" => self.look.highlight = value != "none",
+                "background" | "background-color" if name == "span" => {
+                    self.look.highlight |= matches!(value.as_str(), "yellow" | "#ffff00");
+                }
                 _ => {}
             }
         }
@@ -582,6 +708,15 @@ impl Reader {
                 });
             }
         }
+    }
+
+    fn note(&mut self, words: String) {
+        let look = Look {
+            note: Some(words),
+            ..Look::default()
+        };
+        let text = "\u{fffc}".to_owned();
+        self.spans.push(Span { text, look });
     }
 
     fn text(&mut self, text: &str, as_it_is: bool) {
@@ -698,36 +833,20 @@ fn tidy(spans: Vec<Span>) -> Vec<Span> {
 
 /// The Typst text of a piece of HTML; none if it has nothing that plain text does not.
 pub fn to_typst(html: &str) -> Option<String> {
-    let mut reader = Reader::default();
-    for token in tokens(html) {
-        match token {
-            Token::Condition(text) if text.starts_with("if !supportLists") => {
-                reader.sign = Some(String::new());
-            }
-            Token::Condition(_) => reader.end_sign(),
-            Token::Text(text) => match &mut reader.sign {
-                Some(sign) => sign.push_str(&text),
-                None => reader.text(&text, false),
-            },
-            Token::Open(name, attributes) => {
-                // From an editor of code: the plain text has its lines as they are.
-                let style = attributes.iter().find(|(k, _)| k == "style");
-                let style = style.map_or("", |(_, v)| v.as_str()).replace(' ', "");
-                if matches!(name.as_str(), "div" | "body")
-                    && style.contains("monospace")
-                    && style.contains("white-space:pre")
-                {
-                    return None;
-                }
-                reader.open(&name, &attributes);
-            }
-            Token::Close(name) => reader.close(&name),
+    let tokens = tokens(html);
+    // From an editor of code: the plain text has its lines as they are.
+    let of_code = |token: &Token| match token {
+        Token::Open(name, attributes) if matches!(name.as_str(), "div" | "body") => {
+            let style = attributes.iter().find(|(k, _)| k == "style");
+            let style = style.map_or("", |(_, v)| v.as_str()).replace(' ', "");
+            style.contains("monospace") && style.contains("white-space:pre")
         }
+        _ => false,
+    };
+    if tokens.iter().any(of_code) {
+        return None;
     }
-    reader.end_paragraph();
-    if reader.table.is_some() {
-        reader.end_table();
-    }
+    let reader = read(gather_notes(tokens));
     let plain = |piece: &Piece| match piece {
         Piece::Paragraph { kind, quote, spans } => {
             *kind == Kind::Text && !quote && spans.iter().all(|s| s.look == Look::default())
@@ -739,6 +858,30 @@ pub fn to_typst(html: &str) -> Option<String> {
         [only] if plain(only) => None,
         pieces => Some(write_pieces(pieces)),
     }
+}
+
+fn read(tokens: Vec<Token>) -> Reader {
+    let mut reader = Reader::default();
+    for token in tokens {
+        match token {
+            Token::Condition(text) if text.starts_with("if !supportLists") => {
+                reader.sign = Some(String::new());
+            }
+            Token::Condition(_) => reader.end_sign(),
+            Token::Text(text) => match &mut reader.sign {
+                Some(sign) => sign.push_str(&text),
+                None => reader.text(&text, false),
+            },
+            Token::Open(name, attributes) => reader.open(&name, &attributes),
+            Token::Close(name) => reader.close(&name),
+            Token::Note(words) => reader.note(words),
+        }
+    }
+    reader.end_paragraph();
+    if reader.table.is_some() {
+        reader.end_table();
+    }
+    reader
 }
 
 fn write_pieces(pieces: &[Piece]) -> String {
@@ -959,6 +1102,10 @@ fn push_code(out: &mut String, new: &str) {
 }
 
 fn write_text(span: &Span, one_line: bool, out: &mut String) {
+    if let Some(note) = &span.look.note {
+        let _ = write!(out, "#footnote[{note}]");
+        return;
+    }
     if span.look.code && !span.text.contains(['`', '\n']) && !span.text.trim().is_empty() {
         let _ = write!(out, "`{}`", span.text);
         return;
@@ -985,6 +1132,43 @@ pub fn from_typst(typst: &str) -> String {
     let source = Source::detached(typst);
     let mut out = String::new();
     write_blocks(&LinkedNode::new(source.root()), &mut out);
+    notes_under(&out)
+}
+
+/// The signs around the words of a note, until it goes under the text.
+const NOTE: [char; 2] = ['\u{fdd0}', '\u{fdd1}'];
+
+/// Puts the notes under the text as Word writes them, and takes them for its own; the
+/// other programs show their numbers as links.
+fn notes_under(html: &str) -> String {
+    let mut out = String::new();
+    let mut under = String::new();
+    let mut rest = html;
+    let mut n = 0;
+    while let Some((before, after)) = rest.split_once(NOTE[0]) {
+        let (words, after) = after.split_once(NOTE[1]).unwrap_or((after, ""));
+        n += 1;
+        let number = |own: &str, other: &str| {
+            format!(
+                "<a style=\"mso-footnote-id:ftn{n}\" href=\"#{other}{n}\" name=\"{own}{n}\">\
+                 <sup>{n}</sup></a>"
+            )
+        };
+        let _ = write!(out, "{before}{}", number("_ftnref", "_ftn"));
+        let _ = write!(
+            under,
+            "<div style=\"mso-element:footnote\" id=\"ftn{n}\"><p class=\"MsoFootnoteText\">{} {words}</p></div>",
+            number("_ftn", "_ftnref")
+        );
+        rest = after;
+    }
+    out += rest;
+    if n > 0 {
+        let _ = write!(
+            out,
+            "<div style=\"mso-element:footnote-list\">{under}</div>"
+        );
+    }
     out
 }
 
@@ -1067,9 +1251,11 @@ fn write_blocks(markup: &LinkedNode, out: &mut String) {
             SyntaxKind::FuncCall => {
                 let name = call_name(child).unwrap_or_default();
                 match name.as_str() {
-                    "align" | "par" | "block" => {
+                    "align" | "par" | "block" | "columns" | "place" | "pad" | "rect" => {
                         end(&mut inline, out);
-                        body(child).inspect(|b| write_blocks(b, out));
+                        let mut words = String::new();
+                        body(child).inspect(|b| write_blocks(b, &mut words));
+                        out.push_str(&aligned(child, &name, &words));
                     }
                     "quote" => {
                         end(&mut inline, out);
@@ -1089,6 +1275,101 @@ fn write_blocks(markup: &LinkedNode, out: &mut String) {
     }
     end(&mut inline, out);
 }
+
+/// The paragraphs of an `#align`, of a `#place` or of a justified `#par`, on their side.
+fn aligned(call: &LinkedNode, name: &str, words: &str) -> String {
+    let Some(args) = call.children().find(|c| c.kind() == SyntaxKind::Args) else {
+        return words.to_owned();
+    };
+    let code: String = args
+        .children()
+        .take_while(|c| c.kind() != SyntaxKind::ContentBlock)
+        .map(|c| c.full_text().to_string())
+        .collect();
+    let code = code.replace(' ', "");
+    let sides = ["center", "right", "end", "left", "start"];
+    let side = match name {
+        "par" => code.contains("justify:true").then_some("justify"),
+        "align" | "place" => sides.into_iter().find(|side| {
+            let parts = |c: char| !c.is_ascii_alphabetic();
+            code.split(',')
+                .next()
+                .is_some_and(|first| first.split(parts).any(|w| w == *side))
+        }),
+        _ => None,
+    };
+    let side = match side {
+        None => return words.to_owned(),
+        Some("end") => "right",
+        Some("start") => "left",
+        Some(side) => side,
+    };
+    // What has a side of its own keeps it.
+    let mut out = words.to_owned();
+    for tag in ["p", "h1", "h2", "h3", "h4", "h5", "h6"] {
+        let new = format!("<{tag} style=\"text-align:{side}\">");
+        out = out.replace(&format!("<{tag}>"), &new);
+    }
+    out
+}
+
+/// The size, the colour and the font of a `#text`, in CSS.
+fn look_of(call: &LinkedNode) -> String {
+    let Some(args) = call.children().find(|c| c.kind() == SyntaxKind::Args) else {
+        return String::new();
+    };
+    let value = |name: &str, plain: fn(SyntaxKind) -> bool| {
+        let value = named(&args, name).map(|(_, value)| value);
+        let value = value.or_else(|| args.children().find(|c| plain(c.kind())))?;
+        Some(value.full_text().to_string())
+    };
+    let mut rules = Vec::new();
+    if let Some(size) = value("size", |k| k == SyntaxKind::Numeric)
+        && size
+            .strip_suffix("pt")
+            .is_some_and(|n| n.parse::<f32>().is_ok())
+    {
+        rules.push(format!("font-size:{size}"));
+    }
+    let plain = |k| matches!(k, SyntaxKind::Ident | SyntaxKind::FuncCall);
+    if let Some(colour) = value("fill", plain) {
+        let written = colour
+            .split('"')
+            .nth(1)
+            .filter(|_| colour.starts_with("rgb("));
+        let known = COLOURS.iter().find(|(name, _)| *name == colour);
+        if let Some(colour) = known.map(|(_, hex)| *hex).or(written) {
+            rules.push(format!("color:{}", text(colour)));
+        }
+    }
+    let family = value("font", |k| k == SyntaxKind::Str);
+    if let Some(family) = family.as_ref().and_then(|f| f.split('"').nth(1)) {
+        rules.push(format!("font-family:'{}'", text(family).replace('\'', "")));
+    }
+    rules.join(";")
+}
+
+/// The colours that Typst knows by name.
+const COLOURS: [(&str, &str); 18] = [
+    ("black", "#000000"),
+    ("gray", "#aaaaaa"),
+    ("silver", "#dddddd"),
+    ("white", "#ffffff"),
+    ("navy", "#001f3f"),
+    ("blue", "#0074d9"),
+    ("aqua", "#7fdbff"),
+    ("teal", "#39cccc"),
+    ("eastern", "#239dad"),
+    ("purple", "#b10dc9"),
+    ("fuchsia", "#f012be"),
+    ("maroon", "#85144b"),
+    ("red", "#ff4136"),
+    ("orange", "#ff851b"),
+    ("yellow", "#ffdc00"),
+    ("olive", "#3d9970"),
+    ("green", "#2ecc40"),
+    ("lime", "#01ff70"),
+];
 
 fn write_inline(markup: &LinkedNode, out: &mut String) {
     for child in markup.children() {
@@ -1191,10 +1472,25 @@ fn write_call(call: &LinkedNode, out: &mut String) {
                 }
             }
         }
-        Some("text" | "box" | "highlight" | "overline" | "smallcaps" | "align" | "par") => {
+        Some("text") => {
+            let look = look_of(call);
+            if look.is_empty() {
+                body(call).inspect(|b| write_inline(b, out));
+            } else {
+                write_tag("span", &format!(" style=\"{look}\""), call, out);
+            }
+        }
+        Some("box" | "highlight" | "overline" | "smallcaps" | "align" | "par") => {
             body(call).inspect(|b| write_inline(b, out));
         }
         Some("h") => out.push(' '),
+        Some("footnote") => {
+            let mut words = String::new();
+            body(call).inspect(|b| write_inline(b, &mut words));
+            if !words.trim().is_empty() {
+                let _ = write!(out, "{}{words}{}", NOTE[0], NOTE[1]);
+            }
+        }
         _ => {}
     }
 }

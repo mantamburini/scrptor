@@ -224,6 +224,25 @@ impl PageMap {
             .map(|(_, file)| file)
     }
 
+    /// Where a selection that goes on the text of another file stops: at the end of this
+    /// one or at its start; nowhere if the other one is in the middle of it.
+    fn edge_towards(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let own = self.pages.iter().enumerate();
+        let own = own.flat_map(|(page, cells)| cells.iter().map(move |c| (page, c)));
+        let own = own.filter(|(_, c)| in_text(c));
+        let last = own.clone().max_by_key(|(_, c)| c.range.end)?;
+        let first = own.min_by_key(|(_, c)| c.range.start)?;
+        // On the same page the text can go on in the next column.
+        let far = |c: &Cell| 4.0 * (c.x1 - c.x0).max(c.bottom - c.top);
+        if page > last.0 || page == last.0 && (y > last.1.bottom || x > last.1.x1 + far(last.1)) {
+            return Some(last.1.range.end);
+        }
+        if page < first.0 || page == first.0 && (y < first.1.top || x < first.1.x0 - far(first.1)) {
+            return Some(first.1.range.start);
+        }
+        None
+    }
+
     /// The other files with something on a page between two heights, if given.
     pub(crate) fn foreign_between(
         &self,
@@ -492,6 +511,9 @@ impl PageMap {
         (x, y): (f32, f32),
         object: impl Fn(&Range<usize>) -> bool,
     ) -> Option<Range<usize>> {
+        if self.foreign_near(page, x, y).is_some() {
+            return self.edge_towards(page, x, y).map(|at| at..at);
+        }
         let hit = match self.hit(text, page, x, y)? {
             Hit::Code(code) if object(&code) => return Some(code),
             Hit::File(_) => return None,
@@ -552,7 +574,9 @@ impl PageMap {
             return None;
         }
         let areas = column_areas(cells.iter());
-        (areas.len() > 1).then(|| under(&areas, x, y)).flatten()
+        (areas.len() > 1)
+            .then(|| column_at(&areas, cells, x, y))
+            .flatten()
     }
 
     /// The column of a place in the text, if the page has more than one.
@@ -1023,6 +1047,41 @@ fn column_areas<'a>(cells: impl Iterator<Item = &'a Cell>) -> Vec<Area> {
         (*x1, *bottom) = (x1.max(cell.x1), bottom.max(cell.bottom));
     }
     areas
+}
+
+/// Which column a point of the page is for. Beside a line that is as wide as the page, as
+/// a short title is, it is that line; beside the columns, the closest one.
+fn column_at(areas: &[Area], cells: &[Cell], x: f32, y: f32) -> Option<usize> {
+    let far = |[x0, top, x1, bottom]: &Area| {
+        let down = (top - y).max(y - bottom).max(0.0);
+        (down, (x0 - x).max(x - x1).max(0.0))
+    };
+    let all = areas.iter().enumerate();
+    let (closest, _) = all.min_by(|(_, a), (_, b)| {
+        let (a, b) = (far(a), far(b));
+        a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+    })?;
+    // The lines can be short: a column goes on up to the one at its right.
+    let starts = |area: &Area| area[0] - 6.0 <= x;
+    let covered = |a: &Area| {
+        let beside = |b: &Area| b[0] > a[0] && b[1] < a[3] && a[1] < b[3];
+        areas.iter().any(|b| starts(b) && beside(b))
+    };
+    let its = areas.iter().enumerate();
+    let its = its.filter(|(_, a)| starts(a) && !covered(a));
+    let its = its.min_by(|(_, a), (_, b)| far(a).0.total_cmp(&far(b).0));
+    let Some((own, _)) = its else {
+        return Some(closest);
+    };
+    let [x0, top, x1, bottom] = areas[own];
+    let first = cells.iter().find(|c| c.column == own && in_text(c));
+    let line = first.map_or(0.0, |c| c.bottom - c.top);
+    // An image can be the first thing of a column.
+    let shown =
+        |c: &Cell| !c.editable && c.x0 < x1.max(x) && x0 < c.x1 && c.top <= y && y <= c.bottom;
+    let above = y < top - 0.8 * line && !cells.iter().any(shown);
+    let below = far(&areas[closest]).0 == 0.0 && areas[closest][1] > bottom;
+    Some(if above || below { closest } else { own })
 }
 
 /// Which of the areas is above, below or at a point.

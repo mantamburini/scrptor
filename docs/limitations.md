@@ -3,7 +3,7 @@
 ## Limitations
 
 - In the editor an empty row of a table is as tall as a line of text; Typst, and so the PDF, makes it thinner until something is written in it.
-- What is pasted from other programs loses fonts, sizes, colours and images. Formulas of web pages arrive as plain words, often written twice.
+- What is pasted from other programs loses fonts, sizes, colours and images; the yellow of marked words stays. Formulas of web pages arrive as plain words, often written twice.
 - Colours are recognised when written as `rgb("#rrggbb")` or `black`; others stay as they are until a new one is chosen.
 - For a language with more variants the check uses the most common one: American English, for example, also if the document says `region: "gb"`.
 - Spelling is checked in one language for the whole document: `#text(lang: …)` on a part is not considered.
@@ -17,7 +17,7 @@
 - Accented letters typed with dead keys appear only when complete.
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
 - In a project of more files on pages with more columns, the up and down arrows can jump over a chapter that starts in the next column of the same page. A click reaches it.
-- In a project a selection stays inside one file and text is not dragged from one file to another.
+- In a project a selection stays inside one file: it stops at the start or at the end of it.
 - With a folder open the window still has one document at a time: another one takes its place, and its Undo starts again. Find and replace go through the book, not through all the files of the folder.
 - An image, a bibliography or a folder with another name is not changed in the texts that use it: they are only listed. A folder that is given another name from outside, or thrown away, is empty in the panel until another one is opened.
 - A chapter that is included twice in the same book has its second copy changed with the first.

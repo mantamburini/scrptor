@@ -190,6 +190,14 @@ impl Document {
         {
             return range;
         }
+        // From its edge to one of its letters, only those letters.
+        if let (None, Some(b)) = (&first, &last)
+            && !b.block
+            && range.start == b.outer.start
+            && (b.inner.start + 1..b.inner.end).contains(&range.end)
+        {
+            return b.inner.start..range.end;
+        }
         let start = match first {
             Some(raw) if range.start == raw.inner.end => raw.outer.end,
             Some(raw) => raw.outer.start,
@@ -201,6 +209,16 @@ impl Document {
             None => range.end,
         };
         start..end.max(start)
+    }
+
+    /// The words of the line with the caret, in a block of code.
+    pub(super) fn raw_line(&self) -> Option<Range<usize>> {
+        let raw = self.raw().filter(|raw| raw.block)?;
+        let place = self.caret.clamp(raw.inner.start, raw.inner.end);
+        let (head, tail) = (&self.text()[..place], &self.text()[place..raw.inner.end]);
+        let start = head.rfind('\n').map_or(0, |i| i + 1).max(raw.inner.start);
+        let end = place + tail.find('\n').unwrap_or(tail.len());
+        Some(start + raw.indent.len().min(end - start)..end)
     }
 
     /// The place for the caret, if `pos` is in raw text or at its edge.
@@ -224,8 +242,14 @@ impl Document {
 
     /// The raw text all around the caret, or that has all the selection.
     fn raw_target(&self) -> Option<(Raw, Range<usize>)> {
-        let raw = self.raw()?;
         let range = self.selection().unwrap_or(self.caret..self.caret);
+        // With the selection made backwards the caret is at the edge.
+        let raw = self.raw().or_else(|| {
+            let root = LinkedNode::new(self.source.root());
+            (self.has_raw() && !range.is_empty())
+                .then(|| raw_around(&root, range.end))
+                .flatten()
+        })?;
         (raw.inner.start <= range.start && range.end <= raw.inner.end).then_some((raw, range))
     }
 

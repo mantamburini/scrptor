@@ -1463,7 +1463,12 @@ impl Editor {
                     .pressed()
                     .filter(|from| doc.anchor() == from.start || doc.anchor() == from.end);
                 let from = from.unwrap_or(doc.anchor()..doc.anchor());
-                match layout.map.hit(doc.text(), page, px, py) {
+                // On the text of another file the selection stops at the edge of this one.
+                let hit = match &to {
+                    Some(Some(to)) if to.is_empty() => Some(Hit::Text(to.start)),
+                    _ => layout.map.hit(doc.text(), page, px, py),
+                };
+                match hit {
                     _ if to.as_ref().is_some_and(|to| {
                         to.as_ref()
                             .is_none_or(|to| !to.is_empty() || !from.is_empty())
@@ -1786,7 +1791,10 @@ impl Editor {
             let lines = layout.map.highlight(page, range);
             let top = lines.iter().map(|c| c.top).reduce(f32::min);
             let bottom = lines.iter().map(|c| c.bottom).reduce(f32::max);
-            let beside = top.is_some_and(|top| top <= y) && bottom.is_some_and(|b| y <= b);
+            // Up to half of the space between two lines.
+            let more = lines.first().map_or(0.0, |c| 0.3 * (c.bottom - c.top));
+            let beside =
+                top.is_some_and(|top| top - more <= y) && bottom.is_some_and(|b| y <= b + more);
             beside && range.start <= at && at <= range.end
         })
     }
@@ -1872,9 +1880,15 @@ impl Editor {
     async fn paste(&self, formatted: bool) {
         let clipboard = self.view.clipboard();
         let formats = clipboard.formats();
-        if !formats.contains_type(glib::Type::STRING)
-            && !formats.contain_mime_type(HTML)
+        let text = clipboard.read_text_future().await.ok().flatten();
+        let text = text.unwrap_or_default();
+        // With an image a browser gives the HTML that shows it, where there are no words.
+        if text.trim().is_empty()
             && formats.contains_type(gdk::Texture::static_type())
+            && self
+                .copied_html()
+                .await
+                .is_none_or(|html| scrptor::html::to_typst(&html).is_none())
         {
             match clipboard.read_texture_future().await {
                 Ok(Some(texture)) => self.paste_image(texture).await,
@@ -1883,8 +1897,6 @@ impl Editor {
             }
             return;
         }
-        let text = clipboard.read_text_future().await.ok().flatten();
-        let text = text.unwrap_or_default();
         let own = COPIED
             .with(|c| c.borrow().clone())
             .filter(|c| c.plain == text.as_str());

@@ -16,7 +16,7 @@ pub(super) struct Hand {
     pub(super) on_object: Cell<bool>,
     /// The button is on the selection: what is dragged is its text.
     carrying: Cell<bool>,
-    /// Where the pointer is, down from the top of what is seen, while it drags.
+    /// Where the pointer is, from the corner of what is seen, while it drags.
     pointer: Cell<Option<(f64, f64)>>,
     /// The frame of the image with the corner under the button: at the right, at the
     /// bottom.
@@ -93,6 +93,16 @@ impl Editor {
                 glib::spawn_future_local(async move { editor.paste_selected(x, y).await });
             }
         });
+        // A press out of the open menu only closes it: the right button wants another one.
+        let editor = Rc::downgrade(self);
+        self.context_menu.connect_closed(move |_| {
+            let Some(editor) = editor.upgrade() else {
+                return;
+            };
+            if let Some((x, y)) = editor.right_button_at() {
+                glib::idle_add_local_once(move || editor.open_context_menu(x, y, false));
+            }
+        });
         let motion = gtk::EventControllerMotion::new();
         let editor = Rc::downgrade(self);
         motion.connect_motion(move |_, x, y| {
@@ -143,6 +153,25 @@ impl Editor {
                 None
             });
         }
+    }
+
+    /// Where the right button is pressed, if it is on the page.
+    fn right_button_at(&self) -> Option<(f64, f64)> {
+        let surface = self.window.surface()?;
+        let pointer = WidgetExt::display(&self.window).default_seat()?.pointer()?;
+        let (x, y, state) = surface.device_position(&pointer)?;
+        if !state.contains(gdk::ModifierType::BUTTON3_MASK) {
+            return None;
+        }
+        let (left, top) = self.window.surface_transform();
+        let (x, y) = (x - left, y - top);
+        let under = self.window.pick(x, y, gtk::PickFlags::DEFAULT)?;
+        if under != *self.view.upcast_ref::<gtk::Widget>() {
+            return None;
+        }
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        let point = self.window.compute_point(&self.view, &point)?;
+        Some((point.x().into(), point.y().into()))
     }
 
     fn press(self: &Rc<Self>, clicks: i32, x: f64, y: f64, state: gdk::ModifierType) {
@@ -201,8 +230,13 @@ impl Editor {
     }
 
     fn drag_to(self: &Rc<Self>, x: f64, y: f64) {
+        let left = self.scroller.hadjustment().value();
         let top = self.scroller.vadjustment().value();
-        let first = self.hand.pointer.replace(Some((x, y - top))).is_none();
+        let first = self
+            .hand
+            .pointer
+            .replace(Some((x - left, y - top)))
+            .is_none();
         if first {
             // Near the edges the page goes on scrolling, also with the pointer still.
             let editor = Rc::downgrade(self);
@@ -210,16 +244,21 @@ impl Editor {
                 let Some(editor) = editor.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
-                let Some((x, down)) = editor.hand.pointer.get() else {
+                let Some((across, down)) = editor.hand.pointer.get() else {
                     return glib::ControlFlow::Break;
                 };
-                let adjustment = editor.scroller.vadjustment();
-                let over = (down - EDGE).min(0.0) + (down + EDGE - adjustment.page_size()).max(0.0);
-                if over != 0.0 {
+                let scroll = |adjustment: gtk::Adjustment, at: f64| {
+                    let over = (at - EDGE).min(0.0) + (at + EDGE - adjustment.page_size()).max(0.0);
                     let last = adjustment.upper() - adjustment.page_size();
-                    let value = (adjustment.value() + over.clamp(-40.0, 40.0)).clamp(0.0, last);
+                    let before = adjustment.value();
+                    let value = (before + over.clamp(-40.0, 40.0)).clamp(0.0, last.max(0.0));
                     adjustment.set_value(value);
-                    editor.drag_to(x, value + down);
+                    (value + at, value != before)
+                };
+                let (y, moved) = scroll(editor.scroller.vadjustment(), down);
+                let (x, aside) = scroll(editor.scroller.hadjustment(), across);
+                if moved || aside {
+                    editor.drag_to(x, y);
                 }
                 glib::ControlFlow::Continue
             });
@@ -238,11 +277,18 @@ impl Editor {
             return;
         }
         if self.hand.carrying.get() {
-            self.view.set_cursor_from_name(Some("grabbing"));
             // The caret shows where the text would go.
-            if let Some((_, spot)) = self.place_at(x, y) {
+            let here = self.place_at(x, y).map(|(_, spot)| spot);
+            let spot = here.or_else(|| self.place_elsewhere(x, y).map(|(.., spot)| spot));
+            let cursor = if spot.is_some() {
+                "grabbing"
+            } else {
+                "no-drop"
+            };
+            self.view.set_cursor_from_name(Some(cursor));
+            if spot.is_some() {
                 let selected = self.document.borrow().selected_ranges();
-                self.view.set_caret(Some(spot), selected);
+                self.view.set_caret(spot, selected);
             }
             return;
         }
@@ -305,9 +351,36 @@ impl Editor {
             return;
         }
         let copy = state.contains(gdk::ModifierType::CONTROL_MASK);
-        match self.place_at(x, y) {
-            Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
-            None => self.after_move(),
+        match self.place_elsewhere(x, y) {
+            Some((file, pos, _)) => self.carry_to(&file, pos, copy),
+            None => match self.place_at(x, y) {
+                Some((pos, _)) => self.edit(|d| d.carry(pos, copy)),
+                None => self.after_move(),
+            },
+        }
+    }
+
+    /// Carries the selection to another file of the project, as one thing to undo.
+    fn carry_to(&self, file: &Path, pos: usize, copy: bool) {
+        let mut done = false;
+        let mut taken = None;
+        self.together(|| {
+            self.edit(|d| {
+                taken = Some(d.take(copy)?);
+                Ok(())
+            });
+            if let Some(carried) = &taken
+                && self.activate(file)
+            {
+                self.edit(|d| {
+                    let outcome = d.put(pos, carried);
+                    done = outcome.is_ok();
+                    outcome
+                });
+            }
+        });
+        if !done && !copy && taken.is_some() {
+            self.undo();
         }
     }
 
@@ -383,6 +456,29 @@ impl Editor {
         let document = self.document.borrow();
         let object = |code: &Range<usize>| document.is_object(code);
         layout.map.reached(document.text(), page, (x, y), object)
+    }
+
+    /// The place under a point in another file of the project, and where it is on the page.
+    fn place_elsewhere(&self, x: f64, y: f64) -> Option<(PathBuf, usize, scrptor::map::Spot)> {
+        let layout = self.view.layout()?;
+        let (page, x, y) = self.view.page_at(x, y)?;
+        let (file, hit) = layout.hit(self.document.borrow().text(), page, x, y)?;
+        let Hit::Text(pos) = hit else {
+            return None;
+        };
+        if file == layout.active() {
+            return None;
+        }
+        let other = layout.for_file(&file)?;
+        let near = scrptor::map::Spot {
+            page,
+            x,
+            top: y,
+            bottom: y,
+        };
+        let text = layout.text_of(&file)?;
+        let spot = other.map.locate(&text, pos, Some(near)).unwrap_or(near);
+        Some((file, pos, spot))
     }
 
     /// The place of the text under a point, and where it is on the page.
