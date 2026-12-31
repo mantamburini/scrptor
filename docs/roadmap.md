@@ -432,5 +432,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | Enter in the words of a command written on lines of their own, such as `#place` or `#align`, keeps the spaces before the new paragraph in the file. In a `#block` it no longer divides the box in two. |
 | 2026-12-31 | 1.4 | Right at the end of columns that end the document leaves the caret where it is: before, it went out of them in the file, with nothing to see on the page. |
 | 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
+| 2026-12-31 | 3.1 | A title across the page is centred, or put at the right, on the page and not only in the toolbar, also when it was centred before going across: Typst makes it as wide as its words, so the alignment is in the command that places it. |
+| 2026-12-31 | 3.1 | Across the Page on a paragraph of some columns takes only that one out of them: before, all the others went back in one column. |
 | 2026-12-31 | 5.1, 5.2 | Version 0.2.0. The addresses are those of GitHub and the identifier is `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away; settings and safety copies are in a folder with the name of the program and stay there. |
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |

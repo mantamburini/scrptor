@@ -55,7 +55,7 @@ The four buttons in the bar, or **Format > Alignment > Align Left** (Ctrl+L), **
 
 - **For the document:** **Document > Document Settings**, under Page. Page breaks and notes work as usual.
 - **For some paragraphs:** select them and choose **Two**, **Three** or **Four** in **Format > Columns**; **One** brings them back to the width of the page.
-- **A title over the columns:** in a document of two or more columns, **Across the Page** gives the selected paragraphs the whole width, as the title and the authors of an article. Typst puts them at the top of the page they are on. **One** takes them back in the columns; Enter on an empty line at their end goes on in the columns.
+- **A title over the columns:** in a document of two or more columns, **Across the Page** gives the selected paragraphs the whole width, as the title and the authors of an article. Typst puts them at the top of the page they are on. From paragraphs that are in columns of their own it takes them out, before the columns. They can be centred or put at the right all together. **One** takes them back in the columns; Enter on an empty line at their end goes on in the columns.
 - **Column Break**, also in the **Insert** menu, goes on in the next column. Typst fills the first column to the end of the page before it starts the second: in a short text put a break where the second has to start, and what comes after follows right under the columns.
 
 ## Document settings

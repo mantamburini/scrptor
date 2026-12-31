@@ -4039,7 +4039,69 @@ impl Document {
         if let Some(outcome) = self.on_cells(done, |d| d.apply_alignment(alignment)) {
             return outcome;
         }
-        self.on_paragraphs(|d| d.apply_alignment(alignment))
+        if self.across_around().is_none() {
+            return self.on_paragraphs(|d| d.apply_alignment(alignment));
+        }
+        self.as_one_step(|d| {
+            d.on_paragraphs(|d| d.apply_alignment(alignment))?;
+            d.align_across(None)
+        })
+    }
+
+    /// What is across the page is only as wide as its words: the alignment that all its
+    /// paragraphs have must be in the command that puts them there, or it is not seen.
+    /// `given` is the one of those without their own.
+    fn align_across(&mut self, given: Option<Alignment>) -> Outcome {
+        let Some((call, content)) = self.across_around() else {
+            return Ok(());
+        };
+        let root = LinkedNode::new(self.source.root());
+        let markup = after(&root, content.start)
+            .map(|leaf| content_around(&root, &(leaf.offset()..leaf.offset())));
+        let found = markup.map(|markup| blocks(self.text(), &markup, &content));
+        let found: Vec<_> = found
+            .unwrap_or_default()
+            .iter()
+            .map(|block| aligned(&root, block))
+            .collect();
+        let head_of = |own: &Wrapper| &self.text()[own.outer.start..own.inner.start];
+        let mut each = found.iter().map(|own| {
+            let down = own
+                .as_ref()
+                .map_or(Position::Top, |o| Position::of(head_of(o)));
+            let own = own.as_ref().map_or(given, |own| across(head_of(own)));
+            own.filter(|_| down == Position::Top)
+        });
+        let first = each.next().flatten();
+        let Some(alignment) = first.filter(|_| each.all(|other| other == first)) else {
+            return Ok(());
+        };
+        let head = &self.text()[call.start..content.start];
+        let place = head.find('(').zip(head.find(','));
+        let Some((open, comma)) = place.filter(|(open, comma)| open < comma) else {
+            return Ok(());
+        };
+        let down = match Position::of(&head[open..comma]) {
+            Position::Bottom => "bottom",
+            Position::Middle => return Ok(()),
+            Position::Top => "top",
+        };
+        let new = match alignment {
+            Alignment::Center | Alignment::Right => format!("{down} + {}", alignment.code()),
+            _ => down.to_owned(),
+        };
+        let mut edits = Vec::new();
+        if new != head[open + 1..comma] {
+            edits.push(Edit::new(call.start + open + 1..call.start + comma, new));
+        }
+        for own in found.iter().flatten() {
+            edits.push(Edit::new(own.outer.start..own.inner.start, ""));
+            edits.push(Edit::new(own.inner.end..own.outer.end, ""));
+        }
+        if edits.is_empty() {
+            return Ok(());
+        }
+        self.commit_blocks(edits)
     }
 
     fn apply_alignment(&mut self, alignment: Alignment) -> Outcome {
@@ -4774,21 +4836,69 @@ impl Document {
         }
         if self.columns_around().is_some() {
             return self.as_one_step(|d| {
-                d.apply_columns(1)?;
+                if !d.out_of_columns()? {
+                    d.apply_columns(1)?;
+                }
                 d.put_across()
             });
         }
         if NOT_IN.iter().any(|name| self.call_around(name).is_some()) {
             return Err(Refusal::Code);
         }
+        let given = self.shared_alignment();
+        let given = given.filter(|a| matches!(a, Alignment::Center | Alignment::Right));
+        let head = self
+            .align_call()
+            .map(|(call, content)| call.start..content.start);
+        let around = head.is_some_and(|head| Position::of(&self.text()[head]) == Position::Top);
         self.as_one_step(|d| {
+            if around && given.is_some() {
+                d.align_with(|_| String::new())?;
+            }
             d.wrap_blocks("#place(top, scope: \"parent\", float: true)[")?;
             let around = d.across_around();
             match around.is_some_and(|(_, content)| d.text()[content].contains("#footnote")) {
                 true => Err(Refusal::NoNotes),
-                false => Ok(()),
+                false => d.align_across(given),
             }
         })
+    }
+
+    /// Puts the selected paragraphs before the columns they are in, which stay for the
+    /// others. Without others it does nothing, and says so.
+    fn out_of_columns(&mut self) -> Result<bool, Refusal> {
+        let Some((_, call, content)) = self.columns_around() else {
+            return Ok(false);
+        };
+        let root = LinkedNode::new(self.source.root());
+        // Also from words that have a command of their own in the columns.
+        let Some(leaf) = after(&root, content.start) else {
+            return Ok(false);
+        };
+        let markup = content_around(&root, &(leaf.offset()..leaf.offset()));
+        let range = self.selection().unwrap_or(self.caret..self.caret);
+        let chosen = blocks(self.text(), &markup, &range);
+        let all = blocks(self.text(), &markup, &content);
+        let (Some(first), Some(last)) = (chosen.first(), chosen.last()) else {
+            return Ok(false);
+        };
+        let (start, end) = (first.start, last.end);
+        let next = all.iter().find(|b| b.start >= end).map(|b| b.start);
+        let previous = all.iter().rfind(|b| b.end <= start).map(|b| b.end);
+        let gap = match (previous, next) {
+            (_, Some(next)) => start..next,
+            (Some(previous), None) => previous..end,
+            (None, None) => return Ok(false),
+        };
+        let words = self.text()[start..end].to_owned();
+        let moved = |pos: usize| call.start + pos.clamp(start, end) - start;
+        let ends = (moved(self.caret), moved(self.anchor));
+        let edits = vec![
+            Edit::new(call.start..call.start, format!("{words}\n\n")),
+            Edit::new(gap, ""),
+        ];
+        self.commit_at(edits, Some(ends), false)?;
+        Ok(true)
     }
 
     fn apply_columns(&mut self, count: usize) -> Outcome {
