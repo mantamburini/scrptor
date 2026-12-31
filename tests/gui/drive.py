@@ -1332,6 +1332,16 @@ def narrow_menus(session: Session) -> None:
                 session.key("Control_L", "s")
                 time.sleep(0.6)
                 assert document.read_text().strip() == "*ZY*", repr(document.read_text())
+                # To be looked at: the buttons that were out of the window.
+                session.key("Control_L", "h")
+                time.sleep(0.8)
+                session.picture(program, f"97-find-{width}.png")
+                session.key("Escape")
+                time.sleep(0.4)
+                session.key("Control_L", "Shift_L", "t")
+                time.sleep(1.5)
+                session.picture(program, f"97-templates-{width}.png")
+                session.key("Escape")
             finally:
                 program.terminate()
                 program.wait(5)
@@ -2118,6 +2128,40 @@ def link_to_a_file(session: Session) -> None:
         assert sum(corner) < sum(light), "no question over the window"
         session.key("Escape")
         assert program.poll() is None
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def windows_by_keys(session: Session) -> None:
+    """Escape closes a window that asks for something; Enter in its last field accepts it."""
+    document = OUT / "by-keys.typ"
+    document.write_text("= Sea\n\nText")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        for keys in (["r"], ["r", "s", "e"]):
+            session.key("Control_L", "Alt_L", keys[0])
+            time.sleep(1)
+            for key in keys[1:]:
+                session.key(key)
+            session.key("Escape")
+            time.sleep(0.8)
+        session.type(" A")
+        session.key("Control_L", "Alt_L", "t")
+        time.sleep(1)
+        # The first number has the keys, and it is all selected.
+        session.type("2")
+        session.click(492, 613)  # the caption
+        session.type("Cap")
+        session.picture(program, "32-caption-by-keys.png")
+        session.key("Return")
+        time.sleep(1)
+        session.key("Control_L", "s")
+        time.sleep(0.6)
+        text = document.read_text()
+        assert text.startswith("#show") and "= Sea\n\nText A\n\n#figure(table(\n  columns: (1fr, 1fr),\n" in text, repr(text)
+        assert "caption: [Cap]" in text, repr(text)
     finally:
         program.terminate()
         program.wait(5)
@@ -4006,7 +4050,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, windows_by_keys, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

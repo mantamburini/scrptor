@@ -73,6 +73,11 @@ fn translate(key: &str, args: Option<&FluentArgs>) -> String {
         .unwrap_or_else(|| key.to_owned())
 }
 
+/// A number as it is written in the language of the labels: with a comma in Italian.
+pub fn number(text: &str) -> String {
+    text.replace('.', &tr("decimal-sign"))
+}
+
 /// The language of new documents: the user's, even if the labels lack it.
 pub fn document_language() -> String {
     glib::language_names()
@@ -114,6 +119,7 @@ mod tests {
     #[test]
     fn labels_match_the_code() {
         let code = [
+            include_str!("i18n.rs"),
             include_str!("menus.rs"),
             include_str!("window.rs"),
             include_str!("window/project.rs"),
@@ -126,6 +132,7 @@ mod tests {
             include_str!("find_bar.rs"),
             include_str!("code_panel.rs"),
             include_str!("picker.rs"),
+            include_str!("plain_words.rs"),
             include_str!("page_view.rs"),
             include_str!("outline.rs"),
             include_str!("help.rs"),

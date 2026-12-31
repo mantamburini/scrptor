@@ -4,6 +4,7 @@
 
 untitled = Untitled
 default-file-name = document.typ
+decimal-sign = .
 
 ## Menus
 
@@ -232,6 +233,25 @@ status-copy-elsewhere = A copy was saved as { $name }, without the chapters. The
 status-copy-saved = A copy was saved as { $name }. The book still has the file with the old name.
 status-saved-rest = Saved, but not the code in the panel: it has an error, so it is not in the document.
 status-no-copy = Save now: the safety copy cannot be written ({ $error }).
+
+## Errors of Typst, in plain words
+
+error-unknown = “{ $what }” is not a word that Typst knows
+error-no-file = the file “{ $what }” is missing
+error-denied = a file cannot be read: the permission is missing
+error-no-label = a reference leads to “{ $what }”, which is not in the document
+error-same-label = “{ $what }” is the name of two places: the reference cannot choose
+error-no-key = “{ $what }” is not in the bibliography
+error-no-bibliography = there is a citation, but not the bibliography
+error-no-numbers = headings have no numbers to refer to (Document Settings > Headings)
+error-unclosed = a bracket, a quote or a sign is never closed
+error-missing = a command lacks a value: { $what }
+error-unexpected = a command does not take this value: { $what }
+error-no-package = the package { $what } does not exist
+error-offline = the download did not work: is there a connection to the internet?
+error-crashed = Typst stopped because of a fault of its own
+error-no-pages = there is nothing of this file on the pages
+error-endless = a table of contents cannot be in a note of a title or of a caption
 
 ## Dialogs
 
