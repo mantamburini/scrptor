@@ -24,6 +24,9 @@ fn code_that_does_not_work_leaves_the_rest_on_the_page() {
         ("#let f(x) = x + 1\n#f([a]) after", "#f([a])"),
         ("$ unknown $ after", "$ unknown $"),
         ("#image(\"no.png\") #unknown after", "#image(\"no.png\")"),
+        ("see @fig after", "@fig"),
+        ("see @figs, after", "@figs"),
+        ("see @box-a after", "@box-a"),
         // Typst would never come back.
         ("= A#footnote[x #outline()] after", "#outline()"),
     ] {
@@ -948,4 +951,31 @@ fn a_selection_gets_to_the_words_made_by_code() {
         let at = (cell.x0 + 1.0, (cell.top + cell.bottom) / 2.0);
         assert_ne!(reached(&doc, at), Some(header));
     }
+}
+
+#[test]
+fn the_arrows_stop_at_an_empty_item() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("- a\n- \n+ c\n  + \n\nEnd");
+    doc.set_caret(doc.text().len(), false);
+    let layout = engine.layout(&doc).unwrap();
+    let mut from = layout.map.locate(doc.text(), doc.caret(), None).unwrap();
+    let mut stops = Vec::new();
+    while let Some((at, next)) = layout.map.step(doc.text(), from, from.x, false) {
+        stops.push(at);
+        from = next;
+    }
+    assert_eq!(stops, [15, 10, 6, 2]);
+    assert_eq!(doc.text().split_at(15).1, "\n\nEnd");
+}
+
+#[test]
+fn the_caret_before_a_note_after_a_space() {
+    let mut engine = Engine::new(None);
+    let mut doc = Document::new("Body #footnote[x] text");
+    doc.set_caret(5, false);
+    let place = spot(&mut engine, &doc);
+    doc.set_caret(1, false);
+    let line = spot(&mut engine, &doc);
+    assert_eq!((place.page, place.top), (line.page, line.top));
 }

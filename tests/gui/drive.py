@@ -2072,6 +2072,8 @@ def looks(session: Session) -> None:
     document.write_text("One two\n\nThree")
     program = session.start(document)
     try:
+        # In the word: at its edge the size would be for what is typed next.
+        session.key("Right")
         session.key("Control_L", "d")
         time.sleep(1)
         session.key("Control_L", "a")
@@ -3582,6 +3584,26 @@ def caret_seen(session: Session, program, top: int = 225, bottom: int = 255) -> 
     return False
 
 
+def formula_seen(session: Session) -> None:
+    """The code of a formula is in the panel as soon as it opens."""
+    document = OUT / "formula-seen.typ"
+    document.write_text("Some text ")
+    program = session.start(document)
+    try:
+        session.key("Control_L", "End")
+        session.key("Control_L", "Alt_L", "m")
+        time.sleep(1)
+        session.picture(program, "47-formula-seen.png")
+        shot = GdkPixbuf.Pixbuf.new_from_file(str(OUT / "47-formula-seen.png"))
+        pixels, row, step = shot.get_pixels(), shot.get_rowstride(), shot.get_n_channels()
+        # The sign of the formula is orange, in the first line of the box.
+        points = (pixels[y * row + x * step:][:3] for y in range(300, 420) for x in range(780, 1090))
+        assert any(r > 150 and 60 < g < 140 and b < 70 for r, g, b in points), "the panel is blank"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def new_document(session: Session) -> None:
     """The caret is visible where there is no text yet."""
     program = session.start()
@@ -3750,7 +3772,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

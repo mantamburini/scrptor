@@ -999,6 +999,8 @@ impl Editor {
     }
 
     pub(super) fn copy_for_safety(&self) {
+        // The place in the folder is also lost if the session ends.
+        self.remember_folder();
         let mut problem = None;
         for path in self.open_files() {
             let copied = self.with(path.as_deref(), |document, disk| {

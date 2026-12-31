@@ -421,7 +421,7 @@ impl Table {
             TableChange::ColumnAfter => {
                 self.insert_column(text, here.column + here.wide.size, false)?
             }
-            TableChange::DeleteRow if self.rows > 1 => self.delete_row(root, here.row)?,
+            TableChange::DeleteRow if self.rows > 1 => self.delete_row(root, text, here.row)?,
             TableChange::DeleteColumn if self.columns > 1 => {
                 self.delete_column(root, text, here.column)
             }
@@ -538,14 +538,15 @@ impl Table {
         Ok(edits)
     }
 
-    fn delete_row(&self, root: &LinkedNode, row: usize) -> Result<Vec<Replacement>, ()> {
+    fn delete_row(
+        &self,
+        root: &LinkedNode,
+        text: &str,
+        row: usize,
+    ) -> Result<Vec<Replacement>, ()> {
         let own: Vec<_> = (0..self.cells.len())
             .filter(|i| self.cells[*i].row == row)
             .collect();
-        // They would have to go to the row below.
-        if own.iter().any(|i| self.cells[*i].tall.size > 1) {
-            return Err(());
-        }
         let mut edits = Vec::new();
         for cell in self
             .cells
@@ -553,6 +554,29 @@ impl Table {
             .filter(|c| c.row < row && c.covers_row(row))
         {
             edits.push(cell.tall.resized(cell.tall.size - 1));
+        }
+        // Those that go on in the row below are now there.
+        let below: Vec<_> = self.cells.iter().filter(|c| c.row == row + 1).collect();
+        let tall = own.iter().filter(|i| self.cells[**i].tall.size > 1);
+        if below.is_empty() && tall.clone().next().is_some() {
+            for i in &own {
+                let tall = &self.cells[*i].tall;
+                edits.push(tall.resized(tall.size - 1));
+            }
+            return Ok(edits);
+        }
+        for i in tall {
+            let cell = &self.cells[*i];
+            let words = cell.content.as_ref().ok_or(())?;
+            let words = &text[words.start + 1..words.end - 1];
+            let new = self.written(root, cell, (cell.wide.size, cell.tall.size - 1), words)?;
+            let next = below.iter().find(|c| c.column > cell.column);
+            let (at, new) = match (next, below.last()) {
+                (Some(next), _) => (next.range.start, format!("{new}, ")),
+                (None, Some(last)) => (last.range.end, format!(", {new}")),
+                (None, None) => return Err(()),
+            };
+            edits.push((at..at, new));
         }
         if let (Some(first), Some(last)) = (own.first(), own.last()) {
             let all = self
@@ -563,7 +587,7 @@ impl Table {
                 Some((group, _)) => group.clone(),
                 None => self.cells[*first].range.start..self.cells[*last].range.end,
             };
-            edits.push((argument(root, whole), String::new()));
+            edits.push((alone(root, text, &whole), String::new()));
         }
         Ok(edits)
     }
