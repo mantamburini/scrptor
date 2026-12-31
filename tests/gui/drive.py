@@ -1952,9 +1952,9 @@ def typing_after_commands(session: Session) -> None:
             session.picture(program, f"lost-{name}.png")
             session.key("Escape")
 
-    def page() -> int:
+    def page(x: int = 300) -> int:
         """Puts the caret among the words, with nothing selected."""
-        session.click(300, 214)
+        session.click(x, 214)
         return document.read_text().count("k")
 
     try:
@@ -1963,7 +1963,10 @@ def typing_after_commands(session: Session) -> None:
             "outline": 1009, "outline-off": 1009,
         }
         for name, x in bar.items():
-            before = page()
+            # The open outline moves the page: at 300 there is its margin, which selects lines.
+            before = page(640 if name == "outline-off" else 300)
+            if name == "outline-off":
+                session.picture(program, "55-outline.png")
             if name in ("undo", "redo"):
                 session.type("q")
                 before = document.read_text().count("k")
