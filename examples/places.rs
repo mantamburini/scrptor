@@ -4,6 +4,8 @@
 //!
 //! Usage: `cargo run --example places [chapters [columns]]`; a chapter is about three pages.
 
+mod invented;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,6 +15,8 @@ use scrptor::quick::{Base, Quick};
 use scrptor::search::Query;
 use scrptor::spelling::Speller;
 use scrptor::syntax::Style;
+
+use invented::sample;
 
 /// The kinds of places, with words that are only there.
 const PLACES: [(&str, &str); 12] = [
@@ -30,71 +34,6 @@ const PLACES: [(&str, &str); 12] = [
     ("heading", "Chapter"),
 ];
 
-fn words(count: usize, n: &mut usize) -> String {
-    let words = [
-        "mountain", "path", "water", "light", "café", "walking", "stone", "wind", "evening", "long",
-    ];
-    let mut text = String::new();
-    for _ in 0..count {
-        *n = (*n * 31 + 17) % 10_007;
-        text += words[*n % words.len()];
-        text.push(' ');
-    }
-    text
-}
-
-fn sample(chapters: usize, columns: usize) -> String {
-    let mut text = format!(
-        "#set page(paper: \"a4\", numbering: \"1\", columns: {columns})\n#set text(lang: \"en\")\n#set par(justify: true)\n#set heading(numbering: \"1.1\")\n\n#outline()\n\n"
-    );
-    let mut n = 7;
-    for c in 1..=chapters {
-        let mut w = |count| words(count, &mut n);
-        text += &format!("= Chapter {c} <chapter-{c}>\n\n");
-        for _ in 0..3 {
-            text += &format!("{}plainly {}end.\n\n", w(60), w(60));
-        }
-        text += &format!(
-            "{}noted {}end#footnote[An invented note, {}inwardly so.] and {}end.\n\n",
-            w(40),
-            w(20),
-            w(8),
-            w(30)
-        );
-        text += &format!(
-            "{}cited {}as in @invented and {}end.\n\n",
-            w(40),
-            w(20),
-            w(30)
-        );
-        text += &format!(
-            "{}referred {}as in @chapter-{} and {}end.\n\n",
-            w(40),
-            w(20),
-            c.max(2) - 1,
-            w(30)
-        );
-        text += &format!("{}computed $x^2 + y_1$ {}end.\n\n", w(30), w(40));
-        text += &format!(
-            "{}linked #link(\"https://example.org\")[here] {}end.\n\n",
-            w(30),
-            w(40)
-        );
-        text += &format!("- {}\n- {}listed {}\n- {}\n\n", w(12), w(15), w(12), w(8));
-        text += &format!("+ {}\n+ {}numbered {}\n+ {}\n\n", w(12), w(15), w(12), w(8));
-        text += &format!("#quote(block: true)[{}quoted {}]\n\n", w(15), w(15));
-        text += &format!(
-            "#table(\n  columns: 3,\n  [{}], [tabled], [{}],\n  [one], [two], [three],\n)\n\n",
-            w(2),
-            w(2)
-        );
-        for _ in 0..3 {
-            text += &format!("{}{}end.\n\n", w(60), w(60));
-        }
-    }
-    text + "#bibliography(\"sources.yml\")\n"
-}
-
 fn middle(times: &mut [Duration]) -> f64 {
     times.sort();
     times[times.len() / 2].as_secs_f64() * 1000.0
@@ -105,9 +44,7 @@ fn main() {
     let text = sample(number(1).unwrap_or(30), number(2).unwrap_or(1));
     let folder = std::env::temp_dir().join(format!("scrptor-places-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
-    let source =
-        "invented:\n  type: Book\n  title: An invented book\n  author: Nobody\n  date: 1990\n";
-    std::fs::write(folder.join("sources.yml"), source).expect("written");
+    std::fs::write(folder.join("sources.yml"), invented::SOURCES).expect("written");
     let main = folder.join("main.typ");
     std::fs::write(&main, &text).expect("written");
 

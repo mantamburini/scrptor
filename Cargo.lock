@@ -2606,6 +2606,7 @@ dependencies = [
  "hayagriva",
  "image-webp",
  "libadwaita",
+ "libc",
  "serde_json",
  "spellbook",
  "toml 0.8.23",
