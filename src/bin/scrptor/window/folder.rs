@@ -454,9 +454,18 @@ impl Editor {
         if to.symlink_metadata().is_err() {
             return self.folder.tree.read();
         }
-        if let Some(caret) = self.folder.places.borrow_mut().remove(from) {
-            self.folder.places.borrow_mut().insert(to.to_owned(), caret);
-        }
+        // Also the files inside of a folder: the caret goes back to its place in them, and
+        // they stay among the last ones.
+        let new = |path: PathBuf| match path.strip_prefix(from) {
+            Ok(inside) if inside.as_os_str().is_empty() => to.to_owned(),
+            Ok(inside) => to.join(inside),
+            Err(_) => path,
+        };
+        let places = self.folder.places.take().into_iter();
+        let places = places.map(|(path, caret)| (new(path), caret)).collect();
+        self.folder.places.replace(places);
+        let last = self.folder.last.take().into_iter().map(new).collect();
+        self.folder.last.replace(last);
         self.folder.tree.moved(from, to);
         self.folder.tree.wait_for(to);
         self.tell_who_names(from, is_folder).await;
