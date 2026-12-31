@@ -17,7 +17,7 @@ From the keyboard, **F6** goes from the page to the panel and the arrows go from
 
 At the bottom right there are the page and the number of words, of the document or of the selection. Code and formulas do not count.
 
-In a narrow window, such as one that takes half of the screen, the buttons of the toolbar from the alignment to the formula go on a second row.
+In a narrow window, such as one that takes half of the screen, the buttons of the toolbar from the alignment to the formula go on a second row. In a smaller one, where the bar of the menus does not fit, one button at the top left has them all: **F10** and **Alt** with the letter of a menu open them as before.
 
 ## Zoom and full screen
 

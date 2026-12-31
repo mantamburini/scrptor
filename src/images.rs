@@ -34,6 +34,23 @@ pub fn link(document: &Path, file: &Path, target: &str) -> io::Result<String> {
     store(document, target, name, &fs::read(file)?)
 }
 
+/// The path to write in a chapter for a file that is in the folder of its book already:
+/// up from the folder of the chapter. None if it is somewhere else.
+pub fn in_book(book: &Path, document: &Path, file: &Path) -> Option<String> {
+    let book = book.canonicalize().ok()?;
+    let file = file.canonicalize().ok()?;
+    let mut folder = document.parent()?.canonicalize().ok()?;
+    let mut up = String::new();
+    while folder.starts_with(&book) {
+        if let Ok(inside) = file.strip_prefix(&folder) {
+            return portable(inside).map(|path| up + &path);
+        }
+        up += "../";
+        folder.pop();
+    }
+    None
+}
+
 /// Writes a new file in the folder `target`, next to the document, and returns its path. An existing file is
 /// never overwritten: the name gets a number, unless the content is the same.
 pub fn store(document: &Path, target: &str, name: &str, content: &[u8]) -> io::Result<String> {

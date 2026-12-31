@@ -125,7 +125,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 - [x] **4.4 Spell checking.** Italian and other languages, following the language set in the document.
 - [x] **4.5 Word count and current page** in the status bar.
 - [ ] **4.6 Projects of more files.** A book has a main file, with the rules, the cover, the table of contents and the bibliography, and a file for each chapter. A chapter opened alone today loses the look, the numbers and the citations that come from the main file. *Done when*, on an invented book with a main file, a cover, six chapters and three bibliographies:
-  - The folder is the project, as in VS Code: Open Folder, a tree of its files above the outline in the side panel, new file and folder, rename, trash, Go to File with Ctrl+P, changes of other programs seen at once, last file and place remembered.
+  - The folder is the project, as in VS Code: Open Folder, a tree of its files above the outline in the side panel, new file and folder, rename, trash, Go to File (Ctrl+Alt+O, because Ctrl+P prints), changes of other programs seen at once, last file and place remembered. Done on 31 December 2026; still to do: tabs, find in all the files of the folder, chapters dragged from the tree to the outline.
 
   - opening a chapter, the program finds the main file, or asks for it once and remembers it, and shows the chapter as it is in the book;
   - a side panel lists the files of the project, in the order of the book, with their headings; a click goes there, and a chapter can be added, renamed and moved, which changes the `#include` lines;
@@ -375,6 +375,11 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 4.4 | A letter written right after `@name.` does not become part of the name any more. |
 | 2026-12-30 | 4.6 | Trial of an invented book of 44 pages. Ctrl+Home and Ctrl+End right after typing go to the edge of the book, not of the file. Save As of the main file in another folder is a copy: the book went there without its chapters. |
 | 2026-12-30 | 1.11 | The menus in the order a writer expects: a new menu Document with settings, chapters and spelling; the lists in a submenu of Insert; figures and links in Format. Commands of tables, figures, links and chapters are grey where they can do nothing. |
+| 2026-12-30 | 5.3 | In a window too narrow for the bar of the menus, they are in one button and the buttons of the window stay in sight: in Italian the last menu was cut under about 700 pixels. The search bar no longer holds the window wide. |
+| 2026-12-31 | 4.6 | Folders: File > Open Folder, or a folder from the terminal, shows its files as a tree over the outline and comes back as it was left. A click opens a text in its book; the changes of other programs appear by themselves. |
+| 2026-12-31 | 4.6 | In the tree: new files and folders, another name written in its place, also in the `#include` of a book that is not open, and the trash of the system, after a question. |
+| 2026-12-31 | 4.6 | File > Go to File finds a file of the folder by some letters; Enter at once goes back to the one before. The key is Ctrl+Alt+O, because Ctrl+P prints. |
+| 2026-12-31 | 2.4, 4.6 | An image that is in the folder of the book already is not copied again when it is inserted in a chapter. |
 | 2026-12-30 | 1.4 | After a space at the end of an item Enter gives the next one, Tab moves it in and the button of the list stays on: before, that space was out of the list, and Enter ended it. Tab before a table starts a paragraph, as a letter does. A hard space alone in a caption is deleted like a letter. |
 | 2026-12-30 | 1.11 | An empty item left above is reached by the arrows and by a click: before, they jumped over it. |
 | 2026-12-30 | 1.11 | What is typed right after the title across the page, or after columns, is a paragraph of its own, not a line stuck to their code. |

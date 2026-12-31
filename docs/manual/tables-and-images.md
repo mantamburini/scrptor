@@ -36,7 +36,7 @@ The menu works in the same way on tables written by hand, also with lines, merge
 
 **Insert > Image** (Ctrl+Alt+I) asks for a file, a caption and a width. An image can also be dropped on the page from the file manager, or pasted from the clipboard, for example a screenshot.
 
-Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. Existing files are never overwritten.
+Typst only reads images in the folder of the document: those that are elsewhere are copied to an `images` folder next to it, and the document must have been saved once. In a book those in the folder of the main file are used where they are, also from a chapter. Existing files are never overwritten.
 
 A click selects an image, which gets a blue frame: Delete takes it away with its caption, cut and paste move it. The four small squares at its corners change its **width** when they are dragged; a **double click** asks for it as a number, as **Insert > Image** does for an image that is selected, also with Shift and the arrows. The caption is edited on the page like any other text; the number is added by Typst.
 

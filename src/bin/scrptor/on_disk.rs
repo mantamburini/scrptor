@@ -218,7 +218,7 @@ impl OnDisk {
 }
 
 /// What went wrong, in the words of the system.
-fn words(error: &io::Error) -> String {
+pub fn words(error: &io::Error) -> String {
     let text = error.to_string();
     let end = text.find(" (os error").unwrap_or(text.len());
     text[..end].to_owned()

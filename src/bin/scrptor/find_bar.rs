@@ -129,7 +129,15 @@ impl FindBar {
             .margin_start(6)
             .margin_end(6)
             .build();
-        content.append(&rows);
+        // As the toolbar: a narrow window is not held wide.
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&rows)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .hexpand(true)
+            .build();
+        content.append(&scroller);
         let close = icon("window-close-symbolic", "find-close", "win.find-close");
         close.set_valign(gtk::Align::Start);
         content.append(&close);

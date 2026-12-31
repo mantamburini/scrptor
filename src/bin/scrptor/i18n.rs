@@ -131,6 +131,10 @@ mod tests {
             include_str!("help.rs"),
             include_str!("universe.rs"),
             include_str!("on_disk.rs"),
+            include_str!("small_menus.rs"),
+            include_str!("file_tree.rs"),
+            include_str!("go_to_file.rs"),
+            include_str!("window/folder.rs"),
         ]
         .concat();
         let words: BTreeSet<&str> = code.split('"').skip(1).step_by(1).collect();

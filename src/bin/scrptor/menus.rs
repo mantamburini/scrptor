@@ -257,6 +257,26 @@ pub fn chapters() -> gio::Menu {
     menu
 }
 
+/// What is done with a file or a folder of the tree; without one, with the folder itself.
+pub fn tree(on_row: bool) -> gio::Menu {
+    let new: &[_] = &[
+        ("menu-tree-file", "tree.new-file"),
+        ("menu-tree-folder", "tree.new-folder"),
+    ];
+    let own: &[_] = &[
+        ("menu-tree-rename", "tree.rename"),
+        ("menu-tree-trash", "tree.trash"),
+    ];
+    let place: &[_] = &[
+        ("menu-tree-path", "tree.copy-path"),
+        ("menu-tree-show", "tree.show"),
+    ];
+    match on_row {
+        true => sectioned(&[new, own, place]),
+        false => sectioned(&[new, place]),
+    }
+}
+
 /// Writes in a section of the File menu the last files, if there are any.
 pub fn fill_recent(recent: &gio::Menu, files: &[std::path::PathBuf]) {
     recent.remove_all();
@@ -273,7 +293,8 @@ pub fn fill_recent(recent: &gio::Menu, files: &[std::path::PathBuf]) {
             None => folder.into_owned(),
         };
         // An underscore would be the sign of a letter.
-        let label = format!("{name}   {folder}").replace('_', "__");
+        let kind = if file.is_dir() { "/" } else { "" };
+        let label = format!("{name}{kind}   {folder}").replace('_', "__");
         let item = gio::MenuItem::new(Some(&label), None);
         let target = file.to_string_lossy().to_variant();
         item.set_action_and_target_value(Some("win.open-recent"), Some(&target));
@@ -301,6 +322,8 @@ fn file(recent: &gio::Menu) -> gio::Menu {
             ("menu-new", "win.new"),
             ("menu-template", "win.template"),
             ("menu-open", "win.open"),
+            ("menu-open-folder", "win.open-folder"),
+            ("menu-go-to-file", "win.go-to-file"),
         ],
         &[("menu-save", "win.save"), ("menu-save-as", "win.save-as")],
         &[
@@ -308,7 +331,10 @@ fn file(recent: &gio::Menu) -> gio::Menu {
             ("menu-export-part", "win.export-part"),
             ("menu-print", "win.print"),
         ],
-        &[("menu-close", "window.close")],
+        &[
+            ("menu-close-folder", "win.close-folder"),
+            ("menu-close", "window.close"),
+        ],
     ]);
     // After New and Open.
     menu.insert_section(1, None, recent);

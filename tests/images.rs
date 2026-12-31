@@ -48,3 +48,22 @@ fn image_names() {
     assert!(is_image("a/B.JPG".as_ref()) && is_image("a.svg".as_ref()));
     assert!(!is_image("a.typ".as_ref()) && !is_image("png".as_ref()));
 }
+
+#[test]
+fn an_image_of_the_book_is_not_copied_for_a_chapter() {
+    let book = std::env::temp_dir().join(format!("scrptor-in-book-{}", std::process::id()));
+    std::fs::create_dir_all(book.join("chapters")).unwrap();
+    std::fs::create_dir_all(book.join("images")).unwrap();
+    let (chapter, map) = (book.join("chapters/a.typ"), book.join("images/map.png"));
+    std::fs::write(&map, "").unwrap();
+    let path = |document| scrptor::images::in_book(&book, document, &map);
+    assert_eq!(path(&chapter).as_deref(), Some("../images/map.png"));
+    assert_eq!(
+        path(&book.join("book.typ")).as_deref(),
+        Some("images/map.png")
+    );
+    // Typst does not read what is over the folder of the book.
+    let chapters = book.join("chapters");
+    assert_eq!(scrptor::images::in_book(&chapters, &chapter, &map), None);
+    std::fs::remove_dir_all(&book).unwrap();
+}

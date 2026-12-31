@@ -18,6 +18,8 @@
 - If two places of the document show the same text (a heading and the table of contents), editing one changes the other.
 - In a project of more files on pages with more columns, the up and down arrows can jump over a chapter that starts in the next column of the same page. A click reaches it.
 - In a project a selection stays inside one file and text is not dragged from one file to another.
+- With a folder open the window still has one document at a time: another one takes its place, and its Undo starts again. Find and replace go through the book, not through all the files of the folder.
+- An image, a bibliography or a folder with another name is not changed in the texts that use it: they are only listed. A folder that is given another name from outside, or thrown away, is empty in the panel until another one is opened.
 - A chapter that is included twice in the same book has its second copy changed with the first.
 - A screen reader gets the words of the page, not what is made by code: images, formulas and their descriptions. It is not told either which words are headings, or bold.
 - Only tried on Linux, with text that runs from left to right.

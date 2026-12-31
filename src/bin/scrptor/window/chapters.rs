@@ -29,7 +29,6 @@ impl Editor {
     }
 
     pub(super) fn connect_chapters(self: &Rc<Self>) {
-        self.outline.root.append(&self.chapters.root);
         self.chapters.connect_commands();
         let editor = Rc::downgrade(self);
         self.chapters.list.connect_row_activated(move |_, row| {
@@ -149,6 +148,15 @@ impl Editor {
         })?
     }
 
+    /// A file in its place in the book, if it is one of those that another one brings in.
+    pub(super) fn part_inside(&self, path: &Path) -> Option<(usize, Part)> {
+        self.read_project(|project| {
+            let mut parts = project.parts().iter().enumerate();
+            let (index, part) = parts.find(|(_, p)| p.path == path && p.parent.is_some())?;
+            Some((index, part.clone()))
+        })?
+    }
+
     /// The same, but not the main file, which is what the others are in.
     fn chapter_inside(&self) -> Option<(usize, Part)> {
         let chapter = self.chapter().filter(|(_, part)| part.parent.is_some());
@@ -264,9 +272,13 @@ impl Editor {
 
     /// Takes a file out of the book; it stays in its folder.
     pub(super) fn take_chapter_away(&self) {
-        let Some((index, part)) = self.chapter_inside() else {
-            return;
-        };
+        if let Some((index, part)) = self.chapter_inside() {
+            self.take_part_away(index, &part);
+        }
+    }
+
+    /// The same for any file of the book; false if it is still there.
+    pub(super) fn take_part_away(&self, index: usize, part: &Part) -> bool {
         let parent = self.read_project(|project| {
             let parent = project.parts().get(part.parent?)?;
             Some(parent.path.clone())
@@ -275,13 +287,15 @@ impl Editor {
             && let Some(parent) = parent.flatten()
             && !self.activate(&parent)
         {
-            return;
+            return false;
         }
-        if self.structure(|project| project.take_away(index)) {
+        let taken = self.structure(|project| project.take_away(index));
+        if taken {
             let name = self.short(&part.path);
             let said = tr_with("chapter-taken", "file", &name);
             self.book.said.replace(said);
         }
+        taken
     }
 
     /// Gives another name to a file, on disk and where it is included. Both are written at
@@ -309,8 +323,13 @@ impl Editor {
             return self.alert(&tr("chapter-name-wrong"), name);
         }
         let new = part.path.with_file_name(format!("{name}.typ"));
+        self.rename_part(&part.path, &new).await;
+    }
+
+    /// The same, with the new name known already.
+    pub(super) async fn rename_part(&self, old: &Path, new: &Path) {
         self.apply_code();
-        if let Err(error) = self.move_file(&part.path, &new) {
+        if let Err(error) = self.move_file(old, new) {
             return self.alert(&tr("save-failed"), &error);
         }
         let mut parents = Vec::new();
@@ -319,8 +338,8 @@ impl Editor {
             while let Some(change) = self
                 .read_project(|project| {
                     let parts = project.parts();
-                    let index = parts.iter().position(|p| p.path == part.path)?;
-                    project.renamed(index, &new)
+                    let index = parts.iter().position(|p| p.path == old)?;
+                    project.renamed(index, new)
                 })
                 .flatten()
             {
@@ -334,10 +353,10 @@ impl Editor {
             }
         });
         if parents.is_empty() {
-            let _ = self.move_file(&new, &part.path);
+            let _ = self.move_file(new, old);
             return self.refresh();
         }
-        self.note_move(&part.path, &new);
+        self.note_move(old, new);
         let mut done = true;
         for parent in &parents {
             done &= self.write(Some(parent)).await;
