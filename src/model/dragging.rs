@@ -171,7 +171,9 @@ impl Document {
         let mut copied = carried.copied.clone();
         let (before, after) = self.text().split_at(target);
         let ends = wordy(after.chars().next());
-        if carried.words && wordy(before.chars().next_back()) {
+        let last = before.chars().next_back();
+        let sign = last.is_some_and(|c| ".,;:!?)»”…".contains(c));
+        if carried.words && (wordy(last) || sign) {
             copied.typst.insert(0, ' ');
             copied.plain.insert(0, ' ');
         }

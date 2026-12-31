@@ -4258,6 +4258,9 @@ fn words_are_carried_with_the_mouse() {
     );
     assert_eq!(carry("= [[One]] two\n\nx", "x", false), "= two\n\nOne x");
     assert_eq!(carry("+ [[a]] b c", "c", false), "+ b a c");
+    // After the end of a sentence, but not inside of a bracket.
+    assert_eq!(carry("[[One]] two.\n\nx", "\n\nx", false), "two. One\n\nx");
+    assert_eq!(carry("[[One]] (two)", "two", false), "(One two)");
     assert_eq!(carry("Some *[[a]] b* c", "c", false), "Some *b* *a* c");
     assert_eq!(carry("[[One]] two\n\nx", "x", false), "two\n\nOne x");
     // On itself nothing happens.
