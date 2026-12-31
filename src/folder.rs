@@ -221,7 +221,8 @@ pub fn whole_name(typed: &str, extension: &str) -> String {
 
 /// The texts of a folder that have in their code the name of this file or folder.
 pub fn naming(folder: &Path, path: &Path, is_folder: bool) -> Vec<PathBuf> {
-    let name = name(path);
+    // As it is written in a text of Typst.
+    let name = name(path).replace('\\', "\\\\").replace('"', "\\\"");
     let end = if is_folder { "/" } else { "\"" };
     let (alone, inside) = (format!("\"{name}{end}"), format!("/{name}{end}"));
     let mut texts = files(folder);
