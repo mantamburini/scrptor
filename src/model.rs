@@ -2313,8 +2313,9 @@ impl Document {
             .filter_map(|leaf| code_around(&leaf))
             .find(|c| c.start == pos || c.end == pos)
             .ok_or(Refusal::Code)?;
-        // A page break is only a sign between two paragraphs.
-        if self.text()[code.clone()].starts_with("#pagebreak(") {
+        // A page or column break is only a sign between two paragraphs.
+        let sign = &self.text()[code.clone()];
+        if sign.starts_with("#pagebreak(") || sign.starts_with("#colbreak(") {
             return self.remove_page_break(code);
         }
         let hash = usize::from(self.text()[code.start..].starts_with('#'));
@@ -2523,7 +2524,11 @@ impl Document {
         }
         self.caret = next;
         self.anchor = next;
-        let result = self.backspace_one();
+        let mut result = self.backspace_one();
+        // From the end of the words of a block there is nothing to delete after them.
+        if self.selection().is_some_and(|s| s.start < origin) {
+            result = Err(Refusal::Nothing);
+        }
         if result.is_err() {
             self.caret = origin;
             self.anchor = origin;

@@ -390,3 +390,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 1.11 | Delete at the end of a paragraph over a quote takes in its first paragraph, and at the end of the title across the page or of columns goes to the text that follows: before, the whole block was selected, and Delete pressed again took it away. |
 | 2026-12-30 | 1.11 | Enter and then Backspace give the space back also in words with a size or a colour. |
 | 2026-12-30 | 3.1 | In a title placed with top + center, as the pages of Typst write it, the toolbar shows Centre: before, it showed Left, and Left did nothing. |
+| 2026-12-30 | 1.11 | Backspace and Delete take away a column break at once, like a page break: before, the first one selected it, with nothing to be seen on the page. Delete at the end of the last quote or of the columns does nothing: before, it selected them, and the next one took everything away. |

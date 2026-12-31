@@ -5765,3 +5765,17 @@ fn the_alignment_of_a_placed_title() {
         "#place(top + center, scope: \"parent\", float: true)[#align(left)[= T|]]",
     );
 }
+
+#[test]
+fn the_edges_of_columns_and_quotes() {
+    let columns = |words: &str| format!("#columns(2)[{words}]");
+    let (left, right) = ("one|\n\n#colbreak()\n\ntwo", "one\n\n#colbreak()\n\n|two");
+    check(&columns(left), delete, &columns("one|\n\ntwo"));
+    let back = |d: &mut Document| d.backspace().unwrap();
+    check(&columns(right), back, &columns("one\n\n|two"));
+    for text in [columns("one|"), "a\n\n#quote(block: true)[b|]".to_owned()] {
+        let mut doc = open(&text);
+        assert_eq!(doc.delete_forward(), Err(Refusal::Nothing));
+        assert_eq!((show(&doc), doc.selection()), (text, None));
+    }
+}
