@@ -8,6 +8,7 @@
 - An address typed in front of a hidden comment no longer puts the comment on the page.
 - Right after a table or a formula on its line moves at the first press.
 - A reference is selected and formatted as one word.
+- Deleting from a paragraph into a quote or a title across the page joins the words that are left.
 
 ## 0.2.0 (31 December 2026)
 

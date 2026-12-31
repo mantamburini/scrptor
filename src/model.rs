@@ -2943,6 +2943,9 @@ impl Document {
                 return self.commit(edits, Some(caret), false);
             }
         }
+        if let Some((edits, caret)) = self.into_block(&root, &range) {
+            return self.commit(edits, Some(caret), false);
+        }
         // The label goes away with all the words of its heading.
         if let Some(label) = label_of_heading(&root, range.end).filter(|l| l.start == range.end)
             && let Some(heading) = before(&root, range.start)
@@ -3067,6 +3070,73 @@ impl Document {
             Edit::new(code.end..rest.end, ""),
         ];
         Some((edits, range.start))
+    }
+
+    /// A selection from the middle of a paragraph to the words of a quote, of columns or of
+    /// a title across the page under it: what is left of the last paragraph joins the
+    /// first, and the others stay where they are.
+    fn into_block(&self, root: &LinkedNode, range: &Range<usize>) -> Option<(Vec<Edit>, usize)> {
+        let text = self.text();
+        let names = ["quote", "columns", "place"];
+        let (code, content) = names.iter().find_map(|name| {
+            let (code, content) = self.call_around_place(name, range.end)?;
+            let across = text[code.start..content.start].contains("scope");
+            (range.start < code.start && (*name != "place" || across)).then_some((code, content))
+        })?;
+        let around = |pos: usize| content_around(root, &(pos..pos)).range();
+        let start = code.start - usize::from(text[..code.start].ends_with('#'));
+        let formats = |pos: usize| wrappers_at(root, pos).iter().any(|w| self.is_format(w));
+        // Definitions are not on the page: they stay.
+        let rule = root
+            .children()
+            .any(|c| is_statement(c.kind()) && range.start <= c.offset() && c.offset() < range.end);
+        if rule
+            || starts_line(root, range.start)
+            || !text[range.start..start].contains('\n')
+            || before(root, range.start)
+                .is_some_and(|l| is_marker(l.kind()) || marker_before(root, &l).is_some())
+            || formats(range.start)
+            || formats(range.end)
+        {
+            return None;
+        }
+        // Where the paragraph of the first words ends, and what is under it.
+        let (close, below) = if around(range.start) == around(start) {
+            (start, start)
+        } else {
+            let (first, words) = self.block_left(root, range)?;
+            if around(first.start) != around(start) {
+                return None;
+            }
+            (words.end, first.end)
+        };
+        let parent = content_around(root, &(range.end..range.end));
+        if parent.range().start < content.start - 1 || parent.range().end > content.end + 1 {
+            return None;
+        }
+        let found = blocks(text, &parent, &(range.end..content.end));
+        let rest = found
+            .first()
+            .filter(|b| b.start <= range.end && range.end <= b.end)?;
+        let words = text[range.end..rest.end].to_owned();
+        let caret = range.start;
+        let edits = match found.get(1) {
+            Some(next) if close == below => vec![
+                Edit::new(range.start..start, words + "\n\n"),
+                Edit::new(content.start..next.start, ""),
+            ],
+            Some(next) => vec![
+                Edit::new(range.start..close, words),
+                Edit::new(below..start, "\n\n"),
+                Edit::new(content.start..next.start, ""),
+            ],
+            None if close == below => vec![Edit::new(range.start..code.end, words)],
+            None => vec![
+                Edit::new(range.start..close, words),
+                Edit::new(below..code.end, ""),
+            ],
+        };
+        Some((edits, caret))
     }
 
     /// The label of a heading that a deletion divides from the start of its words, and

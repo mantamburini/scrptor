@@ -453,3 +453,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | What is typed above the words of a paragraph that starts with a comment goes after the comment: before, an address typed there put the comment on the page. |
 | 2026-12-31 | 1.4 | Right and Left between a table, or a formula on its line, and the words after it move at the first press: before, two were needed. |
 | 2026-12-31 | 2.7 | A double click, and the format brush, take a reference as one word: before, only its name without the sign, and Left stopped inside of it. |
+| 2026-12-31 | 1.4, 3.1 | A deletion from the middle of a paragraph into a quote, columns or a title across the page under it joins what is left to the first words; the other paragraphs stay where they are. Before, the rest of the title was left alone at the top of the page. |

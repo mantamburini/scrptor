@@ -6595,3 +6595,15 @@ fn a_reference_is_one_word() {
     doc.select_word();
     assert_eq!(doc.selection(), Some(2..6));
 }
+
+#[test]
+fn a_deletion_ends_in_a_quote_or_a_title_across_the_page() {
+    let place = |words: &str| format!("#place(top, scope: \"parent\", float: true)[{words}]");
+    let from = format!("a[[b\n\n{}\n\ne", place("= c]]d"));
+    check(&from, delete, "a|d\n\ne");
+    let from = format!("a[[b\n\n{}\n\ne", place("= c]]d\n\nf"));
+    check(&from, delete, &format!("a|d\n\n{}\n\ne", place("f")));
+    let from = format!("{}\n\n{}\n\ne", place("a[[b"), place("= c]]d"));
+    check(&from, delete, &format!("{}\n\ne", place("a|d")));
+    check("a[[b\n\n#quote(block: true)[c]]d]", delete, "a|d");
+}
