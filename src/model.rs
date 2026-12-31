@@ -804,6 +804,11 @@ impl Document {
 
     /// Selects the paragraph, or the cell of a table, around the caret.
     pub fn select_paragraph(&mut self) {
+        // In a block of code it is the line, as in any editor.
+        if let Some(line) = self.raw_line() {
+            (self.anchor, self.caret) = (line.start, line.end);
+            return;
+        }
         let (start, end) = (self.edge(self.caret, false), self.edge(self.caret, true));
         self.anchor = start;
         self.caret = end;
@@ -1338,7 +1343,10 @@ impl Document {
                 d.delete_selected(true)?;
                 match d.insert(typed) {
                     // A space next to another one is not written, but the words go away.
-                    Err(Refusal::Nothing) => Ok(()),
+                    Err(Refusal::Nothing) => {
+                        d.set_caret(d.caret, false);
+                        Ok(())
+                    }
                     other => other,
                 }
             })?;
@@ -2489,7 +2497,12 @@ impl Document {
         if let Some((at, label)) = label {
             edits.push(Edit::new(at..at, format!(" {label}")));
         }
-        self.commit(edits, Some(caret), false)
+        self.commit(edits, Some(caret), false)?;
+        // Words that stay in the format could draw the caret out of it, before them.
+        if keep && one && self.text().is_char_boundary(caret) {
+            (self.caret, self.anchor) = (caret, caret);
+        }
+        Ok(())
     }
 
     /// The label of a heading that a deletion divides from the start of its words, and

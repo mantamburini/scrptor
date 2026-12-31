@@ -16,7 +16,7 @@ pub(super) struct Hand {
     pub(super) on_object: Cell<bool>,
     /// The button is on the selection: what is dragged is its text.
     carrying: Cell<bool>,
-    /// Where the pointer is, down from the top of what is seen, while it drags.
+    /// Where the pointer is, from the corner of what is seen, while it drags.
     pointer: Cell<Option<(f64, f64)>>,
     /// The frame of the image with the corner under the button: at the right, at the
     /// bottom.
@@ -230,8 +230,13 @@ impl Editor {
     }
 
     fn drag_to(self: &Rc<Self>, x: f64, y: f64) {
+        let left = self.scroller.hadjustment().value();
         let top = self.scroller.vadjustment().value();
-        let first = self.hand.pointer.replace(Some((x, y - top))).is_none();
+        let first = self
+            .hand
+            .pointer
+            .replace(Some((x - left, y - top)))
+            .is_none();
         if first {
             // Near the edges the page goes on scrolling, also with the pointer still.
             let editor = Rc::downgrade(self);
@@ -239,16 +244,21 @@ impl Editor {
                 let Some(editor) = editor.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
-                let Some((x, down)) = editor.hand.pointer.get() else {
+                let Some((across, down)) = editor.hand.pointer.get() else {
                     return glib::ControlFlow::Break;
                 };
-                let adjustment = editor.scroller.vadjustment();
-                let over = (down - EDGE).min(0.0) + (down + EDGE - adjustment.page_size()).max(0.0);
-                if over != 0.0 {
+                let scroll = |adjustment: gtk::Adjustment, at: f64| {
+                    let over = (at - EDGE).min(0.0) + (at + EDGE - adjustment.page_size()).max(0.0);
                     let last = adjustment.upper() - adjustment.page_size();
-                    let value = (adjustment.value() + over.clamp(-40.0, 40.0)).clamp(0.0, last);
+                    let before = adjustment.value();
+                    let value = (before + over.clamp(-40.0, 40.0)).clamp(0.0, last.max(0.0));
                     adjustment.set_value(value);
-                    editor.drag_to(x, value + down);
+                    (value + at, value != before)
+                };
+                let (y, moved) = scroll(editor.scroller.vadjustment(), down);
+                let (x, aside) = scroll(editor.scroller.hadjustment(), across);
+                if moved || aside {
+                    editor.drag_to(x, y);
                 }
                 glib::ControlFlow::Continue
             });

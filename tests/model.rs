@@ -4215,6 +4215,7 @@ fn words_are_carried_with_the_mouse() {
     );
     assert_eq!(carry("= [[One]] two\n\nx", "x", false), "= two\n\nOne x");
     assert_eq!(carry("+ [[a]] b c", "c", false), "+ b a c");
+    assert_eq!(carry("Some *[[a]] b* c", "c", false), "Some *b* *a* c");
     assert_eq!(carry("[[One]] two\n\nx", "x", false), "two\n\nOne x");
     // On itself nothing happens.
     let mut d = open("One [[two]] three.");
@@ -4335,6 +4336,61 @@ fn a_figure_goes_between_the_paragraphs() {
         |d| paste(d, &copied),
         "Some \n\n#figure(image(\"b.svg\"))\n\n|words",
     );
+}
+
+#[test]
+fn what_is_typed_over_words_has_their_format() {
+    for (from, to) in [
+        ("Some *[[bold]] words* x", "Some *New| words* x"),
+        ("Some *bold [[words]]* x", "Some *bold New|* x"),
+        (
+            "Some #text(size: 14pt)[@@big]] words] x",
+            "Some #text(size: 14pt)[New| words] x",
+        ),
+        (
+            "Some #highlight[@@big words]]] x",
+            "Some #highlight[New|] x",
+        ),
+    ] {
+        let from = from.replace("@@", "[[");
+        check(
+            &from,
+            |d| {
+                "New"
+                    .chars()
+                    .for_each(|c| d.insert(&c.to_string()).unwrap())
+            },
+            to,
+        );
+    }
+}
+
+#[test]
+fn three_clicks_on_code_take_the_line() {
+    let mut d = Document::new("a\n\n```\none\n  two;\n```\n\nb");
+    d.set_caret(d.text().find("wo").unwrap(), false);
+    d.select_paragraph();
+    assert_eq!(d.selection().map(|r| &d.text()[r]), Some("  two;"));
+}
+
+#[test]
+fn the_first_letters_of_code_are_replaced_alone() {
+    for back in [false, true] {
+        let mut d = Document::new("x `one two` y");
+        let ends = if back { (6, 2) } else { (2, 6) };
+        d.set_caret(ends.0, false);
+        d.set_caret(ends.1, true);
+        assert_eq!(d.selection(), Some(3..6));
+        d.insert("N").unwrap();
+        assert_eq!(show(&d), "x `N| two` y");
+        d.undo();
+        d.set_caret(ends.0, false);
+        d.set_caret(ends.1, true);
+        d.backspace().unwrap();
+        assert_eq!(d.text(), "x ` two` y");
+        d.undo();
+        assert_eq!(d.text(), "x `one two` y");
+    }
 }
 
 #[test]

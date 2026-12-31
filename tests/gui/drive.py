@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import gi
@@ -945,6 +946,16 @@ def menu_on_a_selection(session: Session) -> None:
             assert not document.read_text().strip(), (x, y, document.read_text()[:60])
             session.key("Control_L", "z")
             time.sleep(0.3)
+        # One line alone, from just under it.
+        session.double_click(400, 210, times=2)
+        session.click(395, 219, 0x111)
+        session.key("t")
+        time.sleep(0.4)
+        session.key("Control_L", "s")
+        time.sleep(0.5)
+        assert len(document.read_text()) < 2 * len(words), "nothing was cut"
+        session.key("Control_L", "z")
+        time.sleep(0.3)
         # With the menu open, another right click opens it at the new place.
         session.key("Control_L", "Home")
         session.click(300, 215, 0x111)
@@ -2251,6 +2262,102 @@ def between_programs(session: Session) -> None:
         source.wait(5)
 
 
+CLIPBOARD = """
+import sys
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GLib, Gtk
+
+def offer(window):
+    files = [(kind, open(path, "rb").read()) for kind, path in zip(sys.argv[1::2], sys.argv[2::2])]
+    parts = [Gdk.ContentProvider.new_for_bytes(kind, GLib.Bytes.new(data)) for kind, data in files]
+    window.get_clipboard().set_content(Gdk.ContentProvider.new_union(parts))
+    return True
+
+def open_window(program):
+    window = Gtk.ApplicationWindow(application=program)
+    keys = Gtk.EventControllerKey()
+    keys.connect("key-pressed", lambda *_: offer(window))
+    window.add_controller(keys)
+    window.present()
+
+program = Gtk.Application()
+program.connect("activate", open_window)
+program.run([])
+"""
+
+
+@contextmanager
+def another_program(session: Session, **offered: str | bytes):
+    """A program that copied something: `text_html="..."` is its text/html."""
+    script = OUT / "clipboard.py"
+    script.write_text(CLIPBOARD)
+    arguments = []
+    for kind, data in offered.items():
+        file = OUT / f"clipboard-{kind}"
+        file.write_bytes(data if isinstance(data, bytes) else data.encode())
+        arguments += [kind.replace("_", "/"), str(file)]
+    program = subprocess.Popen([sys.executable, script, *arguments], env=session.env)
+    time.sleep(1.5)
+    session.key("a")  # the first one only wakes the keyboard up
+    session.key("a")
+    time.sleep(0.4)
+    try:
+        yield
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
+def from_other_programs(session: Session) -> None:
+    """Paragraphs with a note from Word, and an image copied in a browser."""
+    document = OUT / "from-others.typ"
+    document.write_text("Before\n\nAfter\n")
+
+    def pasted() -> str:
+        program = session.start(document)
+        try:
+            session.key("Control_L", "Home")
+            session.key("Down")
+            session.key("Home")
+            session.key("Control_L", "v")
+            time.sleep(1)
+            session.key("Control_L", "s")
+            time.sleep(0.6)
+            text = document.read_text()
+            session.key("Control_L", "z")
+            session.key("Control_L", "s")
+            time.sleep(0.6)
+            assert document.read_text() == "Before\n\nAfter\n", document.read_text()
+            assert program.poll() is None, "the program crashed"
+            return text
+        finally:
+            program.terminate()
+            program.wait(5)
+
+    note = "<a style='mso-footnote-id:ftn1' href=\"#{}\" name=\"{}\"><span>[1]</span></a>"
+    html = (
+        "<html><body lang=EN-GB><!--StartFragment--><p class=MsoNormal>Some <b>words</b><o:p></o:p></p>"
+        f"<p class=MsoNormal>With a note{note.format('_ftn1', '_ftnref1')}.<o:p></o:p></p><!--EndFragment-->"
+        "<div style='mso-element:footnote-list'><hr><div style='mso-element:footnote' id=ftn1>"
+        f"<p class=MsoFootnoteText>{note.format('_ftnref1', '_ftn1')} Its text.<o:p></o:p></p></div></div>"
+        "</body></html>"
+    )
+    plain = "Some words\r\nWith a note[1].\r\n"
+    with another_program(session, text_html=html, text_plain=plain):
+        text = pasted()
+    want = "Before\n\nSome *words*\n\nWith a note#footnote[Its text.].\n\nAfter\n"
+    assert text == want, repr(text)
+
+    pixels = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 40, 20)
+    pixels.fill(0xCC0000FF)
+    pixels.savev(str(OUT / "copied.png"), "png", [], [])
+    with another_program(session, text_html="<img src='https://example.org/a.png'>",
+                         image_png=(OUT / "copied.png").read_bytes()):
+        text = pasted()
+    assert "#figure(image(" in text or "#image(" in text, repr(text)
+
+
 def raw_text(session: Session) -> None:
     """Code is written on the page, among the words and in a block."""
     document = OUT / "raw.typ"
@@ -3428,7 +3535,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)

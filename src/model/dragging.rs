@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use typst::syntax::LinkedNode;
 
-use super::{Copied, Document, Edit, Outcome, Refusal, blocks, is_figure};
+use super::{Copied, Document, Edit, Outcome, Refusal, blocks, is_figure, opened_at, starting_at};
 
 impl Document {
     /// Selects from the word or the paragraph `origin` to the one at `pos`, whole.
@@ -66,16 +66,27 @@ impl Document {
                 return d.commit(vec![Edit::new(at..at + 2, "")], Some(at), false);
             }
             let near = |c: Option<char>| c.is_none_or(|c| c == ' ' || c == '\n');
-            let (before, after) = d.text().split_at(at);
+            let before = &d.text()[..at];
             // The space after the sign of a heading or of an item is not between words.
             let line = before[before.rfind('\n').map_or(0, |i| i + 1)..].trim();
             let signs = line.trim_start_matches(['=', '-', '+', '/']);
             let sign = signs.trim_start_matches(|c: char| c.is_ascii_digit());
             let first = sign.is_empty() || sign == "." && signs != sign;
+            // At the start of a format what counts is the space before it, and its first one.
+            let root = LinkedNode::new(d.source.root());
+            let mut edge = at;
+            while let Some(w) = opened_at(&root, edge) {
+                edge = w.outer.start;
+            }
+            let mut inside = at;
+            while let Some(w) = starting_at(&root, inside) {
+                inside = w.inner.start;
+            }
+            let after = &d.text()[inside..];
             let space = if !words {
                 None
-            } else if after.starts_with(' ') && near(before.chars().next_back()) {
-                Some(at..at + 1)
+            } else if after.starts_with(' ') && near(before[..edge].chars().next_back()) {
+                Some(inside..inside + 1)
             } else if before.ends_with(' ') && near(after.chars().next()) && !first {
                 Some(at - 1..at)
             } else {
@@ -84,7 +95,7 @@ impl Document {
             let Some(space) = space else {
                 return Ok(());
             };
-            let start = space.start;
+            let start = space.start.min(at);
             d.commit(vec![Edit::new(space, "")], Some(start), false)
         })?;
         Ok(Carried { copied, words })

@@ -384,3 +384,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.2 | Whole paragraphs copied from another program and pasted before other words stay paragraphs: before, the last one was joined to the words that followed. |
 | 2026-12-31 | 1.4, 2.8 | A figure or a table dragged or pasted in the middle of a line goes between two paragraphs, the closest place to the pointer, and leaves no empty lines where it was: before, it was written in the line and broke the list it fell in. |
 | 2026-12-31 | 1.2 | What is copied takes to other programs alignment, sizes, colours and fonts too, and the title over the columns, that was lost. |
+| 2026-12-31 | 1.2 | What is typed over the first of some bold, coloured or larger words has their format: before, it was plain. |
+| 2026-12-31 | 1.2, 2.8 | An image copied in a browser is pasted: before, nothing happened, because it comes with the HTML that shows it. |
+| 2026-12-31 | 1.11 | The first letters of some code in a line are selected and replaced alone: before, all the code went away. |
+| 2026-12-31 | 1.4 | Three clicks in a block of code select the line. |
