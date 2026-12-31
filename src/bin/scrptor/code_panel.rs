@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gtk::accessible::Property;
+use gtk::glib;
 use gtk::prelude::*;
 
 use crate::code_colors::Colors;
@@ -199,8 +200,7 @@ impl CodePanel {
             let buffer = self.view.buffer();
             let at = text[range.start..caret].chars().count();
             buffer.place_cursor(&buffer.iter_at_offset(at as i32));
-            self.view
-                .scroll_to_mark(&buffer.get_insert(), 0.1, false, 0.0, 0.0);
+            self.show_caret(0.1);
         }
         self.accepted(code, range);
     }
@@ -223,9 +223,28 @@ impl CodePanel {
             let buffer = self.view.buffer();
             let place = buffer.iter_at_offset(before.chars().count() as i32);
             buffer.place_cursor(&place);
-            self.view
-                .scroll_to_mark(&buffer.get_insert(), 0.15, false, 0.0, 0.0);
+            self.show_caret(0.15);
         }
+    }
+
+    /// Brings the caret in view. A panel that is just opening has no size yet, and scrolled
+    /// now it would stay blank: it is done when it is on screen.
+    fn show_caret(&self, margin: f64) {
+        let view = self.view.clone();
+        let scroll = move |view: &gtk::TextView| {
+            view.scroll_to_mark(&view.buffer().get_insert(), margin, false, 0.0, 0.0);
+        };
+        if view.is_mapped() && view.height() > 0 {
+            scroll(&view);
+            return;
+        }
+        view.add_tick_callback(move |view, _| match view.height() > 0 {
+            true => {
+                scroll(view);
+                glib::ControlFlow::Break
+            }
+            false => glib::ControlFlow::Continue,
+        });
     }
 
     /// Changes only what is different, so that the rest stays where it is.

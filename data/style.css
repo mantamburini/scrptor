@@ -136,3 +136,32 @@ row.goes-after {
 .contrast .status .notice {
   outline: 1px solid currentColor;
 }
+
+/* The files of a folder: the whole row is for the mouse. */
+.tree > row {
+  padding: 0;
+  min-height: 28px;
+}
+
+.tree > row > box {
+  padding: 2px 8px 2px 4px;
+}
+
+.tree entry {
+  min-height: 24px;
+}
+
+.tree .unsaved,
+.tree .of-book {
+  opacity: 0.7;
+}
+
+/* The names of the parts of the panel, that fold them. */
+.fold {
+  padding: 2px 4px;
+  min-height: 24px;
+}
+
+.fold:checked {
+  background: none;
+}

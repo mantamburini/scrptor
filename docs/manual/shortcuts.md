@@ -7,6 +7,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Keys | Effect |
 | --- | --- |
 | Ctrl+N, Ctrl+O | new, open |
+| Ctrl+Shift+O, Ctrl+Alt+O | open a folder, go to one of its files |
 | Ctrl+S, Ctrl+Shift+S | save, save as |
 | Ctrl+W | close |
 | Ctrl+Shift+T | new from template |
@@ -91,7 +92,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Keys | Effect |
 | --- | --- |
 | F1, Ctrl+? | manual, list of the shortcuts |
-| F9 | document outline |
+| F9 | document outline, and the files of the folder |
 | F6, Shift+F6 | from the page to the open panels, and back |
 | Ctrl+Tab, Ctrl+Shift+Tab | from the page to what is after or before it: panels and bars |
 | F10 | menus, also in full screen |

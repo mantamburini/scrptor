@@ -19,9 +19,9 @@ The look of the headings depends on the document: the editor only writes the lev
 
 Bold, italic, underline and strikethrough are in the toolbar; superscript, subscript, **Highlight** (Ctrl+Shift+H) and **Small Capitals** in **Format > More Formats**. They can be combined.
 
-What is typed right after formatted words has their format. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
+What is typed right after formatted words has their format, also in the next paragraph after Enter; after a heading there is normal text. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
 
-They act on the selection. Without a selection they act on the word with the caret or, outside of a word, on what is typed next.
+They act on the selection. Without a selection they act on the word the caret is in the middle of or, at its end and elsewhere, on what is typed next.
 
 The number in the toolbar is the **size** of the characters: write another one and press Enter, or choose it from the arrow next to it. It is also in **Format > Size** and in the menu of the right button.
 
@@ -31,7 +31,7 @@ The number in the toolbar is the **size** of the characters: write another one a
 
 **Copy Format** (Ctrl+Alt+Shift+C) takes the format of the word with the caret, or of the start of the selection: bold and the like, font, size, colour. **Paste Format** (Ctrl+Alt+Shift+V) gives it to other words, in place of theirs, as many times as needed.
 
-**Format > Clear Formatting** removes all of them, with font, size and colour, from the selection or from the word; the words around keep theirs.
+**Format > Clear Formatting** removes all of them, with font, size and colour, from the selection or from the word the caret is in; the words around keep theirs. At the end of a word what is typed next is normal text.
 
 ## Lists
 
