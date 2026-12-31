@@ -48,6 +48,19 @@ When a layout takes more than 40 ms, what is being written is laid out alone and
 
 While the complete layout is on its way, a line that goes to the next page can be out of sight for a moment, and the numbers of what follows are the old ones.
 
+### Every kind of place
+
+Another invented document, with numbered headings, a table of contents, notes, citations, references, lists and tables: `cargo run --example places`. Development build, 31 December 2026, median of 18 keys, with other work going on in the computer; the preview was laid out from nothing at every key, which in the program happens only after each complete layout.
+
+| Step | 75 pages | 217 pages |
+| --- | --- | --- |
+| Text edit | 4 ms | 11 ms |
+| Preview: paragraph, also with notes, citations, references, formulas, links | 10-13 ms | 17-20 ms |
+| Preview: note, list, quote, table, heading | 11-14 ms | not measured |
+| Complete layout, what one waited for before outside plain paragraphs | 90-150 ms | 340-370 ms |
+
+In the real window, on 144 pages, a key every 80 ms or so in a paragraph with a note, in the note, in a paragraph with a citation and in a list: every letter had its preview, 8-14 ms after the key and at most 53; the complete layout took about 360. No letter was lost. With nothing to do the program uses 0.2 % of a processor. On these 144 pages it took 3.2 GB of memory: Typst keeps what it has already laid out. On 95 pages of plain text it stays under 550 MB and does not grow in 60 changes.
+
 ### Projects of more files
 
 The same invented text of 267 pages, in one file and in a main file with ten chapters; each key is typed in the middle, one after the other, on an otherwise idle computer. These numbers are of the development build, slower than the one above, so they are only to be compared with each other.
