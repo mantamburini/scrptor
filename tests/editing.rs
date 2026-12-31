@@ -646,6 +646,8 @@ fn judge(
                     .chars()
                     .filter(|c| !c.is_whitespace())
                     .count();
+                // A reference takes the format, and its words are more than its code.
+                let inside = inside + 6 * selected_words.matches('@').count();
                 if !old_text.contains("outline")
                     && old.len() == new.len()
                     && changed > inside

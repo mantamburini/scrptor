@@ -506,7 +506,7 @@ fn removing_lists() {
 #[test]
 fn list_levels() {
     check("- a\n- b|", level(true), "- a\n  - b|");
-    check("1. a\n2. b|", level(true), "1. a\n   2. b|");
+    check("1. a\n2. b|", level(true), "1. a\n   1. b|");
     check(
         "- a\n- b|\n  - c\n- d",
         level(true),
@@ -1315,7 +1315,7 @@ fn font_size_and_colour() {
     check(
         "#text(size: 9pt)[a [[b]] c]",
         look(Look::Size(None)),
-        "#text(size: 9pt)[a #text(size: 11pt)[b|] c]",
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
     );
     check("#text(size: 9pt)[[[b]]]", look(Look::Size(None)), "b|");
     check(
@@ -2928,9 +2928,13 @@ fn tables_with_merged_cells() {
     check(&t, table(RowBelow), &tall(2, "  [c],\n  [], [|],\n"));
     let to = "#table(\n  columns: 2,\n  [a], [b],\n  [d], [e|],\n)";
     check(&t, table(DeleteRow), to);
-    // The cell that starts here would have to go down.
-    let mut doc = open(&t.replace('|', "").replace("[b]", "[b|]"));
-    assert_eq!(doc.change_table(DeleteRow), Err(Refusal::Merged));
+    // The cell that starts here goes down.
+    let t = t.replace('|', "").replace("[b]", "[b|]");
+    check(
+        &t,
+        table(DeleteRow),
+        "#table(\n  columns: 2,\n  [a], [c|],\n  [d], [e],\n)",
+    );
 }
 
 #[test]
@@ -5799,6 +5803,330 @@ fn a_format_ended_at_the_start_of_its_words() {
         doc.text(),
         "see #text(fill: rgb(\"#ff0000\"))[https://a.b] now"
     );
+}
+
+#[test]
+fn a_format_on_words_with_a_note_or_a_reference() {
+    let big = look(Look::Size(Some(14.0)));
+    check("[[See @tab and]] on", bold, "*See @tab and|* on");
+    check("[[a#footnote[b] and]] on", bold, "*a#footnote[b] and|* on");
+    check(
+        "[[a $x + y$ b]] on",
+        big,
+        "#text(size: 14pt)[a $x + y$ b|] on",
+    );
+    check(
+        "[[a #link(\"https://x.org\")[b] `c` d]] on",
+        bold,
+        "*a #link(\"https://x.org\")[b] `c` d|* on",
+    );
+    check("[[a \\\nb]] c", bold, "*a \\\nb|* c");
+    // The name of a reference would take the sign.
+    check("[[see @tab]] on", italic, "#emph[see @tab|] on");
+    // Taken from a part, the rest keeps it.
+    check("*[[See]] @tab and*", bold, "See| *@tab and*");
+    // A note does not look like the words around it.
+    let doc = open("#text(size: 14pt)[a#footnote[b|]]");
+    assert_eq!(doc.size(), Some(11.0));
+}
+
+#[test]
+fn a_format_on_tables_and_captions_selected_from_outside() {
+    let table = |a: &str, b: &str| format!("#table(\n  columns: 2,\n  [{a}], [{b}],\n)");
+    let all = |from: &str, to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        doc.toggle(Style::Bold).unwrap();
+        assert_eq!(doc.text(), to);
+        assert!(doc.has_style(Style::Bold));
+        doc.toggle(Style::Bold).unwrap();
+        assert_eq!(doc.text(), from);
+    };
+    let text = |a, b, c, d| format!("{a}\n\n{}\n\n{d}", table(b, c));
+    all(&text("a", "b", "c", "d"), &text("*a*", "*b*", "*c*", "*d*"));
+    all(
+        "a\n\n#figure(rect(), caption: [b])\n\nc",
+        "*a*\n\n#figure(rect(), caption: [*b*])\n\n*c*",
+    );
+}
+
+#[test]
+fn a_look_changed_or_taken_off_leaves_no_other_inside() {
+    let big = || look(Look::Size(Some(14.0)));
+    let none = || look(Look::Size(None));
+    check(
+        "#text(size: 9pt)[*[[a]]*]",
+        big(),
+        "#text(size: 14pt)[*a|*]",
+    );
+    check("#text(size: 9pt)[*[[a]]*]", none(), "*a|*");
+    check("#text(size: 9pt)[_*[[a]]*_ ] b", none(), "_*a|*_  b");
+    check(
+        "#text(size: 14pt)[a [[b] c]] d",
+        big(),
+        "#text(size: 14pt)[a b c|] d",
+    );
+    check("*a [[b* c]] d", bold, "*a b c|* d");
+    check(
+        "#text(size: 9pt)[a [[b]] c]",
+        none(),
+        "#text(size: 9pt)[a] b| #text(size: 9pt)[c]",
+    );
+}
+
+#[test]
+fn a_style_taken_off_around_another() {
+    check(
+        "a#underline[_[[b c]]_]",
+        |d| _ = d.toggle(Style::Underline),
+        "a#emph[b c|]",
+    );
+}
+
+#[test]
+fn a_size_for_what_is_typed_next() {
+    let size = |s: Option<f64>| move |d: &mut Document| d.set_look(&Look::Size(s)).unwrap();
+    // As bold does, at the start of a word too.
+    check("|ab", size(Some(14.0)), "#text(size: 14pt)[|]ab");
+    let small = |s: &str| format!("#text(size: 9pt)[{s}]");
+    check(
+        &small("ab|"),
+        size(Some(14.0)),
+        "#text(size: 9pt)[ab]#text(size: 14pt)[|]",
+    );
+    check(&small("|ab"), size(None), "|#text(size: 9pt)[ab]");
+    check(
+        &small("ab |cd"),
+        size(None),
+        "#text(size: 9pt)[ab ]|#text(size: 9pt)[cd]",
+    );
+    check(
+        "#text(size: 9pt, fill: red)[ab|]",
+        size(None),
+        "#text(size: 9pt, fill: red)[ab]#text(fill: red)[|]",
+    );
+}
+
+#[test]
+fn the_size_of_a_selection() {
+    let size = |from: &str| open(from).size();
+    assert_eq!(size("a[[ #text(size: 14pt)[b]]] c"), Some(14.0));
+    assert_eq!(size("[[a #text(size: 14pt)[b]]] c"), None);
+    assert_eq!(size("= T\n\n[[a b]] c"), Some(11.0));
+    assert_eq!(size("= [[T\n\na]] b c"), None);
+}
+
+#[test]
+fn a_numbered_list_divided_goes_on() {
+    let numbers = |d: &mut Document| d.toggle_list(ListKind::Numbered).unwrap();
+    type Step<'a> = (&'a dyn Fn(&mut Document), &'a str);
+    let steps = |from: &str, steps: &[Step]| {
+        let mut doc = open(from);
+        for (command, to) in steps {
+            command(&mut doc);
+            assert_eq!(show(&doc), *to, "from {from:?}");
+        }
+    };
+    let list = "+ a\n+ b|\n+ c";
+    steps(list, &[(&numbers, "+ a\n\nb|\n\n2. c"), (&numbers, list)]);
+    let align = |a: Alignment| move |d: &mut Document| d.set_alignment(a).unwrap();
+    steps(
+        list,
+        &[
+            (
+                &align(Alignment::Center),
+                "+ a\n#align(center)[2. b|]\n3. c",
+            ),
+            (&align(Alignment::Left), list),
+        ],
+    );
+    let two = |d: &mut Document| (enter(d), enter(d)).0;
+    steps(
+        list,
+        &[
+            (&two, "+ a\n+ b\n\n|\n+ c"),
+            (&|d| typed("x")(d), "+ a\n+ b\n\nx|\n3. c"),
+            (&backspace, "+ a\n+ b\n\n|\n+ c"),
+        ],
+    );
+    // An inner list has numbers of its own.
+    let inner = |d: &mut Document| d.change_level(true).unwrap();
+    check(list, inner, "+ a\n  + b|\n+ c");
+}
+
+#[test]
+fn numbers_written_one_by_one_stay_in_order() {
+    let list = "1. a\n2. b|\n3. c";
+    check(list, enter, "1. a\n2. b\n3. |\n4. c");
+    check(list, |d| d.delete_block().unwrap(), "1. a\n2. |c");
+    check(
+        "1. a|\n2. b\n3. c",
+        |d| d.delete_block().unwrap(),
+        "1. |b\n2. c",
+    );
+    check(list, |d| d.move_block(false).unwrap(), "1. b|\n2. a\n3. c");
+    check(
+        list,
+        |d| d.duplicate_block().unwrap(),
+        "1. a\n2. b\n3. b|\n4. c",
+    );
+    check(
+        list,
+        |d| d.change_level(true).unwrap(),
+        "1. a\n   1. b|\n2. c",
+    );
+    check("4. a|\n+ b", |d| d.move_block(true).unwrap(), "4. b\n+ a|");
+    // Those that are not in order are left.
+    check("1. a\n1. b|\n1. c", enter, "1. a\n1. b\n2. |\n1. c");
+}
+
+#[test]
+fn rows_and_columns_of_the_selected_cells() {
+    let change = |c: TableChange| move |d: &mut Document| d.change_table(c).unwrap();
+    let table = |columns: usize, rows: &str| format!("#table(\n  columns: {columns},\n{rows}\n)");
+    let three = "  [a], [b[[],\n  [c], [d]]],\n  [e], [f],";
+    check(
+        &table(2, three),
+        change(TableChange::DeleteRow),
+        &table(2, "  [e], [f|],"),
+    );
+    check(
+        &table(2, three),
+        change(TableChange::RowAbove),
+        &table(
+            2,
+            "  [], [|],\n  [], [],\n  [a], [b],\n  [c], [d],\n  [e], [f],",
+        ),
+    );
+    check(
+        &table(2, three),
+        change(TableChange::RowBelow),
+        &table(
+            2,
+            "  [a], [b],\n  [c], [d],\n  [], [],\n  [], [|],\n  [e], [f],",
+        ),
+    );
+    check(
+        &table(3, "  [a[[], [b]]], [c],"),
+        change(TableChange::DeleteColumn),
+        &table(1, "  [c|],"),
+    );
+    check(
+        &table(2, "  [a[[], [b]]],"),
+        change(TableChange::DeleteColumn),
+        "|",
+    );
+}
+
+#[test]
+fn the_first_row_of_a_tall_cell_goes_away() {
+    let delete = |d: &mut Document| d.change_table(TableChange::DeleteRow).unwrap();
+    let table = |rows: &str| format!("#table(\n  columns: 2,\n{rows}\n)");
+    check(
+        &table("  table.cell(rowspan: 2)[a], [b|],\n  [d],"),
+        delete,
+        &table("  [a], [d|],"),
+    );
+    check(
+        &table("  [b|], table.cell(rowspan: 3, fill: red)[a],\n  [d],\n  [e],"),
+        delete,
+        &table("  [d|], table.cell(fill: red, rowspan: 2)[a],\n  [e],"),
+    );
+    // The last row leaves no empty line.
+    check(
+        &table("  [a], [b],\n  [c|], [d],"),
+        delete,
+        &table("  [a|], [b],"),
+    );
+}
+
+#[test]
+fn headings_and_lists_of_all_the_text_in_columns() {
+    let all = |from: &str, command: &dyn Fn(&mut Document), to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        command(&mut doc);
+        assert_eq!(doc.text(), to);
+        doc.undo();
+        assert_eq!(doc.text(), from);
+    };
+    let title = |d: &mut Document| d.set_heading(1).unwrap();
+    let items = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    for (open, end) in [
+        ("#columns(2)[", "]"),
+        ("#quote(block: true)[", "]"),
+        ("#columns(2)[", "]\n\nEnd"),
+    ] {
+        let (heading, item) = match end.len() {
+            1 => (end.to_owned(), end.to_owned()),
+            _ => ("]\n\n= End".to_owned(), "]\n\n- End".to_owned()),
+        };
+        let from = format!("{open}\n  One.\n\n  Two.\n{end}");
+        let to = format!("{open}\n  = One.\n\n  = Two.\n{heading}");
+        all(&from, &title, &to);
+        let to = format!("{open}\n  - One.\n  - Two.\n{item}");
+        all(&from, &items, &to);
+    }
+}
+
+#[test]
+fn a_selection_with_more_styles_has_none() {
+    let doc = open("= [[T\n\na]]");
+    assert_eq!((doc.shared_level(), doc.heading_level()), (None, 1));
+    assert_eq!(open("= [[T\n\n= a]]").shared_level(), Some(1));
+    assert_eq!(open("[[a\n\nb]]").shared_level(), Some(0));
+    let doc = open("[[a\n\n#align(center)[b]]]");
+    assert_eq!(doc.shared_alignment(), None);
+    assert_eq!(open("[[a\n\nb]]").shared_alignment(), Some(Alignment::Left));
+    assert_eq!(open("- [[a\n\nb]]").shared_list(), None);
+    assert_eq!(open("- [[a\n- b]]").shared_list(), Some(ListKind::Bulleted));
+    assert_eq!(open("a|").shared_list(), None);
+}
+
+#[test]
+fn bold_over_words_of_another_size() {
+    check(
+        "[[a #text(size: 9pt)[b] c]] d",
+        bold,
+        "*a #text(size: 9pt)[b] c|* d",
+    );
+}
+
+#[test]
+fn letters_are_above_the_line_or_below_it() {
+    let above = |d: &mut Document| d.toggle(Style::Superscript).unwrap();
+    let below = |d: &mut Document| d.toggle(Style::Subscript).unwrap();
+    check("a#super[[[b]]]", below, "a#sub[b|]");
+    check("a#sub[b[[c]]]", above, "a#sub[b]#super[c|]");
+    check("a#sub[[[b]]]", below, "ab|");
+    let mut doc = open("a|");
+    above(&mut doc);
+    below(&mut doc);
+    assert_eq!(show(&doc), "a#sub[|]");
+}
+
+#[test]
+fn all_the_selected_links_are_removed() {
+    let link = |s: &str| format!("#link(\"https://x.org\")[{s}]");
+    check(
+        &format!("- [[{}\n- a {}]] b", link("c"), link("d")),
+        |d| d.remove_link().unwrap(),
+        "- c\n- a d| b",
+    );
+}
+
+#[test]
+fn beside_columns_and_quotes_it_is_the_paragraph_next_to_the_caret() {
+    let heading = |d: &mut Document| d.set_heading(2).unwrap();
+    let list = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    let text = "#columns(2)[\n  One\n\n  Two\n]";
+    let last = |sign: &str| format!("#columns(2)[\n  One\n\n  {sign} Two\n]|");
+    check(&format!("{text}|"), heading, &last("=="));
+    check(&format!("{text}|"), list, &last("-"));
+    let first = "|#quote(block: true)[== One\n\nTwo]";
+    check("|#quote(block: true)[One\n\nTwo]", heading, first);
+    assert_eq!(open(first).heading_level(), 2);
+    assert_eq!(open(&last("==")).heading_level(), 2);
 }
 
 #[test]
