@@ -1,8 +1,8 @@
 pkgbase = scrptor
 	pkgdesc = Word processor that shows the typeset page and writes plain Typst files
-	pkgver = 0.1.0
+	pkgver = 0.2.0
 	pkgrel = 1
-	url = https://codeberg.org/mantamburini/scrptor
+	url = https://github.com/mantamburini/scrptor
 	arch = x86_64
 	arch = aarch64
 	license = GPL-3.0-only
@@ -21,7 +21,7 @@ pkgbase = scrptor
 	optdepends = hunspell-en_us: spell checking in English
 	optdepends = hunspell-it: spell checking in Italian
 	options = !debug
-	source = git+https://codeberg.org/mantamburini/scrptor.git#tag=v0.1.0
-	b2sums = cf3b3eaf367d8c7d4ec4254dbc8d353ed39db5ca4a0b835d74f424cb28d8a4a6802242a4752891ca482acfde423007e81275904800691d68d12fa652fb463df7
+	source = git+https://github.com/mantamburini/scrptor.git#tag=v0.2.0
+	b2sums = SKIP
 
 pkgname = scrptor

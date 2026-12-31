@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2026 mantamburini -->
 <component type="desktop-application">
-  <id>page.codeberg.mantamburini.Scrptor</id>
+  <id>io.github.mantamburini.Scrptor</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
 
   <name>Scrptor</name>
   <summary>Write Typst documents on the page</summary>
   <summary xml:lang="it">Scrivi documenti Typst sulla pagina</summary>
-  <developer id="page.codeberg.mantamburini">
+  <developer id="io.github.mantamburini">
     <name>mantamburini</name>
   </developer>
 
@@ -26,19 +26,19 @@
     <p>This is a first version, and defects are still found: keep a copy of the documents that matter. All the code of Scrptor, with its documentation, was written by an AI, directed by a person; the project page tells how it is made and checked.</p>
   </description>
 
-  <launchable type="desktop-id">page.codeberg.mantamburini.Scrptor.desktop</launchable>
+  <launchable type="desktop-id">io.github.mantamburini.Scrptor.desktop</launchable>
   <provides>
     <binary>scrptor</binary>
     <mediatype>text/vnd.typst</mediatype>
   </provides>
 
-  <url type="homepage">https://codeberg.org/mantamburini/scrptor</url>
-  <url type="bugtracker">https://codeberg.org/mantamburini/scrptor/issues</url>
-  <url type="help">https://codeberg.org/mantamburini/scrptor/src/branch/main/docs/manual/index.md</url>
-  <url type="faq">https://codeberg.org/mantamburini/scrptor/src/branch/main/docs/faq.md</url>
-  <url type="contribute">https://codeberg.org/mantamburini/scrptor/src/branch/main/CONTRIBUTING.md</url>
-  <url type="translate">https://codeberg.org/mantamburini/scrptor/src/branch/main/docs/translations.md</url>
-  <url type="vcs-browser">https://codeberg.org/mantamburini/scrptor</url>
+  <url type="homepage">https://github.com/mantamburini/scrptor</url>
+  <url type="bugtracker">https://github.com/mantamburini/scrptor/issues</url>
+  <url type="help">https://github.com/mantamburini/scrptor/blob/main/docs/manual/index.md</url>
+  <url type="faq">https://github.com/mantamburini/scrptor/blob/main/docs/faq.md</url>
+  <url type="contribute">https://github.com/mantamburini/scrptor/blob/main/CONTRIBUTING.md</url>
+  <url type="translate">https://github.com/mantamburini/scrptor/blob/main/docs/translations.md</url>
+  <url type="vcs-browser">https://github.com/mantamburini/scrptor</url>
 
   <branding>
     <color type="primary" scheme_preference="light">#f3c3b0</color>
@@ -48,27 +48,27 @@
   <screenshots>
     <screenshot type="default">
       <caption>A document on the page, with its outline</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/window.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/window.png</image>
     </screenshot>
     <screenshot>
       <caption>The panel with the Typst code of the document</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/code.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/code.png</image>
     </screenshot>
     <screenshot>
       <caption>A formula, seen on the page while it is written</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/formula.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/formula.png</image>
     </screenshot>
     <screenshot>
       <caption>The size of a new table, chosen from squares</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/table.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/table.png</image>
     </screenshot>
     <screenshot>
       <caption>The templates for a new document</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/templates.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/templates.png</image>
     </screenshot>
     <screenshot>
       <caption>The dark theme</caption>
-      <image type="source" width="1100" height="1000">https://codeberg.org/mantamburini/scrptor/raw/tag/v0.1.0/docs/images/dark.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/dark.png</image>
     </screenshot>
   </screenshots>
 
@@ -81,7 +81,7 @@
 
   <releases>
     <release version="0.1.0" date="2026-12-30">
-      <url type="details">https://codeberg.org/mantamburini/scrptor/src/tag/v0.1.0/CHANGELOG.md</url>
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.1.0/CHANGELOG.md</url>
       <description>
         <p>First version, for Linux, in English and Italian.</p>
         <ul>

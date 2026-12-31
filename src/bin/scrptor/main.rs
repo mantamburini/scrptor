@@ -26,7 +26,7 @@ mod worker;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-const APP_ID: &str = "page.codeberg.mantamburini.Scrptor";
+const APP_ID: &str = "io.github.mantamburini.Scrptor";
 
 fn main() -> glib::ExitCode {
     // The icons and the style are found by themselves under this path.
@@ -35,7 +35,7 @@ fn main() -> glib::ExitCode {
     gio::resources_register(&data.expect("made by the build"));
     let app = adw::Application::builder()
         .application_id(APP_ID)
-        .resource_base_path("/page/codeberg/mantamburini/Scrptor")
+        .resource_base_path("/io.github.mantamburini/Scrptor")
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|app| {

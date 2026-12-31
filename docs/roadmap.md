@@ -148,7 +148,7 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
-- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg`.
+- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/io.github.mantamburini.Scrptor.svg`.
 - [ ] **5.2 Public repository.** Version 0.1.0 was on Codeberg for a few hours on 30 December 2026, then deleted: its Terms of Use do not admit projects written mostly by generative AI. A new place is to be chosen, after reading its terms; then the addresses in README, `Cargo.toml`, `data/` and `packaging/` change. No personal data, contribution guide, form to report problems. The tests are run before each commit; running them on Codeberg is still to be set up.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
 - [ ] **5.4 Packages.** AUR and Flatpak.

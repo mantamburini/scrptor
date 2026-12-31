@@ -49,7 +49,7 @@ There are no packages yet: the program is built from the source. It needs Linux 
 
 ```bash
 sudo pacman -S --needed git rust gtk4 libadwaita glib2 openssl pkgconf
-git clone https://codeberg.org/mantamburini/scrptor.git && cd scrptor
+git clone https://github.com/mantamburini/scrptor.git && cd scrptor
 cargo build --release                 # the first time takes about ten minutes
 target/release/scrptor                # new document
 target/release/scrptor document.typ   # opens a file
