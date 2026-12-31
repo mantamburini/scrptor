@@ -24,8 +24,13 @@ use crate::spelling::{Speller, wrong_words};
 use crate::syntax::{call_name, code_around};
 use crate::world::{EditorWorld, Root, load_fonts};
 
-/// How many compilations a cached result survives without being used.
-const CACHE_AGE: usize = 10;
+/// How many layouts a result that Typst sets aside survives without being used: what the
+/// last one did not need goes. On 144 pages each more keeps over 200 MB.
+const CACHE_AGE: usize = 1;
+
+/// The same after a compilation that failed, which does not get as far as the pages: what
+/// it did not use is still needed when the code that does not work is set aside.
+const CACHE_AGE_FAILED: usize = 10;
 
 /// How many pieces of code that do not work are set aside to show the rest.
 const MOST_PROBLEMS: usize = 8;
@@ -580,7 +585,10 @@ impl Engine {
             });
         }
         let result = compile(&self.world);
-        comemo::evict(CACHE_AGE);
+        comemo::evict(match result {
+            Ok(_) => CACHE_AGE,
+            Err(_) => CACHE_AGE_FAILED,
+        });
         result.map_err(|errors| {
             let places: Vec<_> = errors.iter().map(|e| self.place(e, &included)).collect();
             let messages = errors.iter().zip(&places).map(|(error, place)| {
@@ -814,6 +822,25 @@ fn sign(len: usize) -> String {
 fn messages(errors: &[SourceDiagnostic]) -> String {
     let messages: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
     messages.join("; ")
+}
+
+/// The memory of the program, in MB, where the system says it.
+pub fn held_memory() -> Option<usize> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
+    let kilobytes: usize = line.split_whitespace().next()?.parse().ok()?;
+    Some(kilobytes / 1024)
+}
+
+/// Gives back to the system the memory that is no longer used: the C library keeps it, and
+/// after some layouts of a long document it is a few hundred MB. It takes a while: for when
+/// there is nothing else to do.
+pub fn give_back_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: it can be called at any time, by any thread.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 /// Renders a page at the given number of pixels per point.

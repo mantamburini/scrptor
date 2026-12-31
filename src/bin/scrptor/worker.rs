@@ -4,16 +4,19 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use scrptor::engine::{Engine, Image, Layout, render, without_placeholders};
+use scrptor::engine::{Engine, Image, Layout, give_back_memory, render, without_placeholders};
 use scrptor::quick::{Base, Preview, Quick};
 
 /// Documents that take longer than this also get quick previews.
 const SLOW: Duration = Duration::from_millis(40);
+
+/// After this long without anything to do, the memory that is not used is given back.
+const REST: Duration = Duration::from_secs(2);
 
 /// Requests from the interface.
 pub enum Job {
@@ -224,7 +227,21 @@ impl Worker {
         let mut view = (0..2, 2.0);
         let mut drawn: HashMap<usize, ((u128, f64), Image)> = HashMap::new();
 
-        while let Ok(first) = inbox.recv() {
+        let mut used = false;
+        loop {
+            let first = match inbox.recv_timeout(REST) {
+                Err(RecvTimeoutError::Timeout) => {
+                    if std::mem::take(&mut used) {
+                        give_back_memory();
+                    }
+                    inbox.recv()
+                }
+                first => first.map_err(|_| RecvError),
+            };
+            let Ok(first) = first else {
+                return;
+            };
+            used = true;
             // Only the latest text and the latest view matter.
             let mut request: Option<Request> = None;
             for job in std::iter::once(first).chain(inbox.try_iter()) {

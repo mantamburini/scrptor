@@ -432,3 +432,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.2, 2.8 | An image copied in a browser is pasted: before, nothing happened, because it comes with the HTML that shows it. |
 | 2026-12-31 | 1.11 | The first letters of some code in a line are selected and replaced alone: before, all the code went away. |
 | 2026-12-31 | 1.4 | Three clicks in a block of code select the line. |
+| 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
