@@ -5780,7 +5780,8 @@ fn the_size_of_a_selection() {
 #[test]
 fn a_numbered_list_divided_goes_on() {
     let numbers = |d: &mut Document| d.toggle_list(ListKind::Numbered).unwrap();
-    let steps = |from: &str, steps: &[(&dyn Fn(&mut Document), &str)]| {
+    type Step<'a> = (&'a dyn Fn(&mut Document), &'a str);
+    let steps = |from: &str, steps: &[Step]| {
         let mut doc = open(from);
         for (command, to) in steps {
             command(&mut doc);
@@ -5897,5 +5898,80 @@ fn the_first_row_of_a_tall_cell_goes_away() {
         &table("  [a], [b],\n  [c|], [d],"),
         delete,
         &table("  [a|], [b],"),
+    );
+}
+
+#[test]
+fn headings_and_lists_of_all_the_text_in_columns() {
+    let all = |from: &str, command: &dyn Fn(&mut Document), to: &str| {
+        let mut doc = Document::new(from);
+        doc.select_all();
+        command(&mut doc);
+        assert_eq!(doc.text(), to);
+        doc.undo();
+        assert_eq!(doc.text(), from);
+    };
+    let title = |d: &mut Document| d.set_heading(1).unwrap();
+    let items = |d: &mut Document| d.toggle_list(ListKind::Bulleted).unwrap();
+    for (open, end) in [
+        ("#columns(2)[", "]"),
+        ("#quote(block: true)[", "]"),
+        ("#columns(2)[", "]\n\nEnd"),
+    ] {
+        let (heading, item) = match end.len() {
+            1 => (end.to_owned(), end.to_owned()),
+            _ => ("]\n\n= End".to_owned(), "]\n\n- End".to_owned()),
+        };
+        let from = format!("{open}\n  One.\n\n  Two.\n{end}");
+        let to = format!("{open}\n  = One.\n\n  = Two.\n{heading}");
+        all(&from, &title, &to);
+        let to = format!("{open}\n  - One.\n  - Two.\n{item}");
+        all(&from, &items, &to);
+    }
+}
+
+#[test]
+fn a_selection_with_more_styles_has_none() {
+    let doc = open("= [[T\n\na]]");
+    assert_eq!((doc.shared_level(), doc.heading_level()), (None, 1));
+    assert_eq!(open("= [[T\n\n= a]]").shared_level(), Some(1));
+    assert_eq!(open("[[a\n\nb]]").shared_level(), Some(0));
+    let doc = open("[[a\n\n#align(center)[b]]]");
+    assert_eq!(doc.shared_alignment(), None);
+    assert_eq!(open("[[a\n\nb]]").shared_alignment(), Some(Alignment::Left));
+    assert_eq!(open("- [[a\n\nb]]").shared_list(), None);
+    assert_eq!(open("- [[a\n- b]]").shared_list(), Some(ListKind::Bulleted));
+    assert_eq!(open("a|").shared_list(), None);
+}
+
+#[test]
+fn bold_over_words_of_another_size() {
+    check(
+        "[[a #text(size: 9pt)[b] c]] d",
+        bold,
+        "*a #text(size: 9pt)[b] c|* d",
+    );
+}
+
+#[test]
+fn letters_are_above_the_line_or_below_it() {
+    let above = |d: &mut Document| d.toggle(Style::Superscript).unwrap();
+    let below = |d: &mut Document| d.toggle(Style::Subscript).unwrap();
+    check("a#super[[[b]]]", below, "a#sub[b|]");
+    check("a#sub[b[[c]]]", above, "a#sub[b]#super[c|]");
+    check("a#sub[[[b]]]", below, "ab|");
+    let mut doc = open("a|");
+    above(&mut doc);
+    below(&mut doc);
+    assert_eq!(show(&doc), "a#sub[|]");
+}
+
+#[test]
+fn all_the_selected_links_are_removed() {
+    let link = |s: &str| format!("#link(\"https://x.org\")[{s}]");
+    check(
+        &format!("- [[{}\n- a {}]] b", link("c"), link("d")),
+        |d| d.remove_link().unwrap(),
+        "- c\n- a d| b",
     );
 }

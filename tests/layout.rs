@@ -24,6 +24,9 @@ fn code_that_does_not_work_leaves_the_rest_on_the_page() {
         ("#let f(x) = x + 1\n#f([a]) after", "#f([a])"),
         ("$ unknown $ after", "$ unknown $"),
         ("#image(\"no.png\") #unknown after", "#image(\"no.png\")"),
+        ("see @fig after", "@fig"),
+        ("see @figs, after", "@figs"),
+        ("see @box-a after", "@box-a"),
         // Typst would never come back.
         ("= A#footnote[x #outline()] after", "#outline()"),
     ] {

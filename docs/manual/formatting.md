@@ -11,7 +11,7 @@ Styles, characters, lists and alignment, for some paragraphs or for the whole do
 
 ## Headings and paragraph styles
 
-The list in the toolbar shows the style of the paragraph with the caret: **Normal**, **Heading 1**, **Heading 2**, **Heading 3**. Choosing another one changes the paragraph, or all the selected ones. The same styles are in **Format > Style** and in the right button menu.
+The list in the toolbar shows the style of the paragraph with the caret: **Normal**, **Heading 1**, **Heading 2**, **Heading 3**. Choosing another one changes the paragraph, or all the selected ones. The same styles are in **Format > Style** and in the right button menu. With paragraphs of more styles selected the list is blank, as the box of the size is with words of more sizes.
 
 The look of the headings depends on the document: the editor only writes the level (`=`, `==`, `===`). An item of a nested list cannot become a heading.
 
@@ -21,7 +21,7 @@ Bold, italic, underline and strikethrough are in the toolbar; superscript, subsc
 
 What is typed right after formatted words has their format, also in the next paragraph after Enter; after a heading there is normal text. **End** and **Ctrl+End** take the caret out of it, and so does the same command given again, such as Ctrl+I. If the whole paragraph has the format, it goes on also after End.
 
-They act on the selection. Without a selection they act on the word the caret is in the middle of or, at its end and elsewhere, on what is typed next.
+They act on the selection, with the references, formulas and links in it and the words of its tables and captions; the text of a note keeps its own look. Without a selection they act on the word the caret is in the middle of or, at its end and elsewhere, on what is typed next.
 
 The number in the toolbar is the **size** of the characters: write another one and press Enter, or choose it from the arrow next to it. It is also in **Format > Size** and in the menu of the right button.
 

@@ -759,6 +759,14 @@ impl Document {
             return;
         }
         self.anchor = self.first_position();
+        // The end of the words in that command, not after it.
+        let words = first_shown(&root).and_then(|child| {
+            let code = child.offset().checked_sub(1)?..code_end(&child);
+            Some(holder(&root, code, &["columns", "quote"])?.1)
+        });
+        let end = words.map_or(end, |words| {
+            words.start + self.text()[words].trim_end().len()
+        });
         self.caret = self.canonical(end).max(self.anchor);
     }
 
@@ -3515,6 +3523,12 @@ impl Document {
 
     /// The alignment given to the paragraph of the caret.
     pub fn alignment(&self) -> Alignment {
+        self.shared_alignment()
+            .unwrap_or_else(|| self.document_alignment())
+    }
+
+    /// The same, or none if the selected paragraphs have more than one.
+    pub fn shared_alignment(&self) -> Option<Alignment> {
         let document = self.document_alignment();
         let root = LinkedNode::new(self.source.root());
         let range = self.selection().unwrap_or(self.caret..self.caret);
@@ -3532,19 +3546,19 @@ impl Document {
             && only.wrapper.inner.start <= range.start
             && range.end <= only.wrapper.inner.end
         {
-            return line(only.on);
+            return Some(line(only.on));
         }
         if let Some((call, content)) = self.align_call() {
             let (outer, inner) = (call, content);
-            return or_around(own(&Wrapper {
+            return Some(or_around(own(&Wrapper {
                 outer,
                 inner,
                 style: None,
-            }));
+            })));
         }
         // More paragraphs, each with its own: only if they are the same.
         if self.selection().is_none() {
-            return or_around(None);
+            return Some(or_around(None));
         }
         let mut found = blocks(self.text(), &self.enclosing_markup(&root), &range)
             .iter()
@@ -3559,8 +3573,9 @@ impl Document {
             .collect::<Vec<_>>();
         found.dedup();
         match found[..] {
-            [only] => only,
-            _ => document,
+            [only] => Some(only),
+            [] => Some(document),
+            _ => None,
         }
     }
 
@@ -5541,8 +5556,41 @@ impl Document {
         Ok(start..end)
     }
 
+    /// Whether there is a link at the caret or in the selection.
+    pub fn has_link(&self) -> bool {
+        self.link().is_some() || !self.selected_links().is_empty()
+    }
+
+    fn selected_links(&self) -> Vec<Wrapper> {
+        let root = LinkedNode::new(self.source.root());
+        let mut found = Vec::new();
+        for range in self.selected_ranges() {
+            let mut stack = vec![root.clone()];
+            while let Some(node) = stack.pop() {
+                if node.range().end <= range.start || range.end <= node.offset() {
+                    continue;
+                }
+                if call_name_is(&node, "link") {
+                    found.extend(wrapper(&node));
+                }
+                stack.extend(node.children());
+            }
+        }
+        found
+    }
+
     /// Leaves the text of the link at the caret, without the link.
     pub fn remove_link(&mut self) -> Outcome {
+        let selected = self.selected_links();
+        if !selected.is_empty() {
+            let edits = selected.into_iter().flat_map(|w| {
+                let (open, close) = (w.outer.start..w.inner.start, w.inner.end..w.outer.end);
+                [Edit::new(open, ""), Edit::new(close, "")]
+            });
+            let mut edits: Vec<_> = edits.collect();
+            edits.sort_by_key(|e| (e.range.start, e.range.end));
+            return self.commit_blocks(edits);
+        }
         let link = self.link().ok_or(Refusal::Nothing)?;
         let edits = match link.content {
             Some(content) => vec![
@@ -5869,6 +5917,26 @@ impl Document {
             .map_or(0, |b| b.level)
     }
 
+    /// The same, or none if the selected paragraphs have more than one.
+    pub fn shared_level(&self) -> Option<usize> {
+        let Some(range) = self.selection() else {
+            return Some(self.heading_level());
+        };
+        let root = LinkedNode::new(self.source.root());
+        let found = blocks(self.text(), &self.enclosing_markup(&root), &range);
+        let mut levels: Vec<_> = inside_of(self.text(), &root, found)
+            .iter()
+            .filter(|b| !is_spacing(&root, b))
+            .map(|b| b.level)
+            .collect();
+        levels.dedup();
+        match levels[..] {
+            [] => Some(self.heading_level()),
+            [level] => Some(level),
+            _ => None,
+        }
+    }
+
     /// Turns the selected paragraphs into titles of a level, or into normal text (0).
     pub fn set_heading(&mut self, level: usize) -> Outcome {
         if self.in_header() {
@@ -5942,17 +6010,9 @@ impl Document {
         let mut nested = false;
         let mut contents = false;
         let mut late = Vec::new();
-        // The paragraphs in an alignment command, not the command.
-        let found: Vec<_> = found
-            .into_iter()
-            .flat_map(|block| {
-                let inside = aligned(&root, &block).and_then(|w| {
-                    let markup = markup_at(&root, w.inner.start)?;
-                    Some(blocks(text, &markup, &w.inner))
-                });
-                inside.filter(|b| !b.is_empty()).unwrap_or(vec![block])
-            })
-            .collect();
+        // The paragraphs in the command of an alignment, of columns and so on, not the
+        // command.
+        let found = inside_of(text, &root, found);
         for block in &found {
             // A table or a figure is not a title, and a table of contents that is one
             // would list itself, without end.
@@ -6062,6 +6122,22 @@ impl Document {
         ListKind::of(self.item_at(&root, pos)?.kind())
     }
 
+    /// The same, or none if only some of the selected paragraphs are in such a list.
+    pub fn shared_list(&self) -> Option<ListKind> {
+        let Some(range) = self.selection().filter(|_| self.area().is_none()) else {
+            return self.list_kind();
+        };
+        let root = LinkedNode::new(self.source.root());
+        let mut found = Vec::new();
+        let markup = self.enclosing_markup(&root);
+        units(self.text(), &markup, &range, false, &mut found);
+        match found.split_first() {
+            Some((first, others)) if others.iter().all(|u| u.kind == first.kind) => first.kind,
+            Some(_) => None,
+            None => self.list_kind(),
+        }
+    }
+
     /// The innermost list item around `pos`.
     fn item_at<'a>(&self, root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
         let left = before_blank(root, pos);
@@ -6167,10 +6243,13 @@ impl Document {
                 }
                 // Items one after the other, without the space of paragraphs.
                 if let Some(previous) = i.checked_sub(1).map(|i| &found[i])
-                    && text[previous.end..unit.start].trim().is_empty()
-                    && text[previous.end..unit.start].matches('\n').count() > 1
+                    && let gap = &text[previous.end..unit.start]
+                    && gap.trim().is_empty()
+                    && gap.matches('\n').count() > 1
                 {
-                    edits.push(Edit::new(previous.end..unit.start, "\n"));
+                    // The spaces in front of the item stay.
+                    let line = gap.trim_end_matches([' ', '\t']).len();
+                    edits.push(Edit::new(previous.end..previous.end + line, "\n"));
                 }
                 edits.push(Edit::new(
                     unit.start..unit.body,
@@ -6420,7 +6499,29 @@ impl Document {
 
     /// Turns a style on or off for the selection, the word, or what comes next.
     pub fn toggle(&mut self, style: Style) -> Outcome {
-        if let Some(outcome) = self.on_cells(|d| d.has_style(style), |d| d.toggle(style)) {
+        // Letters are above the line or below it, not both.
+        let other = match style {
+            Style::Superscript => Some(Style::Subscript),
+            Style::Subscript => Some(Style::Superscript),
+            _ => None,
+        };
+        let Some(other) = other.filter(|_| !self.has_style(style)) else {
+            return self.toggle_style(style);
+        };
+        self.as_one_step(|d| {
+            if d.area().is_some() || d.selection().is_none() {
+                if d.has_style(other) {
+                    d.toggle_style(other)?;
+                }
+            } else if let Some(range) = d.selection() {
+                d.remove_style(other, range)?;
+            }
+            d.toggle_style(style)
+        })
+    }
+
+    fn toggle_style(&mut self, style: Style) -> Outcome {
+        if let Some(outcome) = self.on_cells(|d| d.has_style(style), |d| d.toggle_style(style)) {
             return outcome;
         }
         let root = LinkedNode::new(self.source.root());
@@ -8001,15 +8102,18 @@ fn units(
             .find(|c| c.offset() == block.start && is_marked_block(c.kind()));
         let kind = node.as_ref().and_then(|n| ListKind::of(n.kind()));
         let Some(content) = node.as_ref().filter(|_| kind.is_some()).and_then(body) else {
-            // The paragraphs in an alignment command, not the command.
+            // The paragraphs in the command of an alignment, of columns or of a quote, not
+            // the command.
             let before = out.len();
-            if let Some(inside) = (!in_item && !block.marked)
-                .then(|| node_after(markup, block.start + 1))
+            if let Some((inside, _)) = (!in_item && !block.marked)
+                .then(|| {
+                    holder(
+                        markup,
+                        block.start..block.end,
+                        &["align", "columns", "quote"],
+                    )
+                })
                 .flatten()
-                .and_then(|l| ancestor_call(&l, block.start + 1))
-                .filter(|call| call_name_is(call, "align"))
-                .and_then(|call| body(&call))
-                .filter(|m| m.range().end + 1 == block.end)
             {
                 units(text, &inside, range, false, out);
             }
@@ -8447,7 +8551,7 @@ impl<'a> Changes<'a> {
         let later = self.later.iter().map(Vec::as_slice);
         std::iter::once(self.edits)
             .chain(later)
-            .fold(pos, |pos, edits| shift_after(pos, edits))
+            .fold(pos, shift_after)
     }
 
     /// Where a place of the old text is now.
@@ -9078,6 +9182,36 @@ fn markup_at<'a>(root: &LinkedNode<'a>, pos: usize) -> Option<LinkedNode<'a>> {
 
 fn body_of_block<'a>(block: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
     block.children().find(|c| c.kind() == SyntaxKind::Markup)
+}
+
+/// The content of the call that is all there is in a range, if it has one of these names.
+fn holder<'a>(
+    root: &LinkedNode<'a>,
+    range: Range<usize>,
+    names: &[&str],
+) -> Option<(LinkedNode<'a>, Range<usize>)> {
+    let call = ancestor_call(&node_after(root, range.start + 1)?, range.start + 1)?;
+    let named = call_name(&call).is_some_and(|name| names.contains(&name.as_str()));
+    if !named || code_end(&call) != range.end {
+        return None;
+    }
+    let block = call.children().next_back()?.children().next_back()?;
+    let block = Some(block).filter(|b| b.kind() == SyntaxKind::ContentBlock && is_closed(b))?;
+    let inner = block.offset() + 1..block.range().end - 1;
+    Some((body_of_block(&block)?, inner))
+}
+
+/// The paragraphs of some blocks, also of those that are in the command of an alignment, of
+/// columns, of a quote or of a title across the page.
+fn inside_of(text: &str, root: &LinkedNode, found: Vec<Block>) -> Vec<Block> {
+    let names = ["align", "columns", "quote", "place"];
+    let inside = |block: Block| {
+        let inner = holder(root, block.start..block.end, &names)
+            .map(|(markup, words)| blocks(text, &markup, &words))
+            .filter(|inner| !inner.is_empty());
+        inner.map_or_else(|| vec![block], |inner| inside_of(text, root, inner))
+    };
+    found.into_iter().flat_map(inside).collect()
 }
 
 /// The alignment command the block consists of.
@@ -10026,7 +10160,10 @@ fn wrap_runs(
             } else if !only
                 && within
                 && simple
-                && (w.style.is_some() || is_in_line(text, &child))
+                && (w.style.is_some()
+                    || is_in_line(text, &child)
+                    || call_name_is(&child, "text")
+                        && has_more(&markup, &line_of(&markup, &child, range), &w.inner))
                 && !wrap.style.is_some_and(|s| contains_style(&child, s))
             {
                 words = true;

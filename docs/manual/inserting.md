@@ -34,7 +34,7 @@ To delete a note, a formula or anything made by code, press Backspace or Delete 
 
 **Insert > Link** (Ctrl+K) makes a link of the selected text: the window shows it, and only the address is missing. Without a selection it asks for the text too. The text can be changed there. On an existing link it changes the address or removes the link and leaves the text. `https://` and `mailto:` are added if missing. An address written in the text is a link by itself; when a note or a format follows it with no space, the file has it as `#link("address")`.
 
-**Format > Link > Remove Link** leaves only the text.
+**Format > Link > Remove Link** leaves only the text, of all the links in the selection if there is one.
 
 **Ctrl+click**, or **Format > Link > Open Link**, opens the link. Web pages and mail open at once; for any other address, such as a file, the program shows it and asks first, because the document can come from someone else. Typst does not colour links: they look like the text around them.
 
