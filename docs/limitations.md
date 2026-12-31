@@ -40,7 +40,13 @@ Invented document with table of contents, notes and justified text; optimized bu
 
 The first layout takes about 0.6 s for 89 pages and 1.9 s for 294. The time grows with the length of the document because Typst, although it reuses the work already done, checks everything again after each change: about four fifths of the layout are its own.
 
-When a layout takes more than 40 ms, the paragraph being written is laid out alone and shown at once, and the rest of the page follows with the complete layout. This works in plain paragraphs that are all on one page: in headings, lists, tables, notes and paragraphs across two pages the letters appear with the complete layout. While the complete layout is on its way, the lines below the paragraph can be a little off if it became longer.
+When a layout takes more than 40 ms, what is being written is laid out alone and shown at once, and the rest follows with the complete layout. It works in paragraphs, headings, lists, tables and notes, also with notes, references and citations in them, across two pages or columns, and when Enter or Backspace makes or takes away a paragraph. The letters appear only with the complete layout when:
+
+- a rule or a definition is touched, or the text is inside something large, such as `#columns` or `#align` around many paragraphs;
+- two citations are next to each other, or a style writes them in another shape, such as small numbers above the line;
+- the paragraph does not look on the page as it does alone, for whatever reason: no preview is better than a wrong one.
+
+While the complete layout is on its way, a line that goes to the next page can be out of sight for a moment, and the numbers of what follows are the old ones.
 
 ### Projects of more files
 

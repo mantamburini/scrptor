@@ -94,14 +94,14 @@ fn preview(text: &str) {
                 scale: 2.0,
             });
             let edited = format!("{}a{}", &text[..at], &text[at..]);
-            quick.preview(&edited, at + 1).is_some()
+            quick.preview(&edited, at + 1, &[]).is_some()
         })
         .expect("a preview");
     let mut times = vec![];
     for i in 1..20 {
         let edited = format!("{}{}{}", &text[..at], "a".repeat(i), &text[at..]);
         let t = Instant::now();
-        quick.preview(&edited, at + i).expect("a preview");
+        quick.preview(&edited, at + i, &[]).expect("a preview");
         times.push(t.elapsed());
     }
     report("quick preview", &mut times);

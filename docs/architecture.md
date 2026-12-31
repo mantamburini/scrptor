@@ -6,10 +6,16 @@ How a page made by a compiler becomes something to write on. The short version: 
 
 1. `model.rs` turns the key into a change to the Typst text. Special characters are escaped: `#` becomes `\#`.
 2. If the change introduces a syntax error that was not there before, it is undone.
-3. A separate thread (`worker.rs`) lays out the new text with Typst and draws only the visible pages that changed. If more keys arrive together, only the last version is laid out. For documents that take longer than 40 ms, another thread lays out only the paragraph being written (`quick.rs`) and draws it over the last page. It first does the same with the paragraph as it was: if the letters are not exactly where they are on the page, there is no preview.
+3. A separate thread (`worker.rs`) lays out the new text with Typst and draws only the visible pages that changed. If more keys arrive together, only the last version is laid out. For documents that take longer than 40 ms, another thread (`quick.rs`) lays out only what is being written and draws it over the last page.
 4. `map.rs` reads from the page the position of every glyph of the file being written and the place in the text it comes from. It works both ways: from a click to the text and from the text to the caret. The columns of a page are not written in it: they are found from the order of the text, where it goes back up and to the right without a cell of a table or a note in between.
 
 Which file does what is in [Development](development.md#where-things-are).
+
+## The preview of what is being written
+
+`quick.rs` takes the whole paragraphs touched by the changes since the last complete layout and lays them out alone, after the rules that come before them. What it cannot know alone is told to it (`known_words.rs`): the counters of notes, headings, figures and equations go on from those before, and a rule writes for each reference and citation the words it has on the page.
+
+It is given only if it is right: the same work is first done on the paragraphs as they were, and the letters must be where they are on the page and the pixels must be the same, which also covers what has no place in the text, such as the number of a heading. `pieces.rs` finds in which pages and columns the lines are; `sheet.rs` puts the new drawing in the page and moves what is below, up to the notes, or the notes above when one is written. This check is done once for each complete layout, not at every key.
 
 ## The placeholder
 

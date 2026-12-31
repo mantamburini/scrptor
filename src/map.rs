@@ -419,7 +419,9 @@ impl PageMap {
         let signs = text.get(offset..cell.range.start)?;
         let opens = signs.chars().all(|c| matches!(c, '*' | '_'))
             || signs.starts_with(['#', '*', '_']) && signs.ends_with(['[', '*', '_']);
-        (opens && !signs.contains(['\n', ']'])).then_some((page, cell))
+        // What is in a note is not after it on the page.
+        let apart = signs.contains(['\n', ']']) || signs.contains("#footnote");
+        (opens && !apart).then_some((page, cell))
     }
 
     /// The place closest to an offset that is not on the page, such as the end of a

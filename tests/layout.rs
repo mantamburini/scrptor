@@ -520,7 +520,7 @@ fn quick_previews_are_like_the_real_page() {
     for (cut, new) in [(0, "a"), (0, &"longer ".repeat(12)[..]), (3, "")] {
         let edited = format!("{}{new}{}", &text[..place], &text[place + cut..]);
         let caret = place + new.len();
-        let preview = quick.preview(&edited, caret).expect("a preview");
+        let preview = quick.preview(&edited, caret, &[]).expect("a preview");
         let real = engine.layout_text(&edited, Vec::new()).unwrap();
         let spot = real.map.locate(&edited, caret, None).unwrap();
         assert_eq!(preview.page, spot.page);
@@ -537,16 +537,10 @@ fn quick_previews_are_like_the_real_page() {
         let allowed = if new.len() > 1 { a.len() / 100 } else { 0 };
         assert!(different <= allowed, "{different} for {new:?}");
     }
-    // Changes that are not in one plain paragraph.
-    for (from, to) in [
-        ("= One", "= Ones"),
-        ("Last #x.", "Last #x.\n\nNew"),
-        ("x = 3", "x = 4"),
-    ] {
-        let edited = text.replacen(from, to, 1);
-        let caret = edited.find(to).unwrap() + to.len();
-        assert!(quick.preview(&edited, caret).is_none(), "{to}");
-    }
+    // What changes a rule can change everything.
+    let edited = text.replacen("x = 3", "x = 4", 1);
+    let caret = edited.find("x = 4").unwrap() + 5;
+    assert!(quick.preview(&edited, caret, &[]).is_none());
 }
 
 #[test]

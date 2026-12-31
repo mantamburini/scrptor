@@ -456,7 +456,7 @@ fn a_file_can_be_included_twice() {
     text.insert_str(at, "Now ");
     let mut quick = Quick::new(Some(&book.path("main.typ")));
     quick.set_base(base(&six, SIX, 1));
-    assert!(quick.preview(&text, at + 4).is_none());
+    assert!(quick.preview(&text, at + 4, &[]).is_none());
 }
 
 #[test]
@@ -530,7 +530,7 @@ fn quick_previews_have_the_rules_of_the_book() {
         let mut new = text.clone();
         new.insert_str(at, "very ");
         let caret = at + 5;
-        let preview = quick.preview(&new, caret).expect(file);
+        let preview = quick.preview(&new, caret, &[]).expect(file);
         let real = engine.layout_text(&new, Vec::new()).unwrap();
         let place = real.map.locate(&new, caret, None).unwrap();
         assert_eq!(preview.page, place.page);
@@ -549,7 +549,7 @@ fn quick_previews_have_the_rules_of_the_book() {
     quick.set_base(base(&layout, SIX, 0));
     let new = SIX.replace("Everything", "Everythings");
     let caret = new.find("ings").unwrap() + 4;
-    assert!(quick.preview(&new, caret).is_none());
+    assert!(quick.preview(&new, caret, &[]).is_none());
 }
 
 #[test]

@@ -280,8 +280,42 @@ impl Layout {
         &self.sources
     }
 
+    /// The places of the text of the active file that have a stand-in on the page.
+    pub(crate) fn stand_ins(&self) -> &[usize] {
+        match self.active == self.written {
+            true => &self.placeholders,
+            false => &[],
+        }
+    }
+
     pub(crate) fn active_id(&self) -> FileId {
         self.active
+    }
+
+    /// Where what has this span is in the text of the active file, if it is of this kind.
+    pub(crate) fn place_of(
+        &self,
+        span: Span,
+        is_right: impl Fn(SyntaxKind) -> bool,
+    ) -> Option<Range<usize>> {
+        let source = self.sources.get(&self.active)?;
+        let node = source.find(span).filter(|node| is_right(node.kind()))?;
+        let range = node.range();
+        if self.active != self.written {
+            return Some(range);
+        }
+        let len = PLACEHOLDER.len_utf8();
+        let back = |pos: usize| {
+            let before = |(i, place): &(usize, &usize)| **place + i * len < pos;
+            let count = self
+                .placeholders
+                .iter()
+                .enumerate()
+                .take_while(before)
+                .count();
+            pos - count * len
+        };
+        Some(back(range.start)..back(range.end))
     }
 
     fn map_of(&self, file: FileId) -> Option<Arc<PageMap>> {
