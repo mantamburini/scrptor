@@ -67,7 +67,7 @@ class Session:
 
         for name in ask("ListNames"):
             if name.startswith(":") and ask("GetConnectionUnixProcessID", GLib.Variant("(s)", (name,))) == program.pid:
-                return name, "/page/codeberg/mantamburini/Scrptor/window/1"
+                return name, "/io.github.mantamburini/Scrptor/window/1"
         raise AssertionError("not on the bus")
 
     def key(self, *names: str) -> None:
@@ -3895,9 +3895,19 @@ def documentation_pictures(session: Session) -> None:
     images = Path(__file__).parents[2] / "docs/images"
     before = dict(session.env)
 
+    # The template for a book, as if somebody had begun to write in its folder.
+    book = folder / "walks"
+    shutil.rmtree(book, ignore_errors=True)
+    shutil.copytree(Path(__file__).parents[2] / "templates/en/book", book)
+    for name, text in [("notes/to do.typ", "Ask about the bridge."), ("notes/places.typ", "The mill.")]:
+        (book / name).parent.mkdir(exist_ok=True)
+        (book / name).write_text(text)
+
     def picture(name: str, source: str, keys: list, dark: bool = False) -> None:
-        document = folder / f"{source}.typ"
-        shutil.copy(images / f"{source}.typ", document)
+        document = folder / source
+        if document != book:
+            document = document.with_suffix(".typ")
+            shutil.copy(images / document.name, document)
         session.env["HOME"] = str(home)
         if dark:
             session.env["ADW_DEBUG_COLOR_SCHEME"] = "prefer-dark"
@@ -3928,6 +3938,7 @@ def documentation_pictures(session: Session) -> None:
     picture("settings", "path", [("Control_L", "Shift_L", "p")])
     picture("templates", "path", [("Control_L", "Shift_L", "t")])
     picture("cover", "cover", [("F9",)])
+    picture("folder", "walks", [("F6",), ("Up",), ("Right",), (112, 739), (106, 625)])
     picture("formula", "path", [("Control_L", "End"), ("Return",), ("Control_L", "Alt_L", "m"), "x^2 + y^2"])
 
 

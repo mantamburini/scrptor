@@ -14,7 +14,11 @@ A long document can be in more files: a main one, with the settings, the cover a
 
 ## A folder in the window
 
-**File > Open Folder** (Ctrl+Shift+O), or `scrptor FOLDER` from the terminal, puts the files of a folder beside the page. The panel (F9) then has two parts, **Files** over **Outline**; the line between them can be moved, and a click on the name of one folds it.
+**File > Open Folder** (Ctrl+Shift+O), or `scrptor FOLDER` from the terminal, puts the files of a folder beside the page.
+
+![A folder with a book: its files over the outline, and a chapter on the page](../images/folder.png)
+
+The panel (F9) then has two parts, **Files** over **Outline**; the line between them can be moved, and a click on the name of one folds it.
 
 The first time the main text of the folder opens, if it is clear which it is: `main.typ`, the only text, or the only one that brings in others. If the document in the window is of that folder already, it stays. The next time the folder comes back as it was left: the last file, the place of the caret, the folders that were open in the panel. **File > Open Recent** has the folders too, with a `/` after the name. **File > Close Folder** goes on with the document alone. Files opened in other ways do not change the folder. Nothing of Scrptor is written in it.
 

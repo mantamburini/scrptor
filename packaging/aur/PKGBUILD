@@ -1,11 +1,11 @@
-# Maintainer: mantamburini <mantamburini@noreply.codeberg.org>
+# Maintainer: mantamburini
 
 pkgname=scrptor
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Word processor that shows the typeset page and writes plain Typst files'
 arch=(x86_64 aarch64)
-url='https://codeberg.org/mantamburini/scrptor'
+url='https://github.com/mantamburini/scrptor'
 license=(GPL-3.0-only)
 depends=(cairo
          glib2
@@ -24,9 +24,10 @@ optdepends=('hunspell-en_us: spell checking in English'
 # The release profile of the project already strips the program.
 options=(!debug)
 source=("git+$url.git#tag=v$pkgver")
-b2sums=('cf3b3eaf367d8c7d4ec4254dbc8d353ed39db5ca4a0b835d74f424cb28d8a4a6802242a4752891ca482acfde423007e81275904800691d68d12fa652fb463df7')
+# To be replaced with the sum when the tag exists: see packaging/README.md.
+b2sums=('SKIP')
 
-_id=page.codeberg.mantamburini.Scrptor
+_id=io.github.mantamburini.Scrptor
 
 prepare() {
   cd "$pkgname"
@@ -61,9 +62,6 @@ package() {
   install -Dm644 "data/$_id.xml" -t "$pkgdir/usr/share/mime/packages/"
   install -Dm644 "data/icons/scalable/apps/$_id.svg" \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
-  # Not in the tag v0.1.0: it came right after.
-  if [[ -f data/$_id.metainfo.xml ]]; then
-    install -Dm644 "data/$_id.metainfo.xml" -t "$pkgdir/usr/share/metainfo/"
-  fi
+  install -Dm644 "data/$_id.metainfo.xml" -t "$pkgdir/usr/share/metainfo/"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
 }

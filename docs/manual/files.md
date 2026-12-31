@@ -1,11 +1,10 @@
 # Files, templates, PDF
 
-How a document is opened, saved, started from a template and turned into a PDF.
+How a document is opened, saved, started from a template and turned into a PDF. For a book with a file for each chapter see also [Books and projects](projects.md).
 
 - [Opening and saving](#opening-and-saving)
 - [Templates](#templates)
 - [PDF and printing](#pdf-and-printing)
-- [Documents in more files](#documents-in-more-files)
 - [Language](#language)
 
 ## Opening and saving
@@ -33,10 +32,6 @@ Every few seconds, and when you leave the window, the changes that are not saved
 ## PDF and printing
 
 **File > Export as PDF** proposes the name and the folder of the document. **Export This File as PDF** is for the [documents in more files](projects.md#pdf). **File > Print** opens the print window of the system. Both use the document as it is on the page, even if it is not saved.
-
-## Documents in more files
-
-A book with a file for each chapter is written as one document, and every change goes in the file it belongs to: see [Books and projects](projects.md).
 
 ## Language
 
