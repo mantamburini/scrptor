@@ -769,9 +769,9 @@ fn sign(len: usize) -> String {
     match len {
         8.. => format!("#(\"⚠\"{})", " ".repeat(len - 8)),
         // A reference with a short name.
-        7 => "#\"⚠\";".to_owned(),
+        7 => "#\"⚠ \"".to_owned(),
         6 => "#\"⚠\"".to_owned(),
-        5 => "#\"!\";".to_owned(),
+        5 => "#\"! \"".to_owned(),
         4 => "#\"!\"".to_owned(),
         _ => " ".repeat(len),
     }
