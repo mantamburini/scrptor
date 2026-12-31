@@ -378,6 +378,7 @@ impl Editor {
         match request {
             Request::Open(path) => self.open_from_folder(&path).await,
             Request::Tell(why) => self.warn(&why),
+            Request::Look => self.look_at_file(),
             Request::Leave => {
                 self.view.grab_focus();
             }
@@ -526,7 +527,10 @@ impl Editor {
             return;
         }
         if let Err(error) = file.trash_future(glib::Priority::DEFAULT).await {
-            return self.alert(&tr("tree-trash-failed"), error.message());
+            // Without the path, that is long: the name was in the question.
+            let path = format!("{}: ", path.display());
+            let why = error.message().rsplit(&path).next();
+            return self.alert(&tr("tree-trash-failed"), why.unwrap_or_default());
         }
         while let Some((index, part)) = self.part_inside(path) {
             if !self.take_part_away(index, &part) {
