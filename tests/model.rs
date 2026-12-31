@@ -3026,8 +3026,30 @@ fn the_colon_of_a_term_is_not_a_step() {
 
 #[test]
 fn delete_at_the_end_of_a_figure() {
-    let from = "#figure(image(\"a\"), caption: [C *d|*])\n\nb";
-    check(from, delete, from);
+    // Nothing joins it: the caret goes on, and only a second key deletes.
+    let figure = "#figure(image(\"a\"), caption: [C *d*])";
+    let after = format!("{figure}\n\n|b");
+    check(
+        &after.replace("d*", "d|*").replace("|b", "b"),
+        delete,
+        &after,
+    );
+    check(&format!("{figure}|\n\nb"), delete, &after);
+    let table = "#table(\n  [a],\n)";
+    check(
+        &format!("{figure}| <x>\n\n= b"),
+        delete,
+        &format!("{figure} <x>\n\n= |b"),
+    );
+    check(
+        &format!("a\n\n{figure}|"),
+        delete,
+        &format!("a\n\n{figure}|"),
+    );
+    let mut doc = open(&format!("{figure}|\n\n{table}\n\nb"));
+    delete(&mut doc);
+    let selected = doc.selection().map(|range| &doc.text()[range]);
+    assert_eq!(selected, Some(table));
     let from = "#align(center)[#image(\"a\")]|\n\nb";
     let mut doc = open(from);
     _ = doc.delete_forward();
@@ -6632,4 +6654,24 @@ fn the_label_of_emptied_words_keeps_something_to_be_of() {
     // What is written there takes its place.
     check("- |~ <x>\n\n@x", typed("w"), "- w| <x>\n\n@x");
     check("- |~ <x>\n\na", delete, "- ~ <x>\n\n|a");
+}
+
+#[test]
+fn delete_at_the_end_of_a_box_or_before_a_comment() {
+    let note = "#let note(body) = block(body)\n\n#note[\n  a\n\n  - b|\n]\n\nc";
+    let to = "#let note(body) = block(body)\n\n#note[\n  a\n\n  - b\n]\n\n|c";
+    check(note, delete, to);
+    check("#block[a|]\n\nb", delete, "#block[a]\n\n|b");
+    check("a|\n// x\nb", delete, "a\n// x\n|b");
+    check("#block[a]|\n\n// x\nb", delete, "#block[a]\n\n// x\n|b");
+    // The words under a quote join it, also after bold ones; a rectangle does not.
+    let quote = |words: &str| format!("#quote(block: true)[{words}]");
+    let from = format!("{}\n\nc", quote("a *b|*"));
+    check(&from, delete, &quote("a #strong[b|]c"));
+    let mut doc = open(&format!("{}\n\n#rect()", quote("a|")));
+    delete(&mut doc);
+    assert_eq!(doc.selection().map(|r| &doc.text()[r]), Some("#rect()"));
+    // The label of a title is not on the page.
+    let from = "#columns(2)[= A #link(<x>)[b]| <x>]\n\nc";
+    check(from, delete, "#columns(2)[= A #link(<x>)[b] <x>]\n\n|c");
 }

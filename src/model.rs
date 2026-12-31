@@ -2359,7 +2359,7 @@ impl Document {
             let place = name == "place" && !text[call.start..content.start].contains("scope");
             let below = text[call.end..].trim_start();
             let start = text.len() - below.len();
-            if place || !text[origin..content.end].trim().is_empty() || below.is_empty() {
+            if place || !self.ends_words(origin, content.end) || below.is_empty() {
                 continue;
             }
             if text[call.end..start].contains('\n') {
@@ -2398,6 +2398,44 @@ impl Document {
             ],
         };
         Some(self.commit(edits, Some(origin), false))
+    }
+
+    /// Whether between `pos` and `end` there are only closed formats and a label.
+    fn ends_words(&self, pos: usize, end: usize) -> bool {
+        let root = LinkedNode::new(self.source.root());
+        let mut last = pos;
+        while let Some(w) = closed_at(&root, last).filter(|w| w.outer.end > last) {
+            last = w.outer.end;
+        }
+        if let Some(tail) = label_to_pass(&root, last) {
+            last = tail.end.max(last);
+        }
+        last <= end && self.text()[last..end].trim().is_empty()
+    }
+
+    /// After the formats that end at `pos`.
+    fn past_formats(&self, root: &LinkedNode, mut pos: usize) -> usize {
+        while let Some(w) = closed_at(root, pos).filter(|w| self.is_format(w)) {
+            pos = w.outer.end;
+        }
+        pos
+    }
+
+    /// Delete with nothing to join: the caret goes to the words at `next`, or the table or
+    /// the like that starts after `end` is selected. A second key deletes there.
+    fn go_below(&mut self, end: usize, next: usize) -> Outcome {
+        let below = self.text()[end..].trim_start();
+        let start = self.text().len() - below.len();
+        let root = LinkedNode::new(self.source.root());
+        let alone = below.starts_with('#')
+            && after(&root, start + 1)
+                .and_then(|l| ancestor_call(&l, start + 1))
+                .is_some_and(|c| is_block_call(&c) && !call_name_is(&c, "quote"));
+        if alone {
+            return self.select_code(start);
+        }
+        (self.caret, self.anchor) = (next, next);
+        Ok(())
     }
 
     /// The paragraph under a quote joins it, as Delete does from its end. Text in columns
@@ -2595,7 +2633,13 @@ impl Document {
         }
         if next == origin {
             // A note that ends the document.
-            return self.select_code(origin).map_err(|_| Refusal::Nothing);
+            self.select_code(origin).map_err(|_| Refusal::Nothing)?;
+            // What is before the caret is for Backspace.
+            if self.anchor < origin {
+                (self.caret, self.anchor) = (origin, origin);
+                return Err(Refusal::Nothing);
+            }
+            return Ok(());
         }
         // A hard space alone in a caption, a cell or a note is a letter like the others.
         let root = LinkedNode::new(self.source.root());
@@ -2606,7 +2650,8 @@ impl Document {
         {
             return self.remove(line);
         }
-        // What is under a figure does not come in its caption.
+        // What is under a figure or a box does not come in its words.
+        let boxes = ["block", "pad", "rect", "square", "circle", "ellipse"];
         let mut node = before(&LinkedNode::new(self.source.root()), origin);
         while let Some(n) = node {
             node = n.parent().cloned();
@@ -2618,13 +2663,24 @@ impl Document {
                 .filter(|p| p.kind() == SyntaxKind::Named)
                 .or(Some(&n));
             let call = args.and_then(|a| a.parent()?.parent());
-            if call.is_some_and(|c| is_block_call(c) && !call_name_is(c, "quote")) {
-                return Err(Refusal::Nothing);
+            if let Some(call) = call.filter(|c| {
+                is_block_call(c) && !call_name_is(c, "quote")
+                    || boxes.iter().any(|name| call_name_is(c, name))
+            }) {
+                let end = call.range().end;
+                if tables::at(&root, origin).is_some()
+                    || !self.text()[end..next.max(end)].contains('\n')
+                {
+                    return Err(Refusal::Nothing);
+                }
+                return self.go_below(end, next);
             }
         }
         // The paragraph under a quote joins it.
         if let Some((quote, content)) = self.call_around("quote")
-            && self.text()[origin..content.end].trim().is_empty()
+            && let words_end = self.past_formats(&LinkedNode::new(self.source.root()), origin)
+            && words_end <= content.end
+            && self.text()[words_end..content.end].trim().is_empty()
             && quote.end <= next
         {
             let root = LinkedNode::new(self.source.root());
@@ -2635,16 +2691,10 @@ impl Document {
                 let below = blocks(self.text(), markup, &(start..start));
                 below.into_iter().find(|b| b.start == start)
             });
-            let simple = |b: &Block| {
-                let call = after(&root, b.start + 1).and_then(|l| ancestor_call(&l, b.start + 1));
-                let statement =
-                    after(&root, b.start + 1).is_some_and(|l| ancestor(&l, is_statement).is_some());
-                !b.marked && !statement && !call.is_some_and(|c| is_block_call(&c))
-            };
-            if let Some(below) = below.filter(simple) {
+            if let Some(below) = below.filter(|b| is_inline(&root, b, true)) {
                 let words = self.text()[below.start..below.end].to_owned();
                 let edits = vec![
-                    Edit::new(origin..content.end, words),
+                    Edit::new(words_end..content.end, words),
                     Edit::new(quote.end..below.end, ""),
                 ];
                 return self.commit(edits, Some(origin), false);
@@ -2674,6 +2724,16 @@ impl Document {
                         .is_some_and(|l| l.kind() == SyntaxKind::LeftBracket))
         {
             return self.commit(vec![Edit::new(origin..blank, "")], Some(origin), false);
+        }
+        // Nothing joins a figure or a table.
+        let label = |end: usize| after(&root, end).filter(|l| l.kind() == SyntaxKind::Label);
+        let end = label(skip_spaces(self.text(), origin)).map_or(origin, |l| l.range().end);
+        let below = next.max(self.step_right(end));
+        if is_after_block(&root, origin)
+            && end < below
+            && self.text()[end..].trim_start_matches(' ').starts_with('\n')
+        {
+            return self.go_below(end, below);
         }
         // The words of a heading or of an item below come in this line without its sign.
         let mut first = next;
@@ -2731,11 +2791,23 @@ impl Document {
             }
             leaf = after(&root, l.range().end.max(l.offset() + 1));
         }
+        let note = |pos| {
+            self.call_around_place("footnote", pos)
+                .map(|(code, _)| code)
+        };
+        let on = self.text()[origin..next].contains('\n') && note(origin) == note(next);
+        let old = self.text().to_owned();
         self.caret = next;
         self.anchor = next;
         let mut result = self.backspace_one();
-        // From the end of the words of a block there is nothing to delete after them.
-        if self.selection().is_some_and(|s| s.start < origin) {
+        // From the end of the words of a box, or before a comment, nothing can join them.
+        let stuck = self.text() == old && (result.is_err() || self.caret <= origin)
+            || self.selection().is_some_and(|s| s.start < origin);
+        if stuck && on {
+            (self.caret, self.anchor) = (next, next);
+            return Ok(());
+        }
+        if stuck {
             result = Err(Refusal::Nothing);
         }
         if result.is_err() {

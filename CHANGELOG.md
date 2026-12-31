@@ -10,6 +10,7 @@
 - A reference is selected and formatted as one word.
 - Deleting from a paragraph into a quote or a title across the page joins the words that are left.
 - Emptying an item or a title that others refer to no longer stops the page.
+- Delete after a figure, a caption or a box goes on to what follows, and only a second press deletes: before, nothing happened.
 
 ## 0.2.0 (31 December 2026)
 
