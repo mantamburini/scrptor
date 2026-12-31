@@ -10843,8 +10843,11 @@ fn wrap_runs(
                 child.kind() != SyntaxKind::FuncCall || !has_blocks(text, &child, &w.inner);
             if same && simple {
                 // One command for these words and those that have it.
+                // Signs inside of others would end them.
                 words = true;
                 piece = Some(w.outer.clone());
+                let inside = wrap.style.map(|s| styled_nodes(&child, s));
+                nested.extend(inside.into_iter().flatten().filter(|i| i.outer != w.outer));
                 nested.push(w);
             } else if same {
                 flush(&mut run, &mut words, &mut nested, edits);

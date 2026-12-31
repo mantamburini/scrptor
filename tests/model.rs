@@ -6548,3 +6548,11 @@ fn what_is_typed_over_the_word_after_a_hard_space() {
     check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
     check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
 }
+
+#[test]
+fn bold_around_a_function_with_bold_words_in_it() {
+    let mut doc = open("[[#strong[a *b* c]d]] e");
+    doc.toggle(Style::Bold).unwrap();
+    assert_eq!(doc.text(), "*a b cd* e");
+    assert!(doc.has_style(Style::Bold));
+}

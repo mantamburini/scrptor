@@ -3,6 +3,7 @@
 ## Next version
 
 - The down arrow no longer stops for ever at a heading with a link in it, when there is a table of contents.
+- Bold on words that are bold in part no longer takes it away from some of them.
 
 ## 0.2.0 (31 December 2026)
 
