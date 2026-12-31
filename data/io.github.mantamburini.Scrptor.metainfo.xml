@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 mantamburini -->
+<component type="desktop-application">
+  <id>io.github.mantamburini.Scrptor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <name>Scrptor</name>
+  <summary>Write Typst documents on the page</summary>
+  <summary xml:lang="it">Scrivi documenti Typst sulla pagina</summary>
+  <developer id="io.github.mantamburini">
+    <name>mantamburini</name>
+  </developer>
+
+  <description>
+    <p>Scrptor is a word processor whose documents are plain Typst files. The page on the screen is the one typeset by Typst, the same that will be in the PDF, and each key is a small change to the text of the file: there is no code to learn and no other format.</p>
+    <p>What it does:</p>
+    <ul>
+      <li>Headings, formats, fonts, colours, lists, quotes and columns</li>
+      <li>Tables with merged cells, images, captions, footnotes and formulas</li>
+      <li>Table of contents, cross-references, bibliography and an outline with sections to drag</li>
+      <li>Books with a file for each chapter, and the files of a folder beside the page</li>
+      <li>Paper, margins, headers and footers, and templates to start from</li>
+      <li>Find and replace, spelling, PDF and printing</li>
+    </ul>
+    <p>Code that the editor does not know is shown on the page and stays in the file as it was. A panel shows the code to those who want to see it.</p>
+    <p>The program is young, and defects are still found: keep a copy of the documents that matter. All the code of Scrptor, with its documentation, was written by an AI, directed by a person; the project page tells how it is made and checked.</p>
+  </description>
+
+  <launchable type="desktop-id">io.github.mantamburini.Scrptor.desktop</launchable>
+  <provides>
+    <binary>scrptor</binary>
+    <mediatype>text/vnd.typst</mediatype>
+  </provides>
+
+  <url type="homepage">https://github.com/mantamburini/scrptor</url>
+  <url type="bugtracker">https://github.com/mantamburini/scrptor/issues</url>
+  <url type="help">https://github.com/mantamburini/scrptor/blob/main/docs/manual/index.md</url>
+  <url type="faq">https://github.com/mantamburini/scrptor/blob/main/docs/faq.md</url>
+  <url type="contribute">https://github.com/mantamburini/scrptor/blob/main/CONTRIBUTING.md</url>
+  <url type="translate">https://github.com/mantamburini/scrptor/blob/main/docs/translations.md</url>
+  <url type="vcs-browser">https://github.com/mantamburini/scrptor</url>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#f3c3b0</color>
+    <color type="primary" scheme_preference="dark">#7a2f16</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>A document on the page, with its outline</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/window.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The panel with the Typst code of the document</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/code.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A folder with a book, its files and its outline</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/folder.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A formula, seen on the page while it is written</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/formula.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The size of a new table, chosen from squares</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/table.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The templates for a new document</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/templates.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The dark theme</caption>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/dark.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+
+  <releases>
+    <release version="0.2.0" date="2026-12-31">
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
+      <description>
+        <p>Books in more files, folders, and many repairs in how one writes.</p>
+        <ul>
+          <li>A book with a file for each chapter, written on its pages</li>
+          <li>The files of a folder beside the page, and Go to File</li>
+          <li>Menus in a clearer order, a title over the columns, hyphenation, lines selected from the margin</li>
+          <li>Use from the keyboard alone and with a screen reader</li>
+          <li>Safer saving and recovery, less memory and quicker keys in long documents</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-30">
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
+      <description>
+        <p>First version, for Linux, in English and Italian.</p>
+        <ul>
+          <li>Writing on the page typeset by Typst, saved as a plain Typst file</li>
+          <li>Text, tables, images, notes, formulas, contents, references and bibliography</li>
+          <li>Document settings, templates and packages of Typst Universe</li>
+          <li>Find and replace, spelling, PDF, printing and recovery after a crash</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

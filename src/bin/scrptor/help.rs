@@ -9,7 +9,7 @@ const PROJECT: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// The page of the manual for the version of the repository.
 pub fn manual() -> String {
-    format!("{PROJECT}/src/branch/main/docs/manual/index.md")
+    format!("{PROJECT}/blob/main/docs/manual/index.md")
 }
 
 /// The name, the version, the licence and where to report a problem.

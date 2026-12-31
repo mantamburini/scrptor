@@ -2,7 +2,7 @@
 
 All of Scrptor was written by an AI: the code, the tests, the icons, the translation and this documentation. The AI is Claude, by Anthropic, used through Claude Code. The person who directs the project **has not written a single line of the program**.
 
-It is said here, and at the top of the README, because those who use a program, or want to work on it, have the right to know.
+It is said here, and at the top of the README, for those who use the program or want to work on it.
 
 ## Who does what
 
@@ -19,7 +19,7 @@ Every commit written this way ends with a line that says so: `Co-Authored-By: Cl
 
 ## How much
 
-On 30 December 2026, after two days of work: about 130 commits, 26,000 lines of Rust and 9,700 of tests.
+On 31 December 2026, after three days of work: about 270 commits, 38,000 lines of Rust and 15,500 of tests.
 
 Not written for this project: the [libraries](../Cargo.toml), first of all Typst and GTK, and the copy of resvg in [vendor](../vendor/resvg).
 
@@ -39,7 +39,7 @@ What the design does for safety: a change that breaks the syntax is refused, cod
 
 ## What it means for you
 
-- **As a user**: it is a first version. The random tests still find rare defects. Keep copies of your documents, and do not assume that a person has read the code line by line.
+- **As a user**: the program is young, and defects are still found. Keep copies of your documents, and do not assume that a person has read the code line by line.
 - **As a developer**: read the code as you would that of somebody you do not know. The [architecture](architecture.md) says how it works and the [log](roadmap.md#log) why it is that way.
 - **As a contributor**: code written by people is welcome, and so is code written with an AI. The rules are the same: a test, the documentation, and somebody who answers for it. Say in the commit if an AI wrote it.
 

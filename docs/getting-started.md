@@ -4,7 +4,7 @@ From nothing to a PDF with a cover, a table of contents and a table. It takes ab
 
 ## Install
 
-Build the program as in the [README](../README.md#quick-start). `data/install.sh` adds it to the applications of the current user, with its icon and for `.typ` files; `data/install.sh --remove` takes it away. Without this step GNOME shows a generic icon in place of the one of the program, because it takes it from the applications installed.
+Build the program as in the [README](../README.md#build-and-install). `data/install.sh` adds it to the applications of the current user, with its icon and for `.typ` files. Without this step GNOME shows a generic icon in place of the one of the program.
 
 For the spelling, install the Hunspell dictionary of your language: on Arch Linux `sudo pacman -S hunspell-en_us` or `hunspell-it`.
 
@@ -14,7 +14,7 @@ For the spelling, install the Hunspell dictionary of your language: on Arch Linu
 
 - At the top the **menus**, with every command, and the **toolbar**, with the most common ones.
 - In the middle the **page**, as it will be printed. Click and write.
-- On the left, if open, the **outline** (F9); on the right the **code panel** (Ctrl+Shift+K). Their buttons are at the end of the toolbar, before the one of the document settings.
+- On the left, if open, the **outline** (F9), with the files if a folder or a book is open; on the right the **code panel** (Ctrl+Shift+K). Their buttons are at the end of the toolbar, before the one of the document settings.
 - At the bottom the messages of the program, the page, the number of words and the zoom.
 
 ## A first document
@@ -37,7 +37,7 @@ The rest is in [Tables and images](manual/tables-and-images.md).
 
 ## The contents and the cover
 
-![A cover, followed by the table of contents](images/cover.png)
+![A cover, with the title in the middle of the page](images/cover.png)
 
 1. Press **Ctrl+Home**, then Enter: there is an empty line at the top.
 2. On that line, **Insert > Contents and Lists > Table of Contents**. It collects the headings by itself.
@@ -49,7 +49,7 @@ The rest is in [Tables and images](manual/tables-and-images.md).
 
 **Document > Document Settings** has paper, margins, font, language, numbers of the headings and of the pages. Each change is seen on the page at once, and a single Undo takes all of them back.
 
-To start from something already set up, use **File > New from Template**.
+To start from something already set up, such as a letter or a book, use **File > New from Template**.
 
 ## The PDF
 

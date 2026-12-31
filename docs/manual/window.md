@@ -6,7 +6,7 @@ What helps to find the way in a document, long or short.
 
 ## Outline, page and words
 
-**View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked.
+**View > Document Outline** (F9), or its button in the bar, opens a panel with the headings: a click leads to one, and the current one is marked. With a [book](projects.md#files-and-chapters) or a [folder](projects.md#a-folder-in-the-window) the panel has its files too.
 
 A heading **dragged** to another place of the panel takes there its whole **section**: the text under it and the smaller headings. The right button on a heading has the same commands as **Edit > Section**, which work on the section with the caret:
 
@@ -34,10 +34,10 @@ A screen reader, such as Orca, reads the page as a text field: words, lines, car
 
 If the system asks for more contrast, the edges, the selection and the caret are more visible. The caret does not blink if the system says so.
 
-[Back to the manual](index.md)
-
 ## Help
 
 - **Help > Manual** (F1) opens these pages in the browser: it needs the network.
 - **Help > Keyboard Shortcuts** (Ctrl+?) lists the keys of all the commands, and can be searched.
 - **Help > About Scrptor** has the version, the licence and the address where to report a problem.
+
+[Back to the manual](index.md)
