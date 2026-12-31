@@ -32,7 +32,7 @@ use crate::syntax::{
     is_after_block, is_block_call, is_closed, is_marked_block, is_marker, is_statement, is_textual,
     marker_before, opened_at, starting_at, styles_at, wrapper, wrappers_at,
 };
-use crate::tables::{self, Lines, TableChange, new_table};
+use crate::tables::{self, Lines, Table, TableChange, new_table};
 
 /// Stands in for "nothing" where the caret sits but Typst would draw no glyph.
 /// It only exists in the text sent to the compiler, never in the document.
@@ -3913,6 +3913,9 @@ impl Document {
 
     /// The same, or none if the selected paragraphs have more than one.
     pub fn shared_alignment(&self) -> Option<Alignment> {
+        if let Some((table, cells)) = self.area() {
+            return self.alignment_of_cells(&table, &cells);
+        }
         let document = self.document_alignment();
         let root = LinkedNode::new(self.source.root());
         let range = self.selection().unwrap_or(self.caret..self.caret);
@@ -3966,6 +3969,25 @@ impl Document {
             [] => Some(document),
             _ => None,
         }
+    }
+
+    /// The one of all the selected cells, each seen as if the caret were in it.
+    fn alignment_of_cells(&self, table: &Table, cells: &[usize]) -> Option<Alignment> {
+        // The toolbar asks at every move: of a very long table the first ones are enough.
+        let mut all = cells
+            .iter()
+            .filter_map(|i| table.cells[*i].content.as_ref())
+            .take(50)
+            .map(|content| {
+                let mut cell = Self::new("");
+                cell.source = self.source.clone();
+                (cell.caret, cell.anchor) = (content.start + 1, content.end - 1);
+                cell.shared_alignment()
+            });
+        let first = all
+            .next()
+            .unwrap_or_else(|| Some(self.document_alignment()))?;
+        all.all(|other| other == Some(first)).then_some(first)
     }
 
     /// The alignment that comes from what the paragraphs are in: another command, a figure,

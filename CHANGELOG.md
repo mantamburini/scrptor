@@ -7,6 +7,7 @@
 - A paragraph moved through a list with Alt+Up and Alt+Down no longer leaves the items far from each other.
 - Ctrl+End in an article in columns goes to the end of its text, and what is typed stays in the columns.
 - A word dragged after a full stop or a comma has its space.
+- With more cells selected the toolbar shows their alignment.
 
 ## 0.2.0 (31 December 2026)
 

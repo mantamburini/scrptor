@@ -452,3 +452,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.2 | A paragraph moved up or down through a list leaves its items as close as they were: before, each step left an empty line between two of them, and the whole list became wider. |
 | 2026-12-31 | 1.4, 3.1 | Ctrl+End in a document that ends with columns goes to the end of their text: before, it went under them, and an article went on in one column. A click under them still writes there. |
 | 2026-12-31 | 1.11 | A word dragged right after a full stop or a comma has a space before it, as between two words. |
+| 2026-12-31 | 1.9, 2.3 | With more cells selected the toolbar shows their alignment: before, always the one of the document, also for cells in the centre. |

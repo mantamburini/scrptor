@@ -6633,3 +6633,29 @@ fn a_paragraph_that_goes_through_a_list_leaves_it_as_it_was() {
         &format!("{wide}\n\nP|"),
     );
 }
+
+#[test]
+fn the_alignment_of_more_cells_is_theirs() {
+    // From the cell with `one` to the one with `two`.
+    let of = |text: &str| {
+        let mut d = Document::new(text);
+        d.set_caret(text.find("one").unwrap(), false);
+        d.set_caret(text.find("two").unwrap() + 3, true);
+        d.shared_alignment()
+    };
+    let center = Some(Alignment::Center);
+    assert_eq!(
+        of("#figure(table(columns: 2, [one], [two], [], []))"),
+        center
+    );
+    assert_eq!(
+        of("#table(columns: 2, [one], [two])"),
+        Some(Alignment::Left)
+    );
+    let ends = "#table(columns: 2, align: (left, right), [one], [two])";
+    assert_eq!(of(ends), None);
+    let column = "#table(columns: 2, align: (left, right), [a], [one], [], [two])";
+    assert_eq!(of(column), Some(Alignment::Right));
+    let own = "#table(columns: 1, [#align(right)[one]], [#align(right)[two]])";
+    assert_eq!(of(own), Some(Alignment::Right));
+}
