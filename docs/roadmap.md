@@ -432,3 +432,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.2, 2.8 | An image copied in a browser is pasted: before, nothing happened, because it comes with the HTML that shows it. |
 | 2026-12-31 | 1.11 | The first letters of some code in a line are selected and replaced alone: before, all the code went away. |
 | 2026-12-31 | 1.4 | Three clicks in a block of code select the line. |
+| 2026-12-31 | 1.4 | A click in the left margin selects the line beside, or the row of a table; dragging there goes on line by line, two clicks take the paragraph, three all the text. The pointer is an arrow there. Before, the caret only went to the start of the line. |

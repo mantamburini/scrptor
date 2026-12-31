@@ -86,6 +86,7 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Ctrl+Alt+S | special characters |
 | Ctrl+K | link |
 | Ctrl+click | open the link |
+| Click in the left margin | select the line; two clicks the paragraph, three all the text |
 
 ## Window
 

@@ -276,8 +276,12 @@ impl Document {
 
     /// The cell, the note or the like that the caret is in, or the whole document.
     pub fn text_around(&self) -> Range<usize> {
+        self.text_around_place(self.caret)
+    }
+
+    pub fn text_around_place(&self, pos: usize) -> Range<usize> {
         let root = LinkedNode::new(self.source.root());
-        content_around(&root, &(self.caret..self.caret)).range()
+        content_around(&root, &(pos..pos)).range()
     }
 
     /// Moves the caret, keeping the anchor if `extend`.

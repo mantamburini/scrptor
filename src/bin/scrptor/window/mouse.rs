@@ -5,11 +5,19 @@ use super::*;
 /// How near to the edge the page starts to scroll while something is dragged.
 const EDGE: f64 = 24.0;
 
+/// What a selection made with the mouse goes on by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    Word,
+    Paragraph,
+    Line,
+}
+
 /// What the pressed button is doing.
 #[derive(Debug, Default)]
 pub(super) struct Hand {
-    /// The word or the paragraph that a double or triple click started from.
-    origin: RefCell<Option<(Range<usize>, bool)>>,
+    /// The word, the paragraph or the line that the selection started from.
+    origin: RefCell<Option<(Range<usize>, Unit)>>,
     /// The code whose result was clicked last: a selection from there has all of it.
     object: RefCell<Option<Range<usize>>>,
     /// The pointer got to something made by code, that is selected as a whole.
@@ -115,6 +123,7 @@ impl Editor {
                         Some((_, right, low)) if right == low => "nwse-resize",
                         Some(_) => "nesw-resize",
                         None if editor.border_at(x, y).is_some() => "col-resize",
+                        None if editor.is_in_margin(x, y) => "default",
                         None => "text",
                     }));
             }
@@ -206,17 +215,44 @@ impl Editor {
         if carrying {
             return;
         }
-        self.request(Move::Point {
-            x,
-            y,
-            extend,
-            clicks,
+        let beside = self.is_in_margin(x, y);
+        self.request(if beside {
+            Move::Beside {
+                x,
+                y,
+                extend,
+                clicks,
+            }
+        } else {
+            Move::Point {
+                x,
+                y,
+                extend,
+                clicks,
+            }
         });
-        if clicks == 2 || clicks == 3 {
-            let selection = self.document.borrow().selection();
-            self.hand
-                .origin
-                .replace(selection.map(|s| (s, clicks == 3)));
+        let unit = match clicks {
+            1 if beside => Some(Unit::Line),
+            2 if beside => Some(Unit::Paragraph),
+            2 => Some(Unit::Word),
+            3 if !beside => Some(Unit::Paragraph),
+            _ => None,
+        };
+        if let Some(unit) = unit {
+            let document = self.document.borrow();
+            let origin = match unit {
+                // It can be an empty one, and with Shift it goes on from where it was.
+                Unit::Line if extend => Some(document.anchor()..document.anchor()),
+                Unit::Line => Some(document.selection().unwrap_or_else(|| {
+                    let caret = document.caret();
+                    caret..caret
+                })),
+                _ => document.selection(),
+            };
+            self.hand.origin.replace(origin.map(|s| (s, unit)));
+        }
+        if beside {
+            return;
         }
         self.follow_link(clicks, state);
     }
@@ -300,7 +336,17 @@ impl Editor {
                 extend: true,
                 clicks: 1,
             }),
-            Some((origin, paragraphs)) => {
+            Some((origin, Unit::Line)) => {
+                let mut document = self.document.borrow_mut();
+                let Some(line) = self.line_beside(&document, x, y) else {
+                    return;
+                };
+                document.select_between(&origin, &line);
+                drop(document);
+                self.after_move();
+            }
+            Some((origin, unit)) => {
+                let paragraphs = unit == Unit::Paragraph;
                 let Some(to) = self.reached(x, y) else {
                     return;
                 };
@@ -447,6 +493,42 @@ impl Editor {
         }
         drop(document);
         self.after_move();
+    }
+
+    /// Whether a click there selects the line beside: under a table that ends the document
+    /// it is for writing.
+    fn is_in_margin(&self, x: f64, y: f64) -> bool {
+        let (Some(layout), Some((page, x, y))) = (self.view.layout(), self.view.page_at(x, y))
+        else {
+            return false;
+        };
+        let document = self.document.borrow();
+        let margin = document.settings().margins.map(|m| m.left * 72.0 / 2.54);
+        let margin = margin.map(|m| m as f32).or_else(|| {
+            // What Typst does by itself.
+            let size = layout.document.pages().get(page)?.frame.size();
+            Some((size.x.min(size.y).to_pt() * 2.5 / 21.0) as f32)
+        });
+        let last = page + 1 == layout.document.pages().len();
+        let bottom = layout.map.cells(page).iter().map(|c| c.bottom);
+        let below = last && y > bottom.fold(0.0, f32::max) + 8.0;
+        layout.map.in_margin(page, x, margin.unwrap_or(0.0))
+            && !(below && document.after_last_block().is_some())
+    }
+
+    /// The line of the text at a height of the page, or the row of a table.
+    pub(super) fn line_beside(&self, document: &Document, x: f64, y: f64) -> Option<Range<usize>> {
+        let layout = self.view.layout()?;
+        let (page, x, y) = self.view.page_at(x, y)?;
+        let around = |place| document.text_around_place(place);
+        let object = |code: &Range<usize>| document.is_object(code);
+        let line =
+            layout
+                .map
+                .line_beside(document.text(), page, (x, y), around, object, |end| {
+                    document.after_notes(end)
+                })?;
+        Some(document.whole_row(line))
     }
 
     /// What a selection gets to at a point: a place in the text, or all of an object.
