@@ -3887,7 +3887,12 @@ impl Document {
             .map(|b| {
                 lines
                     .iter()
-                    .find(|j| j.wrapper.outer == (b.start..b.end))
+                    .find(|j| {
+                        // An item has it around its words.
+                        let words = &self.text()[b.body..b.end];
+                        let start = b.end - words.trim_start().len();
+                        j.wrapper.outer == (start..b.end)
+                    })
                     .map(|j| line(j.on))
                     .unwrap_or_else(|| or_around(aligned(&root, b).and_then(|w| own(&w))))
             })
@@ -4052,7 +4057,8 @@ impl Document {
         if head.is_none() && justified_in(&root, &range).is_empty() {
             return self.align(alignment);
         }
-        if self.alignment() == alignment {
+        // With more than one selected, all of them take it.
+        if self.shared_alignment() == Some(alignment) {
             return Ok(());
         }
         self.as_one_step(|d| {

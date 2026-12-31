@@ -6401,3 +6401,24 @@ fn right_stays_at_the_end_of_columns_that_end_the_text() {
     let from = "#columns(2)[\n  One|\n]\n\nTwo";
     check(from, right, "#columns(2)[\n  One\n]\n\n|Two");
 }
+
+#[test]
+fn justified_lines_of_all_the_text_go_back_to_the_left() {
+    // Also with a list, a table or a box, which do not take the command around them.
+    for text in [
+        "First.\n\n- one\n- two\n\nEnd.",
+        "First.\n\n#table([a])\n\nEnd.",
+        "First.\n\n#note[\n  Inside.\n\n  - one\n]\n\nEnd.",
+    ] {
+        let mut doc = Document::new(text);
+        doc.select_all();
+        doc.set_alignment(Alignment::Justified).unwrap();
+        assert!(doc.text().starts_with("#par(justify: true)[First.]"));
+        doc.set_alignment(Alignment::Left).unwrap();
+        assert_eq!(doc.text(), text);
+    }
+    let mut doc = Document::new("First.\n\n- one\n- two");
+    doc.select_all();
+    doc.set_alignment(Alignment::Justified).unwrap();
+    assert_eq!(doc.shared_alignment(), Some(Alignment::Justified));
+}

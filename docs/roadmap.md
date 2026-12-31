@@ -439,3 +439,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | Enter in the words of a command written on lines of their own, such as `#place` or `#align`, keeps the spaces before the new paragraph in the file. In a `#block` it no longer divides the box in two. |
 | 2026-12-31 | 1.4 | Right at the end of columns that end the document leaves the caret where it is: before, it went out of them in the file, with nothing to see on the page. |
 | 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
+| 2026-12-31 | 1.4 | With lines justified in all the text or in more paragraphs, a list, a table or a box among them, Align Left and Justify work again: before, nothing happened, because the selection had more than one alignment. |
