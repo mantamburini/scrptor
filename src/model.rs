@@ -17,7 +17,7 @@ mod typed;
 
 use std::ops::Range;
 
-use typst::syntax::{LinkedNode, Source, SyntaxKind, ast};
+use typst::syntax::{LinkedNode, Source, SyntaxKind, SyntaxNode, ast};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::html;
@@ -5331,9 +5331,10 @@ impl Document {
     /// Replaces every match in one step and returns how many were replaced: those the
     /// document would not survive are left as they are.
     pub fn replace_all(&mut self, query: &Query, new: &str) -> Result<usize, Refusal> {
-        let found = self.find(query);
+        let mut found = self.find(query);
         let mut done = 0;
         self.as_one_step(|d| {
+            done += d.replace_words(&mut found, new);
             // From the last, so that the others stay where they are.
             for range in found.iter().rev() {
                 done += usize::from(d.replace_range(range, new).is_ok());
@@ -5345,6 +5346,64 @@ impl Document {
             }
         })?;
         Ok(done)
+    }
+
+    /// Replaces in one go the words that are only text and stay such, leaving in `found`
+    /// the others, where they are now: one by one, hundreds of them in a long document
+    /// take minutes. Returns how many were replaced.
+    fn replace_words(&mut self, found: &mut Vec<Range<usize>>, new: &str) -> usize {
+        // The languages without spaces have other rules for the signs next to words.
+        let is_letter = |c: char| c.is_alphanumeric() && c < '\u{2e80}';
+        let is_plain = |words: &str| {
+            words.starts_with(is_letter)
+                && words.ends_with(is_letter)
+                && words.chars().all(|c| is_letter(c) || c == ' ')
+                && !words.contains("  ")
+        };
+        if !is_plain(new) || found.len() < 2 {
+            return 0;
+        }
+        let root = LinkedNode::new(self.source.root());
+        let mut leaves = Vec::new();
+        text_places(&root, &mut leaves);
+        let old = self.text();
+        let is_word = |range: &Range<usize>| {
+            let next = leaves.partition_point(|leaf| leaf.end <= range.start);
+            leaves.get(next).is_some_and(|leaf| {
+                leaf.start <= range.start && range.end <= leaf.end && is_plain(&old[range.clone()])
+            })
+        };
+        let words: Vec<bool> = found.iter().map(is_word).collect();
+        let mut text = String::with_capacity(old.len());
+        let mut rest = Vec::new();
+        let (mut done, mut caret) = (0, None);
+        for (range, is_word) in found.iter().zip(&words) {
+            text.push_str(&old[done..range.start]);
+            let start = text.len();
+            text.push_str(if *is_word { new } else { &old[range.clone()] });
+            if *is_word {
+                caret.get_or_insert(text.len());
+            } else {
+                rest.push(start..text.len());
+            }
+            done = range.end;
+        }
+        text.push_str(&old[done..]);
+        let Some(caret) = caret else {
+            return 0;
+        };
+        let mut candidate = self.source.clone();
+        candidate.replace(&text);
+        let same = |a: &LinkedNode, b: &LinkedNode| same_kinds(a.get(), b.get());
+        if !same(&root, &LinkedNode::new(candidate.root())) {
+            return 0;
+        }
+        let (old, selection) = (old.to_owned(), (self.caret, self.anchor));
+        self.source = candidate;
+        (self.caret, self.anchor) = (caret, caret);
+        self.keep(&old, selection, false);
+        *found = rest;
+        words.iter().filter(|w| **w).count()
     }
 
     /// What is seen of a piece of text.
@@ -8928,7 +8987,7 @@ fn difference<'a>(old: &'a str, new: &'a str) -> (usize, &'a str, &'a str) {
     )
 }
 
-fn error_count(root: &typst::syntax::SyntaxNode) -> usize {
+fn error_count(root: &SyntaxNode) -> usize {
     if !root.diagnosis().errors {
         0
     } else {
@@ -9241,6 +9300,26 @@ fn text_leaves(root: &LinkedNode, range: &Range<usize>) -> Vec<Range<usize>> {
     }
     found.sort_by_key(|r| r.start);
     found
+}
+
+/// Where the plain text of the document is, in order.
+fn text_places(node: &LinkedNode, found: &mut Vec<Range<usize>>) {
+    if node.kind() == SyntaxKind::Text {
+        found.push(node.range());
+    }
+    for child in node.children() {
+        text_places(&child, found);
+    }
+}
+
+/// Whether two texts are made of the same things in the same order, whatever words they
+/// have.
+fn same_kinds(a: &SyntaxNode, b: &SyntaxNode) -> bool {
+    a.kind() == b.kind()
+        && a.children().len() == b.children().len()
+        && a.children()
+            .zip(b.children())
+            .all(|(a, b)| same_kinds(a, b))
 }
 
 /// What `wrap_runs` puts around text.
