@@ -6588,3 +6588,10 @@ fn the_arrows_beside_a_table_with_words_on_its_line() {
     check("#table([a]) |bc", left, "#table([a|]) bc");
     check("a\n\n$ x $ |bc", left, "a\n\n|$ x $ bc");
 }
+
+#[test]
+fn a_reference_is_one_word() {
+    let mut doc = open("a @t|ab b");
+    doc.select_word();
+    assert_eq!(doc.selection(), Some(2..6));
+}

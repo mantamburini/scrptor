@@ -452,3 +452,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.6 | Justify leaves alone a paragraph with a box of the document among its words: before, the box went out of the page, because Typst does not take one there. |
 | 2026-12-31 | 1.4 | What is typed above the words of a paragraph that starts with a comment goes after the comment: before, an address typed there put the comment on the page. |
 | 2026-12-31 | 1.4 | Right and Left between a table, or a formula on its line, and the words after it move at the first press: before, two were needed. |
+| 2026-12-31 | 2.7 | A double click, and the format brush, take a reference as one word: before, only its name without the sign, and Left stopped inside of it. |

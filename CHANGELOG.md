@@ -7,6 +7,7 @@
 - Justify no longer hides a box that is among the words of a paragraph.
 - An address typed in front of a hidden comment no longer puts the comment on the page.
 - Right after a table or a formula on its line moves at the first press.
+- A reference is selected and formatted as one word.
 
 ## 0.2.0 (31 December 2026)
 

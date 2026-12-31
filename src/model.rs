@@ -1030,6 +1030,15 @@ impl Document {
 
     fn word_at(&self, pos: usize) -> Option<Range<usize>> {
         let text = self.text();
+        // A reference is one word, with its sign.
+        let root = LinkedNode::new(self.source.root());
+        let reference = [before(&root, pos), after(&root, pos)]
+            .into_iter()
+            .flatten()
+            .find(|l| l.kind() == SyntaxKind::RefMarker);
+        if let Some(leaf) = reference {
+            return Some(leaf.range());
+        }
         let wordy = |c: char| c.is_alphanumeric();
         let start = pos
             - text[..pos]
