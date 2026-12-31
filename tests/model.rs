@@ -6571,3 +6571,12 @@ fn a_box_among_words_is_not_justified() {
     justify(&mut doc);
     assert!(doc.text().ends_with("#par(justify: true)[a #x[b] c]"));
 }
+
+#[test]
+fn what_is_typed_before_a_comment_goes_after_it() {
+    check(
+        "a\n\n|// x\nb",
+        typed("http://c.d "),
+        "a\n\n// x\nhttp://c.d |b",
+    );
+}

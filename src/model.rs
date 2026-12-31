@@ -1500,6 +1500,18 @@ impl Document {
             self.caret += 1;
             self.anchor = self.caret;
         }
+        // Nor does it go before one that starts the line: the words are under it.
+        let mut pos = self.caret;
+        while starts_line(&root, pos)
+            && let Some(comment) = after(&root, pos)
+                .filter(|l| l.offset() == pos && l.kind() == SyntaxKind::LineComment)
+            && self.text()[comment.range().end..].starts_with('\n')
+        {
+            pos = comment.range().end + 1;
+        }
+        if pos > self.caret && after(&root, pos).as_ref().is_some_and(is_textual) {
+            (self.caret, self.anchor) = (pos, pos);
+        }
     }
 
     fn insert_char(&mut self, ch: char) -> Outcome {

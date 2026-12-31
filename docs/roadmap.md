@@ -450,3 +450,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | The arrows go past a heading with a link or a reference in it in a document with a table of contents: before, Down stopped there for ever, a letter further at each key. |
 | 2026-12-31 | 1.6 | Bold on words that have some bold ones among them, right after others written in bold: all of it is bold. Before, the ones that were bold already lost it. |
 | 2026-12-31 | 1.6 | Justify leaves alone a paragraph with a box of the document among its words: before, the box went out of the page, because Typst does not take one there. |
+| 2026-12-31 | 1.4 | What is typed above the words of a paragraph that starts with a comment goes after the comment: before, an address typed there put the comment on the page. |
