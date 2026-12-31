@@ -109,7 +109,7 @@ fn enter_makes_paragraphs() {
     check("a\n\n|", enter, "a\n\n~\n\n|");
     check("= T|", enter, "= T\n\n|");
     check("a *b|c* d", enter, "a *b*\n\n*|c* d");
-    check("a *b|*", enter, "a *b*\n\n|");
+    check("a *b|*", enter, "a *b*\n\n*|*");
 }
 
 #[test]
@@ -2654,9 +2654,9 @@ fn enter_in_a_coloured_item() {
     let red = |a: &str, b: &str| format!("#text(red)[{a}]{b}");
     let to = format!("- {}\n- {}", red("on", ""), red("|e", " two"));
     check("- #text(red)[on|e] two", enter, &to);
-    let to = format!("- {}\n- |\n- c", red("b", ""));
+    let to = format!("- {}\n- {}\n- c", red("b", ""), red("|", ""));
     check("- #text(red)[b|]\n- c", enter, &to);
-    check("+ a\n+ #text(red)[|]", enter, "+ a\n\n|");
+    check("+ a\n+ #text(red)[|]", enter, "+ a\n\n#text(red)[|]");
     let to = format!("+ *a {}*\n+ *{}*", red("on", ""), red("|e", ""));
     check("+ *a #text(red)[on|e]*", enter, &to);
     let to = format!("/ {}:\n/ {}", red("T", ""), red("|erm", ": what"));
@@ -3211,7 +3211,7 @@ fn a_line_break_in_a_title_or_in_an_item() {
     check("- a\n  - b|c", line_break, "- a\n  - b \\ |c");
     check("/ A|B: c", line_break, "/ A \\ |B: c");
     check("/ A: b|c", line_break, "/ A: b \\ |c");
-    check("= A \\ |B", backspace, "= A |B");
+    check("= A \\ |B", backspace, "= A|B");
     check("- a\n\nB|C", line_break, "- a\n\nB \\\n|C");
 }
 
@@ -3226,7 +3226,7 @@ fn a_format_after_an_address() {
     check(
         "http://a.b/c_d| e",
         size,
-        "#text(size: 20pt)[http://a.b/c_d|] e",
+        "#link(\"http://a.b/c_d\")#text(size: 20pt)[|] e",
     );
 }
 
@@ -3355,7 +3355,7 @@ fn writing_in_a_justified_paragraph() {
     };
     on("J[a|b]", &enter, "J[a]\n\nJ[|b]");
     on("J[a|]", &enter, "J[a]\n\nJ[|]");
-    on("J[a *b|*]", &enter, "J[a *b*]\n\nJ[|]");
+    on("J[a *b|*]", &enter, "J[a *b*]\n\nJ[*|*]");
     on("- J[a|]", &enter, "- J[a]\n- J[|]");
     on("- J[a]\n- J[|]", &enter, "- J[a]\n\n|");
     on("J[a]\n\nJ[|b]", &backspace, "J[a|b]");
@@ -5375,4 +5375,407 @@ fn deleting_between_a_term_and_its_description() {
     check("/ *Te|*: ab", delete, "/ *Te*: |ab");
     check("/ Te|: ab", backspace, "/ T|: ab");
     check("/ Te: a|b", backspace, "/ Te: |b");
+}
+
+#[test]
+fn a_hard_space_alone_is_deleted_like_a_letter() {
+    let figure = |caption: &str| format!("#figure(rect(), caption: [{caption}])\n\nBelow");
+    check(&figure("|~"), delete, &figure("|"));
+}
+
+#[test]
+fn tab_before_a_table_starts_a_paragraph_as_a_letter_does() {
+    let tab = |d: &mut Document| d.tab(false).unwrap();
+    check("|#outline()\n\nA", tab, "#h(1.25cm)|\n\n#outline()\n\nA");
+}
+
+#[test]
+fn a_space_at_the_end_of_an_item_is_still_in_the_list() {
+    for text in ["- one |", "- a\n- one |\n- b", "- a\n  - one |\n\nEnd"] {
+        assert_eq!(open(text).list_kind(), Some(ListKind::Bulleted), "{text:?}");
+    }
+    check("- one |", enter, "- one \n- |");
+    check("- *one* |\n\nEnd", enter, "- *one* \n- |\n\nEnd");
+    let deeper = |d: &mut Document| d.change_level(true).unwrap();
+    check("- a\n- one |", deeper, "- a\n  - one |");
+    check("- one |", |d| d.line_break().unwrap(), "- one \\ |");
+    check("/ A: one |", |d| d.line_break().unwrap(), "/ A: one \\ |");
+    // Under the list, a line that begins with nothing yet is out of it.
+    assert_eq!(open("- one\n\n|~\n\nEnd").list_kind(), None);
+}
+
+#[test]
+fn the_format_goes_on_in_the_next_paragraph() {
+    let twice = |d: &mut Document| {
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", twice, "*Abc*\n\n*b|*");
+    check("*Abc|*\n\nEnd", twice, "*Abc*\n\n*b|*\n\nEnd");
+    check("A _*bc|*_", twice, "A _*bc*_\n\n_*b|*_");
+    check(
+        "#text(size: 14pt)[Abc|]",
+        twice,
+        "#text(size: 14pt)[Abc]\n\n#text(size: 14pt)[b|]",
+    );
+    check("#align(center)[*A|*]", twice, "#align(center)[*A*\n\n*b|*]");
+    check("- *A|*\n- c", twice, "- *A*\n- *b|*\n- c");
+    // Chosen and not used yet: nothing is left behind.
+    let italic = |d: &mut Document| {
+        d.toggle(Style::Italic).unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("Abc|", italic, "Abc\n\n_b|_");
+    // After a heading, after the format was ended and before other words it does not.
+    check("= *Abc|*", twice, "= *Abc*\n\nb|");
+    check("*Abc*| d", twice, "*Abc*\n\nb|d");
+    let ended = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", ended, "*Abc*\n\nb|");
+    // Nothing typed: Backspace goes back, and another line leaves no signs.
+    let back = |d: &mut Document| {
+        d.enter().unwrap();
+        d.backspace().unwrap();
+    };
+    check("*Abc|*", back, "*Abc|*");
+    let empty = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    check("*Abc|*", empty, "*Abc*\n\n~\n\n*b|*");
+    let away = |d: &mut Document| {
+        d.enter().unwrap();
+        d.move_by(false, false);
+    };
+    check("*Abc|*", away, "*Abc|*\n\n");
+    // The signs of a list are read all the same.
+    let list = |d: &mut Document| {
+        d.enter().unwrap();
+        for c in ["-", " ", "b"] {
+            d.insert(c).unwrap();
+            d.read_signs(c);
+        }
+    };
+    check("*Abc|*", list, "*Abc*\n\n- *b|*");
+}
+
+#[test]
+fn writing_after_the_title_across_the_page() {
+    let title = "#place(top, scope: \"parent\", float: true)[= A]";
+    check(&format!("{title}|"), typed("b"), &format!("{title}\n\nb|"));
+    check("#columns(2)[A]|", typed("b"), "#columns(2)[A]\n\nb|");
+}
+
+#[test]
+fn bold_goes_back_to_its_signs() {
+    let word = |d: &mut Document| {
+        for c in ["n", "e", "w", " "] {
+            d.insert(c).unwrap();
+        }
+    };
+    check("a |*b* c", word, "a new |*b* c");
+    check("a |_b_ c", word, "a new |_b_ c");
+    let second_thought = |d: &mut Document| {
+        d.insert("x").unwrap();
+        d.backspace().unwrap();
+    };
+    check("a |*b* c", second_thought, "a |*b* c");
+    check("a *b*| c", second_thought, "a *b|* c");
+    // What was written so by others stays.
+    check("a|#strong[b] c", typed(" "), "a |#strong[b] c");
+}
+
+#[test]
+fn undo_leaves_the_caret_where_it_was() {
+    let back = |command: fn(&mut Document) -> Result<(), Refusal>| {
+        move |d: &mut Document| {
+            command(d).unwrap();
+            d.undo();
+            assert_eq!(d.selection(), None);
+        }
+    };
+    let word = |d: &mut Document| d.delete_word(false);
+    check("one two|", back(word), "one two|");
+    let word = |d: &mut Document| d.delete_word(true);
+    check("one |two", back(word), "one |two");
+    check("= A|\n\nb", back(Document::delete_forward), "= A|\n\nb");
+}
+
+#[test]
+fn backspace_after_a_line_break_joins_the_lines() {
+    let twice = |d: &mut Document| {
+        d.line_break().unwrap();
+        d.backspace().unwrap();
+    };
+    for text in ["ab|", "ab|cd", "= ab|", "- ab|cd"] {
+        check(text, twice, text);
+    }
+    check("ab| \\\ncd", delete, "ab|cd");
+}
+
+#[test]
+fn an_inner_item_made_a_paragraph_leaves_no_blanks() {
+    check("- a\n  - |b\n- c", backspace, "- a\n\n|b\n- c");
+}
+
+#[test]
+fn a_format_at_the_end_of_a_word_is_for_what_comes_next() {
+    let size = |size: f64| {
+        move |d: &mut Document| {
+            d.set_size(size).unwrap();
+            d.insert("b").unwrap();
+        }
+    };
+    check("one|", size(20.0), "one#text(size: 20pt)[b|]");
+    let big = "#text(size: 20pt)[one|]";
+    check(big, size(11.0), "#text(size: 20pt)[one]b|");
+    check(
+        "o|ne",
+        |d| d.set_size(20.0).unwrap(),
+        "#text(size: 20pt)[o|ne]",
+    );
+    let clear = |d: &mut Document| {
+        d.clear_styles().unwrap();
+        d.insert("b").unwrap();
+    };
+    check(big, clear, "#text(size: 20pt)[one]b|");
+    check("*_one|_*", clear, "*_one_*b|");
+    check("*one | two*", clear, "*one *b|* two*");
+}
+
+#[test]
+fn enter_after_the_authors_goes_on_in_the_columns() {
+    let title = |inner: &str| format!("#place(top, scope: \"parent\", float: true)[= A{inner}]");
+    let twice = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+    };
+    let authors = title("\n\n#align(center)[B|]");
+    let after = title("\n\n#align(center)[B]") + "\n\n|";
+    check(&authors, twice, &after);
+    let authors = "#quote(block: true)[a\n\n#par(justify: true)[b|]]";
+    check(
+        authors,
+        twice,
+        "#quote(block: true)[a\n\n#par(justify: true)[b]]\n\n|",
+    );
+}
+
+#[test]
+fn backspace_under_a_quote_or_a_title_across_the_page() {
+    let quote = "#quote(block: true)[Said";
+    check(
+        &format!("{quote}]\n\n|b\n\nc"),
+        backspace,
+        &format!("{quote}|b]\n\nc"),
+    );
+    let title = "#place(top, scope: \"parent\", float: true)[= A";
+    check(
+        &format!("{title}]\n\n|b"),
+        backspace,
+        &format!("{title}|]\n\nb"),
+    );
+}
+
+#[test]
+fn deleted_letters_come_back_together() {
+    let mut doc = open("one two three|");
+    for _ in 0..7 {
+        doc.backspace().unwrap();
+    }
+    assert_eq!(show(&doc), "one tw|");
+    doc.insert("x").unwrap();
+    doc.undo();
+    assert_eq!(show(&doc), "one tw|");
+    doc.undo();
+    assert_eq!(show(&doc), "one two|");
+    doc.undo();
+    assert_eq!(show(&doc), "one two three|");
+    doc.redo();
+    assert_eq!(show(&doc), "one two|");
+    let mut doc = open("one |two three");
+    for _ in 0..3 {
+        doc.delete_forward().unwrap();
+    }
+    doc.undo();
+    assert_eq!(show(&doc), "one |two three");
+    // From another place it is another step.
+    doc.delete_forward().unwrap();
+    doc.move_by(true, false);
+    doc.move_by(false, false);
+    doc.delete_forward().unwrap();
+    doc.undo();
+    assert_eq!(show(&doc), "one |wo three");
+}
+
+#[test]
+fn the_state_of_what_is_selected() {
+    let doc = open("[[- a\n- b\n\n]]End");
+    assert_eq!(doc.list_kind(), Some(ListKind::Bulleted));
+    assert_eq!(open("[[= A\n\n]]End").heading_level(), 1);
+    let twice = |d: &mut Document| {
+        d.toggle_quote().unwrap();
+        d.toggle_quote().unwrap();
+    };
+    let mut doc = open("[[a\n\nb\n\n]]End");
+    twice(&mut doc);
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+}
+
+#[test]
+fn a_list_made_titles_and_back() {
+    let mut doc = open("[[+ a\n+ b]]\n\nEnd");
+    doc.set_heading(1).unwrap();
+    assert_eq!(doc.text(), "= a\n\n= b\n\nEnd");
+    doc.set_heading(0).unwrap();
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+    let mut doc = open("[[= a\n= b]]\nEnd");
+    doc.set_heading(0).unwrap();
+    assert_eq!(doc.text(), "a\n\nb\n\nEnd");
+}
+
+#[test]
+fn a_format_ended_at_the_start_of_its_words() {
+    let ended = |d: &mut Document| {
+        d.toggle(Style::Bold).unwrap();
+        d.insert("x").unwrap();
+    };
+    check("*|b* c", ended, "x|#strong[b] c");
+    // Before them, instead, the words that are typed join them.
+    check("a |*b* c", ended, "a *x|b* c");
+    let clear = |d: &mut Document| {
+        d.clear_styles().unwrap();
+        d.insert("x").unwrap();
+    };
+    check("*|b* c", clear, "x|#strong[b] c");
+    let red = |d: &mut Document| d.set_look(&Look::Color(Some("#ff0000".into()))).unwrap();
+    let mut doc = open("see https://|a.b now");
+    red(&mut doc);
+    assert_eq!(
+        doc.text(),
+        "see #text(fill: rgb(\"#ff0000\"))[https://a.b] now"
+    );
+}
+
+#[test]
+fn backspace_right_after_enter_gives_the_words_back() {
+    for text in [
+        "one| two",
+        "= one| two",
+        "*one| two*",
+        "#text(size: 14pt)[one| two] three",
+        "#text(size: 14pt)[*one| two*] three",
+        "one |two",
+        "a\n\none| two\n\nb",
+    ] {
+        let twice = |d: &mut Document| {
+            d.enter().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+        let twice = |d: &mut Document| {
+            d.line_break().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+    }
+}
+
+#[test]
+fn clearing_a_part_of_a_word_keeps_it_selected() {
+    let mut doc = open("_w[[F]]irst_");
+    doc.set_size(20.0).unwrap();
+    doc.clear_styles().unwrap();
+    assert_eq!(doc.text(), "#emph[w]F#emph[irst]");
+    assert_eq!(&doc.text()[doc.selection().unwrap()], "F");
+}
+
+#[test]
+fn more_formats_together() {
+    let small = |d: &mut Document| {
+        d.set_size(11.0).unwrap();
+        d.insert("b").unwrap();
+    };
+    check(
+        "#text(size: 14pt, fill: red)[a|]",
+        small,
+        "#text(size: 14pt, fill: red)[a]#text(fill: red)[b|]",
+    );
+    let empty = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    let big = |words: &str| format!("#text(size: 14pt)[{words}]");
+    check(
+        &big("*a|*"),
+        empty,
+        &format!("{}\n\n~\n\n{}", big("*a*"), big("*b|*")),
+    );
+    let away = |d: &mut Document| {
+        d.enter().unwrap();
+        d.move_by(false, false);
+    };
+    check(&big("*a|*"), away, &format!("{}\n\n", big("*a|*")));
+}
+
+#[test]
+fn words_next_to_a_format_with_a_command() {
+    let left = |d: &mut Document| d.move_word(false, false);
+    let link = "a #link(\"http://x.org\")[si|te] b";
+    let start = "a |#link(\"http://x.org\")[site] b";
+    check(link, left, start);
+    let word = |d: &mut Document| d.delete_word(false).unwrap();
+    check("a #text(red)[site|] b", word, "a | b");
+    let right = |d: &mut Document| d.move_word(true, false);
+    check("a| #text(red)[b c] d", right, "a #text(red)[b| c] d");
+}
+
+#[test]
+fn delete_before_a_quote_and_at_the_end_of_the_columns() {
+    let quote = |words: &str| format!("#quote(block: true)[{words}]");
+    check(&format!("a|\n\n{}\n\nd", quote("b")), delete, "a|b\n\nd");
+    check(
+        &format!("a|\n\n{}\n\nd", quote("b\n\nc")),
+        delete,
+        &format!("a|b\n\n{}\n\nd", quote("c")),
+    );
+    check("#columns(2)[a|]\n\nb", delete, "#columns(2)[a]\n\n|b");
+    let title = "#place(top, scope: \"parent\", float: true)[= A";
+    check(
+        &format!("{title}|]\n\nb"),
+        delete,
+        &format!("{title}]\n\n|b"),
+    );
+}
+
+#[test]
+fn the_alignment_of_a_placed_title() {
+    let title = "#place(top + center, scope: \"parent\", float: true)[= T|]";
+    let doc = open(title);
+    assert_eq!(doc.alignment(), Alignment::Center);
+    check(
+        title,
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "#place(top + center, scope: \"parent\", float: true)[#align(left)[= T|]]",
+    );
+}
+
+#[test]
+fn the_edges_of_columns_and_quotes() {
+    let columns = |words: &str| format!("#columns(2)[{words}]");
+    let (left, right) = ("one|\n\n#colbreak()\n\ntwo", "one\n\n#colbreak()\n\n|two");
+    check(&columns(left), delete, &columns("one|\n\ntwo"));
+    let back = |d: &mut Document| d.backspace().unwrap();
+    check(&columns(right), back, &columns("one\n\n|two"));
+    for text in [columns("one|"), "a\n\n#quote(block: true)[b|]".to_owned()] {
+        let mut doc = open(&text);
+        assert_eq!(doc.delete_forward(), Err(Refusal::Nothing));
+        assert_eq!((show(&doc), doc.selection()), (text, None));
+    }
 }

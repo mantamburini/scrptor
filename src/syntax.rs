@@ -412,7 +412,15 @@ pub fn is_after_block(root: &LinkedNode, pos: usize) -> bool {
     let mut node = leaf;
     while let Some(n) = node {
         if n.parent_kind() == Some(SyntaxKind::Markup) {
-            return n.range().end == end && is_block_call(&n);
+            // Paragraphs in columns or across the page are not a line to go on with.
+            let columns = n.kind() == SyntaxKind::FuncCall
+                && call_name(&n).is_some_and(|name| {
+                    name == "columns" || (name == "place" && has_argument(&n, "scope"))
+                });
+            let columns = columns
+                && after(root, pos)
+                    .is_none_or(|l| l.kind().is_trivia() || l.kind() == SyntaxKind::RightBracket);
+            return n.range().end == end && (columns || is_block_call(&n));
         }
         node = n.parent().cloned();
     }
