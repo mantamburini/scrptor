@@ -4368,7 +4368,13 @@ impl Document {
         if in_code(&root, pos) || self.in_header() {
             return Err(Refusal::Code);
         }
-        if self.across_around().is_some() {
+        // The note goes at the end of the selection, wherever the caret is.
+        let across = |c: usize| {
+            let mut end = self.clone();
+            (end.caret, end.anchor) = (c, c);
+            end.across_around().is_some()
+        };
+        if across(pos) || across(self.caret) {
             return Err(Refusal::NoNotes);
         }
         let new = format!("#footnote[{}", close_call(self.text(), pos));

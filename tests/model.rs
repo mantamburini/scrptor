@@ -6484,3 +6484,13 @@ fn the_arrows_pass_the_label_of_a_paragraph() {
     check("Words| <one>\n\nNext", right, "Words <one>\n\n|Next");
     check("- Words| <one>\n- Next", right, "- Words <one>\n- |Next");
 }
+
+#[test]
+fn no_note_at_the_end_of_a_selection_in_a_title_across() {
+    let title = "One\n\n#place(top, scope: \"parent\", float: true)[Title]\n\nEnd";
+    let mut doc = Document::new(title);
+    doc.set_caret(title.find("itle").unwrap(), false);
+    doc.set_caret(1, true);
+    assert_eq!(doc.footnote(), Err(Refusal::NoNotes));
+    assert_eq!(doc.text(), title);
+}
