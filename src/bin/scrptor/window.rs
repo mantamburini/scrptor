@@ -403,15 +403,22 @@ impl Editor {
             .hexpand(true)
             .halign(gtk::Align::Start)
             .build();
-        // What comes after a warning is not one. A screen reader says it aloud.
-        status.connect_label_notify(|status| {
-            status.remove_css_class("notice");
-            say(status, &status.text());
-        });
         let counts = gtk::Label::builder()
             .margin_end(12)
             .css_classes(["caption", "numeric"])
             .build();
+        // What comes after a warning is not one. A screen reader says it aloud.
+        let beside = counts.clone();
+        status.connect_label_notify(move |status| {
+            status.remove_css_class("notice");
+            let text = status.text();
+            say(status, &text);
+            // Where it is cut, all of it is under the pointer; in a narrow window it takes
+            // the place of the counts, or there would be nothing of it to read.
+            status.set_tooltip_text(Some(&*text).filter(|text| !text.is_empty()));
+            let width = status.root().map_or(0, |window| window.width());
+            beside.set_visible(text.is_empty() || width == 0 || width >= 720);
+        });
         let bottom = gtk::Box::builder().css_classes(["status"]).build();
         bottom.append(&status);
         bottom.append(&counts);

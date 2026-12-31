@@ -1332,6 +1332,16 @@ def narrow_menus(session: Session) -> None:
                 session.key("Control_L", "s")
                 time.sleep(0.6)
                 assert document.read_text().strip() == "*ZY*", repr(document.read_text())
+                # To be looked at: the buttons that were out of the window.
+                session.key("Control_L", "h")
+                time.sleep(0.8)
+                session.picture(program, f"97-find-{width}.png")
+                session.key("Escape")
+                time.sleep(0.4)
+                session.key("Control_L", "Shift_L", "t")
+                time.sleep(1.5)
+                session.picture(program, f"97-templates-{width}.png")
+                session.key("Escape")
             finally:
                 program.terminate()
                 program.wait(5)

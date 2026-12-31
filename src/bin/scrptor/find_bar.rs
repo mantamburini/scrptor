@@ -48,7 +48,8 @@ impl FindBar {
         let find = gtk::SearchEntry::builder()
             .placeholder_text(tr("find-placeholder"))
             .search_delay(100)
-            .width_chars(28)
+            .width_chars(10)
+            .max_width_chars(28)
             .build();
         let count = gtk::Label::builder()
             .css_classes(["dim-label", "numeric"])
@@ -60,7 +61,8 @@ impl FindBar {
         here.set_visible(false);
         let replace = gtk::Entry::builder()
             .placeholder_text(tr("replace-placeholder"))
-            .width_chars(24)
+            .width_chars(10)
+            .max_width_chars(28)
             .build();
         // One above the other, as wide as each other.
         let texts = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
