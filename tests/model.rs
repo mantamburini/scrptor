@@ -6469,3 +6469,10 @@ fn justified_lines_of_all_the_text_go_back_to_the_left() {
     doc.set_alignment(Alignment::Justified).unwrap();
     assert_eq!(doc.shared_alignment(), Some(Alignment::Justified));
 }
+
+#[test]
+fn the_arrows_pass_the_break_at_the_end_of_a_term() {
+    check("/ Term \\ |: words", right, "/ Term \\ : w|ords");
+    check("/ Term \\ : |words", left, "/ Term |\\ : words");
+    check("/ Term|: words", right, "/ Term: |words");
+}

@@ -541,8 +541,19 @@ impl Document {
 
     /// The caret position after (or before) the current one.
     pub fn neighbour(&self, forward: bool) -> usize {
+        // After a break that ends a term the caret is already seen before the first word
+        // of the description.
+        let root = LinkedNode::new(self.source.root());
+        let same_place = |end: usize, start: usize| {
+            self.text()[end..start].trim_end_matches(' ') == ":"
+                && after(&root, end).is_some_and(|l| is_term_colon(&l))
+                && before_blank(&root, end).is_some_and(|l| l.kind() == SyntaxKind::Linebreak)
+        };
         if forward {
-            let next = self.step_right(self.caret);
+            let mut next = self.step_right(self.caret);
+            if self.caret < next && same_place(self.caret, next) {
+                next = self.step_right(next);
+            }
             // Nothing on the page is after the columns that end the text.
             let last = next > self.caret && self.text()[next..].trim().is_empty();
             let columns = last.then(|| self.call_around("columns")).flatten();
@@ -551,7 +562,11 @@ impl Document {
                 _ => next,
             }
         } else {
-            self.step_left(self.caret)
+            let next = self.step_left(self.caret);
+            match next < self.caret && same_place(next, self.caret) {
+                true => self.step_left(next),
+                false => next,
+            }
         }
     }
 
