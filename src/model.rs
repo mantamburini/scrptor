@@ -5630,7 +5630,7 @@ impl Document {
                     d.caret
                 };
                 d.commit(vec![edit], Some(caret), false)?;
-                (d.caret, d.anchor) = (caret, caret);
+                d.leave_link();
             }
             Ok(())
         })

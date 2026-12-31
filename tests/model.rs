@@ -6402,6 +6402,19 @@ fn right_stays_at_the_end_of_columns_that_end_the_text() {
     check(from, right, "#columns(2)[\n  One\n]\n\n|Two");
 }
 
+
+#[test]
+fn a_reference_leaves_the_caret_after_it() {
+    let mut doc = open("= #strong[T• a]\n\nSee | now");
+    let place = doc.places()[0].clone();
+    doc.insert_reference(&place).unwrap();
+    assert!(
+        doc.text()[..doc.caret()].ends_with("See #link(<t-a>)[T• a]"),
+        "{}",
+        show(&doc)
+    );
+}
+
 #[test]
 fn justified_lines_of_all_the_text_go_back_to_the_left() {
     // Also with a list, a table or a box, which do not take the command around them.
