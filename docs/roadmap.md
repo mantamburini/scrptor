@@ -38,7 +38,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 ## Status
 
-- **Version:** 0.2.0, of 31 December 2026, on [GitHub](https://github.com/mantamburini/scrptor)
+- **Version:** 0.2.1, of 31 December 2026, on [GitHub](https://github.com/mantamburini/scrptor)
 - **Now:** what people report, then what is still open in [version 0.2.0](#version-020)
 - **Next item:** the points open in 1.1, then 5.4, the packages
 

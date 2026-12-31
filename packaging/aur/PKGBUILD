@@ -1,7 +1,7 @@
 # Maintainer: mantamburini
 
 pkgname=scrptor
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Word processor that shows the typeset page and writes plain Typst files'
 arch=(x86_64 aarch64)

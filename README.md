@@ -2,7 +2,7 @@
 
 A word processor for Linux whose documents are plain [Typst](https://typst.app) files. You write on the page as it will be printed, with the menus and the keys of Word; what is saved is a `.typ` file that any other program can open.
 
-![Version](https://img.shields.io/badge/version-0.2.0-orange) ![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) [![Code written by AI](https://img.shields.io/badge/code-written%20by%20AI-8a3ffc)](docs/how-it-was-made.md)
+![Version](https://img.shields.io/badge/version-0.2.1-orange) ![Rust](https://img.shields.io/badge/Rust-%E2%89%A51.92-orange?logo=rust) ![Typst](https://img.shields.io/badge/Typst-0.15.1-239DAD) ![GTK](https://img.shields.io/badge/GTK-4-4A90D9?logo=gtk) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE) [![Code written by AI](https://img.shields.io/badge/code-written%20by%20AI-8a3ffc)](docs/how-it-was-made.md)
 
 > [!IMPORTANT]
 > **All of the code and the documentation were written by an AI**, Claude by Anthropic. A person directed the work and tried the program, and did not write a line of it. How it was done and how it is checked: [How it was made](docs/how-it-was-made.md).
@@ -11,7 +11,7 @@ A word processor for Linux whose documents are plain [Typst](https://typst.app) 
 
 ## State
 
-Version 0.2.0, for Linux only. The program is young and defects are still found every day. It keeps a safety copy of what is not saved, but keep your own copy of the documents that matter. What is missing or does not work is in [Limitations](docs/limitations.md), what comes next in the [Roadmap](docs/roadmap.md).
+Version 0.2.1, for Linux only. The program is young and defects are still found every day. It keeps a safety copy of what is not saved, but keep your own copy of the documents that matter. What is missing or does not work is in [Limitations](docs/limitations.md), what comes next in the [Roadmap](docs/roadmap.md).
 
 ## What it does
 

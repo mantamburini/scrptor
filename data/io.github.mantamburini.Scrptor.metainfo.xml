@@ -49,31 +49,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A document on the page, with its outline</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/window.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/window.png</image>
     </screenshot>
     <screenshot>
       <caption>The panel with the Typst code of the document</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/code.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/code.png</image>
     </screenshot>
     <screenshot>
       <caption>A folder with a book, its files and its outline</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/folder.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/folder.png</image>
     </screenshot>
     <screenshot>
       <caption>A formula, seen on the page while it is written</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/formula.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/formula.png</image>
     </screenshot>
     <screenshot>
       <caption>The size of a new table, chosen from squares</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/table.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/table.png</image>
     </screenshot>
     <screenshot>
       <caption>The templates for a new document</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/templates.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/templates.png</image>
     </screenshot>
     <screenshot>
       <caption>The dark theme</caption>
-      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.0/docs/images/dark.png</image>
+      <image type="source" width="1100" height="1000">https://raw.githubusercontent.com/mantamburini/scrptor/v0.2.1/docs/images/dark.png</image>
     </screenshot>
   </screenshots>
 
@@ -85,8 +85,14 @@
   </recommends>
 
   <releases>
+    <release version="0.2.1" date="2026-12-31">
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.1/CHANGELOG.md</url>
+      <description>
+        <p>Repairs. With a folder open, a file taken away by another program no longer goes away from the window too.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-31">
-      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.1/CHANGELOG.md</url>
       <description>
         <p>Books in more files, folders, and many repairs in how one writes.</p>
         <ul>
@@ -99,7 +105,7 @@
       </description>
     </release>
     <release version="0.1.0" date="2026-12-30">
-      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.0/CHANGELOG.md</url>
+      <url type="details">https://github.com/mantamburini/scrptor/blob/v0.2.1/CHANGELOG.md</url>
       <description>
         <p>First version, for Linux, in English and Italian.</p>
         <ul>

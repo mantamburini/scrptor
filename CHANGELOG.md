@@ -1,7 +1,10 @@
 # Changelog
 
-## Next version
+## 0.2.1 (31 December 2026)
 
+Repairs. The first is the reason of this version:
+
+- **A text could be lost.** With a folder open, if another program deleted the file in the window when there was nothing left to save, going to another file took the text away without a question. Now the window says so at once, asks before leaving it, and saving writes the file again, also when its folder went away.
 - The down arrow no longer stops for ever at a heading with a link in it, when there is a table of contents.
 - Bold on words that are bold in part no longer takes it away from some of them.
 - Justify no longer hides a box that is among the words of a paragraph.
@@ -19,7 +22,7 @@
 - With more cells selected the toolbar shows their alignment.
 - **Long documents and books.** The first letter after going to another place or to another chapter is seen at once: it took up to half a second. A page far away, as after Ctrl+End, is no longer white while the document is laid out again.
 - **Tables.** The border of a column stops at the longest word of the column that gets narrower: words no longer stick out of it.
-- **Folders.** A file that was open before keeps its place in the panel, and its caret, when it gets another name. If another program takes away the file that is open, the window says so at once, and saving writes it again also when its folder went away.
+- **Folders.** A file that was open before keeps its place in the panel, and its caret, when it gets another name.
 
 ## 0.2.0 (31 December 2026)
 

@@ -1,6 +1,6 @@
 # Packaging
 
-What the packages of Scrptor contain and what is still open. How to build them is in [packaging/README.md](../packaging/README.md). None is published yet: the package for the AUR and a `.flatpak` file on the page of the releases come after version 0.2.0.
+What the packages of Scrptor contain and what is still open. How to build them is in [packaging/README.md](../packaging/README.md). None is published yet: the package for the AUR and a `.flatpak` file on the page of the releases come later.
 
 | File | Purpose |
 | --- | --- |

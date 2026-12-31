@@ -1,6 +1,6 @@
 pkgbase = scrptor
 	pkgdesc = Word processor that shows the typeset page and writes plain Typst files
-	pkgver = 0.2.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/mantamburini/scrptor
 	arch = x86_64
@@ -21,7 +21,7 @@ pkgbase = scrptor
 	optdepends = hunspell-en_us: spell checking in English
 	optdepends = hunspell-it: spell checking in Italian
 	options = !debug
-	source = git+https://github.com/mantamburini/scrptor.git#tag=v0.2.0
+	source = git+https://github.com/mantamburini/scrptor.git#tag=v0.2.1
 	b2sums = SKIP
 
 pkgname = scrptor
