@@ -40,7 +40,7 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 - **Version:** 0.2.0, of 31 December 2026, on [GitHub](https://github.com/mantamburini/scrptor)
 - **Now:** what people report, then what is still open in [version 0.2.0](#version-020)
-- **Next item:** 5.4, the packages
+- **Next item:** the points open in 1.1, then 5.4, the packages
 
 ## Version 0.2.0
 
@@ -67,6 +67,13 @@ Leads to version 0.1: a simple text can be written from start to end without ope
   Known and still open:
 
   - A note pasted in a text across the page is accepted, and Typst loses its words; one inserted from the menu is refused.
+  - A click under a text in columns that ends the document goes out of the columns: it should stay inside.
+  - An empty `.typ` file opened by the Italian program is checked as English: it should be treated as a new document.
+  - Pasted plain lines that begin with `-` or `1)` stay text: two or more in a row should become a list.
+  - Three clicks and Cut on an item leave an empty item.
+  - "The table" before a reference gives "the table Table 1": the list of references should show what is going to be read.
+  - Undo and Redo are never grey.
+  - Cut and paste of a selection that ends at a table of contents joins two paragraphs; Heading 1 on an empty second line of an item goes wrong; Undo after two deletions in a cell is not exact (random tests, seeds 1503, 1406, 1407).
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
