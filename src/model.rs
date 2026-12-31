@@ -359,10 +359,17 @@ impl Document {
     fn drop_empty_wrapper(&mut self, target: usize) -> usize {
         let root = LinkedNode::new(self.source.root());
         let raw = self.raw().filter(|raw| !raw.block && raw.inner.is_empty());
-        let empty = wrappers_at(&root, self.caret)
-            .into_iter()
-            .find(|w| w.inner.is_empty() && self.is_format(w))
-            .map(|w| w.outer);
+        // With all those around that have nothing else in them.
+        let mut empty = None;
+        for w in wrappers_at(&root, self.caret) {
+            let nothing = match &empty {
+                Some(inner) => w.inner == *inner,
+                None => w.inner.is_empty(),
+            };
+            if nothing && self.is_format(&w) {
+                empty = Some(w.outer);
+            }
+        }
         let Some(empty) = raw.map(|raw| raw.outer).or(empty) else {
             return target;
         };
@@ -578,6 +585,7 @@ impl Document {
     }
 
     fn next_word(&self, forward: bool) -> usize {
+        let root = LinkedNode::new(self.source.root());
         let mut pos = self.caret;
         let mut seen = false;
         loop {
@@ -590,7 +598,15 @@ impl Document {
                 break;
             }
             let (a, b) = (pos.min(next), pos.max(next));
-            let wordy = self.text()[a..b].chars().any(char::is_alphanumeric);
+            // Not the letters of the command of a format or of a link.
+            let hidden: Vec<_> = [a, b]
+                .iter()
+                .flat_map(|at| wrappers_at(&root, *at))
+                .flat_map(|w| [w.outer.start..w.inner.start, w.inner.end..w.outer.end])
+                .collect();
+            let wordy = self.text()[a..b]
+                .char_indices()
+                .any(|(i, c)| c.is_alphanumeric() && !hidden.iter().any(|h| h.contains(&(a + i))));
             if seen && !wordy {
                 break;
             }
@@ -1938,11 +1954,46 @@ impl Document {
     /// Backspace.
     pub fn backspace(&mut self) -> Outcome {
         if self.selection().is_none()
-            && let Some(outcome) = self.join_block_above()
+            && let Some(outcome) = self.take_back_break().or_else(|| self.join_block_above())
         {
             return outcome;
         }
         self.backspace_one()
+    }
+
+    /// Right after Enter or Shift+Enter, Backspace gives back the words as they were, with
+    /// the space that was between them.
+    fn take_back_break(&mut self) -> Option<Outcome> {
+        let last = self.undo.last()?;
+        let place = last.before.0;
+        let is_break = last.new.contains('\n') || last.new.starts_with([' ', '\\']);
+        // The formats of the words are closed and opened again.
+        let formats = last.new.split_once("\n\n").is_some_and(|(close, open)| {
+            let close = close.trim_start_matches([']', '*', '_', ' ']);
+            close.is_empty() && open.starts_with('#') && open.ends_with(['[', '*', '_'])
+        });
+        if last.after != (self.caret, self.caret)
+            || last.before.1 != place
+            || !last.old.trim().is_empty()
+            || last.old.contains('\n')
+            || !is_break
+            || last.new.contains(char::is_alphanumeric) && !formats
+            || last.new.trim().is_empty() && !last.new.contains('\n')
+        {
+            return None;
+        }
+        let end = last.start + last.new.len();
+        let root = LinkedNode::new(self.source.root());
+        let marker = before(&root, end).and_then(|l| match is_marker(l.kind()) {
+            true => Some(l),
+            false => marker_before(&root, &l),
+        });
+        // An item becomes a paragraph first.
+        if marker.is_some_and(|m| m.kind() != SyntaxKind::HeadingMarker) {
+            return None;
+        }
+        let edit = Edit::new(last.start..end, last.old.clone());
+        Some(self.commit(vec![edit], Some(place), false))
     }
 
     fn backspace_one(&mut self) -> Outcome {
@@ -2105,6 +2156,59 @@ impl Document {
         self.select_code(pos)
     }
 
+    /// Delete at the end of a paragraph over a quote takes in its first one. From the end of
+    /// text in columns or across the page the caret goes to the paragraph that follows.
+    fn join_block_below(&mut self) -> Option<Outcome> {
+        let text = self.text();
+        let origin = self.caret;
+        for name in ["columns", "place"] {
+            let Some((call, content)) = self.call_around(name) else {
+                continue;
+            };
+            let place = name == "place" && !text[call.start..content.start].contains("scope");
+            let below = text[call.end..].trim_start();
+            let start = text.len() - below.len();
+            if place || !text[origin..content.end].trim().is_empty() || below.is_empty() {
+                continue;
+            }
+            if text[call.end..start].contains('\n') {
+                self.set_caret(start, false);
+                return Some(Ok(()));
+            }
+        }
+        let root = LinkedNode::new(self.source.root());
+        let mut end = origin;
+        while let Some(w) = closed_at(&root, end) {
+            end = w.outer.end;
+        }
+        let start = end + text[end..].len() - text[end..].trim_start().len();
+        if !text[end..start].contains("\n\n")
+            || !text[start..].starts_with("#quote(")
+            || empty_line(&root, origin).is_some()
+        {
+            return None;
+        }
+        let call = after(&root, start + 1).and_then(|l| ancestor_call(&l, start + 1))?;
+        let content = body(&call)?;
+        let found = blocks(text, &content, &(content.offset()..content.range().end));
+        let first = found.first().filter(|b| !b.marked)?;
+        if self.stands_alone(&root, first) {
+            return None;
+        }
+        let words = text[first.start..first.end].to_owned();
+        let edits = match found.get(1) {
+            Some(next) => vec![
+                Edit::new(origin..origin, words),
+                Edit::new(first.start..next.start, ""),
+            ],
+            None => vec![
+                Edit::new(origin..origin, words),
+                Edit::new(end..call.range().end, ""),
+            ],
+        };
+        Some(self.commit(edits, Some(origin), false))
+    }
+
     /// The paragraph under a quote joins it, as Delete does from its end. Text in columns
     /// or across the page is not selected as an object, where Backspace pressed again would
     /// take it away: the caret goes to its end.
@@ -2214,8 +2318,9 @@ impl Document {
             .filter_map(|leaf| code_around(&leaf))
             .find(|c| c.start == pos || c.end == pos)
             .ok_or(Refusal::Code)?;
-        // A page break is only a sign between two paragraphs.
-        if self.text()[code.clone()].starts_with("#pagebreak(") {
+        // A page or column break is only a sign between two paragraphs.
+        let sign = &self.text()[code.clone()];
+        if sign.starts_with("#pagebreak(") || sign.starts_with("#colbreak(") {
             return self.remove_page_break(code);
         }
         let hash = usize::from(self.text()[code.start..].starts_with('#'));
@@ -2268,6 +2373,9 @@ impl Document {
         if let Some(colon) = colon {
             self.set_caret(skip_spaces(self.text(), colon + 1), false);
             return Ok(());
+        }
+        if let Some(outcome) = self.join_block_below() {
+            return outcome;
         }
         let origin = self.caret;
         let mut next = self.neighbour(true);
@@ -2421,7 +2529,11 @@ impl Document {
         }
         self.caret = next;
         self.anchor = next;
-        let result = self.backspace_one();
+        let mut result = self.backspace_one();
+        // From the end of the words of a block there is nothing to delete after them.
+        if self.selection().is_some_and(|s| s.start < origin) {
+            result = Err(Refusal::Nothing);
+        }
         if result.is_err() {
             self.caret = origin;
             self.anchor = origin;
@@ -3600,7 +3712,7 @@ impl Document {
                 .last();
             let given = rule.or_else(|| match call_name(&below).as_deref() {
                 _ if below.kind() != SyntaxKind::FuncCall => None,
-                Some("align") => {
+                Some("align" | "place") => {
                     let args = below.children().next_back()?;
                     let mut codes = arguments(&args).map(|a| across(&self.text()[a.range()]));
                     codes.find_map(|a| a)

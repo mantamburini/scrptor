@@ -5989,3 +5989,121 @@ fn beside_columns_and_quotes_it_is_the_paragraph_next_to_the_caret() {
     assert_eq!(open(first).heading_level(), 2);
     assert_eq!(open(&last("==")).heading_level(), 2);
 }
+
+#[test]
+fn backspace_right_after_enter_gives_the_words_back() {
+    for text in [
+        "one| two",
+        "= one| two",
+        "*one| two*",
+        "#text(size: 14pt)[one| two] three",
+        "#text(size: 14pt)[*one| two*] three",
+        "one |two",
+        "a\n\none| two\n\nb",
+    ] {
+        let twice = |d: &mut Document| {
+            d.enter().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+        let twice = |d: &mut Document| {
+            d.line_break().unwrap();
+            d.backspace().unwrap();
+        };
+        check(text, twice, text);
+    }
+}
+
+#[test]
+fn clearing_a_part_of_a_word_keeps_it_selected() {
+    let mut doc = open("_w[[F]]irst_");
+    doc.set_size(20.0).unwrap();
+    doc.clear_styles().unwrap();
+    assert_eq!(doc.text(), "#emph[w]F#emph[irst]");
+    assert_eq!(&doc.text()[doc.selection().unwrap()], "F");
+}
+
+#[test]
+fn more_formats_together() {
+    let small = |d: &mut Document| {
+        d.set_size(11.0).unwrap();
+        d.insert("b").unwrap();
+    };
+    check(
+        "#text(size: 14pt, fill: red)[a|]",
+        small,
+        "#text(size: 14pt, fill: red)[a]#text(fill: red)[b|]",
+    );
+    let empty = |d: &mut Document| {
+        d.enter().unwrap();
+        d.enter().unwrap();
+        d.insert("b").unwrap();
+    };
+    let big = |words: &str| format!("#text(size: 14pt)[{words}]");
+    check(
+        &big("*a|*"),
+        empty,
+        &format!("{}\n\n~\n\n{}", big("*a*"), big("*b|*")),
+    );
+    let away = |d: &mut Document| {
+        d.enter().unwrap();
+        d.move_by(false, false);
+    };
+    check(&big("*a|*"), away, &format!("{}\n\n", big("*a|*")));
+}
+
+#[test]
+fn words_next_to_a_format_with_a_command() {
+    let left = |d: &mut Document| d.move_word(false, false);
+    let link = "a #link(\"http://x.org\")[si|te] b";
+    let start = "a |#link(\"http://x.org\")[site] b";
+    check(link, left, start);
+    let word = |d: &mut Document| d.delete_word(false).unwrap();
+    check("a #text(red)[site|] b", word, "a | b");
+    let right = |d: &mut Document| d.move_word(true, false);
+    check("a| #text(red)[b c] d", right, "a #text(red)[b| c] d");
+}
+
+#[test]
+fn delete_before_a_quote_and_at_the_end_of_the_columns() {
+    let quote = |words: &str| format!("#quote(block: true)[{words}]");
+    check(&format!("a|\n\n{}\n\nd", quote("b")), delete, "a|b\n\nd");
+    check(
+        &format!("a|\n\n{}\n\nd", quote("b\n\nc")),
+        delete,
+        &format!("a|b\n\n{}\n\nd", quote("c")),
+    );
+    check("#columns(2)[a|]\n\nb", delete, "#columns(2)[a]\n\n|b");
+    let title = "#place(top, scope: \"parent\", float: true)[= A";
+    check(
+        &format!("{title}|]\n\nb"),
+        delete,
+        &format!("{title}]\n\n|b"),
+    );
+}
+
+#[test]
+fn the_alignment_of_a_placed_title() {
+    let title = "#place(top + center, scope: \"parent\", float: true)[= T|]";
+    let doc = open(title);
+    assert_eq!(doc.alignment(), Alignment::Center);
+    check(
+        title,
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "#place(top + center, scope: \"parent\", float: true)[#align(left)[= T|]]",
+    );
+}
+
+#[test]
+fn the_edges_of_columns_and_quotes() {
+    let columns = |words: &str| format!("#columns(2)[{words}]");
+    let (left, right) = ("one|\n\n#colbreak()\n\ntwo", "one\n\n#colbreak()\n\n|two");
+    check(&columns(left), delete, &columns("one|\n\ntwo"));
+    let back = |d: &mut Document| d.backspace().unwrap();
+    check(&columns(right), back, &columns("one\n\n|two"));
+    for text in [columns("one|"), "a\n\n#quote(block: true)[b|]".to_owned()] {
+        let mut doc = open(&text);
+        assert_eq!(doc.delete_forward(), Err(Refusal::Nothing));
+        assert_eq!((show(&doc), doc.selection()), (text, None));
+    }
+}
