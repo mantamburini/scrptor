@@ -10,6 +10,7 @@ use gtk::{gdk, gio, glib};
 use scrptor::universe::{self, Package, Piece};
 
 use crate::i18n::{tr, tr_with};
+use crate::plain_words::plain;
 
 /// The categories of the packages, with their labels.
 const CATEGORIES: [(&str, &str); 19] = [
@@ -436,7 +437,7 @@ impl Universe {
                 }
                 Err(error) => {
                     this.problem
-                        .set_description(Some(&glib::markup_escape_text(&error)));
+                        .set_description(Some(&glib::markup_escape_text(&plain(&error))));
                     this.pages.set_visible_child_name("problem");
                     return;
                 }

@@ -34,12 +34,13 @@ use scrptor::universe::obtain;
 use crate::code_panel::CodePanel;
 use crate::find_bar::FindBar;
 use crate::gallery;
-use crate::i18n::{document_language, tr, tr_in, tr_with};
+use crate::i18n::{document_language, number, tr, tr_in, tr_with};
 use crate::menus;
-use crate::on_disk::{OnDisk, State, Unwritten};
+use crate::on_disk::{OnDisk, State, Unwritten, words};
 use crate::outline::Outline;
 use crate::page_view::PageView;
 use crate::picker::pick;
+use crate::plain_words::plain;
 use crate::project_panel::ProjectPanel;
 use crate::setup;
 use crate::small_menus::Menus;
@@ -893,7 +894,7 @@ impl Editor {
                 self.failed.set(false);
                 if version == self.version.get() {
                     if let Some(message) = &problem {
-                        self.warn(&tr_with("status-problem", "message", message));
+                        self.warn(&tr_with("status-problem", "message", &plain(message)));
                         self.code.show_error(Some(message));
                     } else {
                         self.status.set_text(&self.book.said.take());
@@ -920,7 +921,7 @@ impl Editor {
                     self.failed.set(true);
                     self.view.tell(false);
                     self.pending.borrow_mut().clear();
-                    self.warn(&tr_with("status-error", "message", &message));
+                    self.warn(&tr_with("status-error", "message", &plain(&message)));
                     self.code.show_error(Some(&message));
                 }
             }
@@ -1076,7 +1077,7 @@ impl Editor {
         if self.size.focus_child().is_none() {
             // One decimal at most: headings have sizes such as 15.399.
             let size = doc.size().map(|size| (size * 10.0).round() / 10.0);
-            let text = size.map_or(String::new(), |size| size.to_string());
+            let text = size.map_or(String::new(), |size| number(&size.to_string()));
             if self.size.text() != text {
                 self.size.set_text(&text);
             }
@@ -1427,7 +1428,7 @@ impl Editor {
         let speller = self.speller.borrow().1.clone();
         if let (Some(word), Some(speller)) = (word, speller) {
             if let Err(error) = speller.add(&word) {
-                self.alert(&tr("spelling-not-kept"), &error.to_string());
+                self.alert(&tr("spelling-not-kept"), &words(&error));
             }
             self.misspelled_elsewhere.take();
             self.check_spelling();
@@ -2635,7 +2636,7 @@ impl Editor {
         let folder = document.parent().unwrap_or(std::path::Path::new("."));
         let entries = match read_bibliography(&folder.join(path.trim_start_matches('/'))) {
             Ok(entries) => entries,
-            Err(error) => return self.alert(&tr("citation-failed"), &error),
+            Err(error) => return self.alert(&tr("citation-failed"), &plain(&error)),
         };
         let items: Vec<_> = entries
             .iter()
@@ -2677,7 +2678,7 @@ impl Editor {
         match images::link(document, &file.path()?, "") {
             Ok(path) => Some(path),
             Err(error) => {
-                self.alert(&tr("citation-failed"), &error.to_string());
+                self.alert(&tr("citation-failed"), &words(&error));
                 None
             }
         }
@@ -2717,7 +2718,10 @@ impl Editor {
             .active(true)
             .build();
         group.add(&figure);
-        let caption = adw::EntryRow::builder().title(tr("image-caption")).build();
+        let caption = adw::EntryRow::builder()
+            .title(tr("image-caption"))
+            .activates_default(true)
+            .build();
         group.add(&caption);
         figure
             .bind_property("active", &caption, "sensitive")
@@ -2732,6 +2736,7 @@ impl Editor {
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("apply"));
         dialog.set_close_response("cancel");
+        dialog.set_focus(Some(&columns));
         if dialog.choose_future(Some(&self.window)).await == "apply" {
             rows.update();
             columns.update();
@@ -2956,7 +2961,7 @@ impl Editor {
         let path = known.map_or_else(|| images::link(&document, image, images::FOLDER), Ok);
         match path {
             Ok(path) => self.edit(|d| d.insert_image(&path, width, &caption.text())),
-            Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
+            Err(error) => self.alert(&tr("image-failed"), &words(&error)),
         }
     }
 
@@ -2972,7 +2977,7 @@ impl Editor {
             &texture.save_to_png_bytes(),
         ) {
             Ok(path) => self.edit(|d| d.insert_image(&path, 80.0, "")),
-            Err(error) => self.alert(&tr("image-failed"), &error.to_string()),
+            Err(error) => self.alert(&tr("image-failed"), &words(&error)),
         }
     }
 
@@ -3002,7 +3007,10 @@ impl Editor {
         dialog.set_extra_child(Some(&rows));
         dialog.add_responses(&[
             ("cancel", &tr("answer-cancel")),
-            ("apply", &tr("link-apply")),
+            (
+                "apply",
+                &tr(caption.map_or("link-apply", |_| "table-insert")),
+            ),
         ]);
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("apply"));
@@ -3090,7 +3098,8 @@ impl Editor {
         if !is_new {
             dialog.add_response("remove", &tr("link-remove"));
         }
-        dialog.add_response("apply", &tr("link-apply"));
+        let apply = if is_new { "table-insert" } else { "link-apply" };
+        dialog.add_response("apply", &tr(apply));
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("apply"));
         dialog.set_close_response("cancel");
@@ -3777,7 +3786,7 @@ impl Editor {
                     let name = folder.file_name().unwrap_or_default().to_string_lossy();
                     tr_with("template-book-exists", "name", &name)
                 } else {
-                    error.to_string()
+                    words(&error)
                 };
                 self.alert(&tr("universe-failed"), &reason);
                 None
@@ -3807,7 +3816,7 @@ impl Editor {
         match made.unwrap_or_else(|_| Err(String::new())) {
             Ok(path) => Some(path),
             Err(error) => {
-                self.alert(&tr("universe-failed"), &error);
+                self.alert(&tr("universe-failed"), &plain(&error));
                 None
             }
         }
@@ -3824,7 +3833,7 @@ impl Editor {
         let got = gio::spawn_blocking(move || obtain(&package)).await;
         self.status.set_text("");
         if let Err(error) = got.unwrap_or_else(|_| Err(String::new())) {
-            self.alert(&tr("package-failed"), &error);
+            self.alert(&tr("package-failed"), &plain(&error));
             return;
         }
         let group = self.document.borrow_mut().start_group();
@@ -3894,7 +3903,7 @@ impl Editor {
         match answer.recv().await {
             Ok(Ok(pdf)) => Some(pdf),
             Ok(Err(message)) => {
-                self.alert(&tr("pdf-failed"), &message);
+                self.alert(&tr("pdf-failed"), &plain(&message));
                 None
             }
             Err(_) => None,

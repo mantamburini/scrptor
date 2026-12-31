@@ -13,6 +13,7 @@ mod on_disk;
 mod outline;
 mod page_view;
 mod picker;
+mod plain_words;
 mod project_panel;
 mod setup;
 mod small_menus;

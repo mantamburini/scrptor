@@ -105,7 +105,7 @@ impl Editor {
             match read_bibliography(path) {
                 Ok(more) => entries.extend(more),
                 Err(error) => {
-                    let error = format!("{}\n{error}", self.short(path));
+                    let error = format!("{}\n{}", self.short(path), plain(&error));
                     return self.alert(&tr("citation-failed"), &error);
                 }
             }
@@ -177,7 +177,7 @@ impl Editor {
                 true
             }
             Some(Err(message)) => {
-                self.warn(&tr_with("status-error", "message", &message));
+                self.warn(&tr_with("status-error", "message", &plain(&message)));
                 false
             }
             None => false,
@@ -238,7 +238,7 @@ impl Editor {
         let made = file.parent().map_or(Ok(()), std::fs::create_dir_all);
         let made = made.and_then(|()| std::fs::File::create_new(&file));
         if let Err(error) = made.and_then(|mut new| new.write_all(text.as_bytes())) {
-            return self.alert(&tr("save-failed"), &error.to_string());
+            return self.alert(&tr("save-failed"), &words(&error));
         }
         if self.structure(|project| project.add_after(index, &file)) {
             self.go_to(&file, text.len(), None);

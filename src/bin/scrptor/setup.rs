@@ -9,7 +9,7 @@ use scrptor::engine::font_families;
 use scrptor::model::{Look, Looks};
 use scrptor::settings::{self, Margins, NUMBER_PLACES, Setting, Settings};
 
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{number, tr, tr_with};
 
 /// What applies a change to the document.
 type Apply = Rc<dyn Fn(Setting)>;
@@ -367,7 +367,9 @@ pub fn dialog(
 
     let paper = choice(
         &tr("setup-paper"),
-        pairs(&PAPERS),
+        PAPERS
+            .map(|(value, label)| (value.to_owned(), number(label)))
+            .to_vec(),
         settings.paper.as_deref(),
         send(Setting::Paper),
     );
@@ -608,7 +610,7 @@ pub fn dialog(
     around.add(&edges);
     let dialog = adw::PreferencesDialog::builder()
         .title(tr("setup-title"))
-        .content_width(600)
+        .content_width(680)
         .build();
     for page in [&page, &text, &titles, &around] {
         if let Some(file) = file {
