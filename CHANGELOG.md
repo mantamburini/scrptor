@@ -6,6 +6,7 @@
 - Bold on words that are bold in part no longer takes it away from some of them.
 - Justify no longer hides a box that is among the words of a paragraph.
 - An address typed in front of a hidden comment no longer puts the comment on the page.
+- Right after a table or a formula on its line moves at the first press.
 
 ## 0.2.0 (31 December 2026)
 

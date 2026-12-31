@@ -6580,3 +6580,11 @@ fn what_is_typed_before_a_comment_goes_after_it() {
         "a\n\n// x\nhttp://c.d |b",
     );
 }
+
+#[test]
+fn the_arrows_beside_a_table_with_words_on_its_line() {
+    check("#table([a])| bc", right, "#table([a]) b|c");
+    check("$ x $| bc", right, "$ x $ b|c");
+    check("#table([a]) |bc", left, "#table([a|]) bc");
+    check("a\n\n$ x $ |bc", left, "a\n\n|$ x $ bc");
+}

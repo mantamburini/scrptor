@@ -1053,6 +1053,16 @@ impl Document {
             Some(line) => line.end,
             None => from,
         };
+        // Words that go on after a table or a formula are on a line of their own: the caret
+        // is seen before them already.
+        if ends_alone(&root, pos)
+            && let Some(space) = after(&root, pos).filter(|l| l.kind() == SyntaxKind::Space)
+        {
+            let words = skip_markers(&root, space.range().end);
+            if after(&root, words).as_ref().is_some_and(is_textual) {
+                pos = words;
+            }
+        }
         // Where the code we are in is seen from: inside it, once entered.
         let mut origin = from;
         loop {
@@ -1323,6 +1333,11 @@ impl Document {
                             continue;
                         }
                         return pos;
+                    }
+                    // Seen in the same place as the end of the table or formula above.
+                    if ends_alone(&root, start) {
+                        pos = start;
+                        continue;
                     }
                     return start;
                 }
@@ -10955,6 +10970,16 @@ fn look_call<'a>(
     let call = children.find(|c| range.start < c.offset())?;
     let whole = call_name_is(&call, "text") && wrapper(&call)?.outer == *range;
     whole.then(|| call.children().next_back()).flatten()
+}
+
+/// Whether a table, a figure or a formula on a line of its own ends right before `pos`.
+fn ends_alone(root: &LinkedNode, pos: usize) -> bool {
+    let formula = || {
+        let leaf = before(root, pos).filter(|l| l.range().end == pos)?;
+        let formula = leaf.parent()?.cast::<ast::Equation>()?;
+        (leaf.kind() == SyntaxKind::Dollar && formula.block()).then_some(())
+    };
+    is_after_block(root, pos) || formula().is_some()
 }
 
 fn contains_style(node: &LinkedNode, style: Style) -> bool {
