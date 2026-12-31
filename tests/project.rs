@@ -244,6 +244,26 @@ fn a_click_can_be_on_another_file() {
 }
 
 #[test]
+fn a_selection_stops_at_the_edge_of_its_file() {
+    let book = Book::new("edge");
+    let (one, two) = (book.path("chapters/one.typ"), book.path("chapters/two.typ"));
+    let layout = book.lay_out("chapters/one.typ", ONE);
+    let other = layout.for_file(&two).unwrap();
+    let reached = |from: &scrptor::engine::Layout, text: &str, to: Spot| {
+        let point = (to.x + 0.5, (to.top + to.bottom) / 2.0);
+        from.map.reached(text, to.page, point, |_| true)
+    };
+    // The end of the chapter, on whatever word of the next one the pointer is.
+    let end = ONE.trim_end().len();
+    let to = spot(&other, TWO, "wheel");
+    assert_eq!(reached(&layout, ONE, to), Some(end..end));
+    // Back from the second chapter its start.
+    let start = TWO.find("= ").unwrap() + 2;
+    let to = spot(&layout.for_file(&one).unwrap(), ONE, "willows");
+    assert_eq!(reached(&other, TWO, to), Some(start..start));
+}
+
+#[test]
 fn the_arrows_go_from_a_chapter_to_the_next() {
     let book = Book::new("arrows");
     let mut layout = book.lay_out("cover.typ", FILES[1].1);

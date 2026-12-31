@@ -728,6 +728,32 @@ fn a_title_over_the_columns() {
 }
 
 #[test]
+fn beside_a_title_and_between_the_columns() {
+    // A centred title is above the space between the columns.
+    let text = "#set page(width: 200pt, height: 200pt, margin: 10pt, columns: 2)\n\
+        #place(top + center, scope: \"parent\", float: true)[Title]\n\n\
+        a1 \\ a2 \\ a3 \\ a4 #colbreak() b1 \\ b2";
+    let layout = Engine::new(None).layout(&Document::new(text)).unwrap();
+    let middle = |s: &str| {
+        let spot = layout.map.locate(text, text.find(s).unwrap(), None);
+        spot.map(|s| (s.top + s.bottom) / 2.0).unwrap()
+    };
+    let end = |s: &str| text.find(s).unwrap() + s.len();
+    for (x, line, place) in [
+        (20.0, "Title", end("[")),
+        (180.0, "Title", end("Title")),
+        (80.0, "a2", end("a2")),
+        (101.0, "a2", end("a3 \\ a4 #colbreak() b1 \\ ")),
+        (198.0, "a2", end("b2")),
+        // Under the end of the second column.
+        (150.0, "a4", end("b2")),
+    ] {
+        let hit = layout.map.hit(text, 0, x, middle(line));
+        assert_eq!(hit, Some(Hit::Text(place)), "at {x}, beside {line}");
+    }
+}
+
+#[test]
 fn an_abstract_beside_a_column() {
     let text = "#set page(width: 200pt, height: 200pt, margin: 10pt, columns: 2)\n\
         #show: rest => [s1 \\ s2 \\ s3 \\ #rest]\n\n\

@@ -419,3 +419,16 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 4.1 | The quick preview is also for headings, lists, tables, notes, paragraphs with notes, references and citations, across pages and columns, and for Enter and Backspace that make or take away paragraphs. It checks the pixels, not only the letters: with columns it wiped the one beside. The foot of the page and the notes no longer jump when a line is added. |
 | 2026-12-31 | 4.1 | Where there is no preview, the caret stays with the last letter seen while one writes fast: it waited for a pause. |
 | 2026-12-31 | 1.7 | Replace All of hundreds of words is one change and not one for each: on 75 pages the window was stopped for minutes. |
+| 2026-12-30 | 1.2 | Notes copied from Word and LibreOffice are notes: before, their numbers became plain words, with a line and the notes under the text. The notes copied here go out in the same way: before, they were lost. The comments of Word stay out, the words marked in yellow stay marked. |
+| 2026-12-30 | 1.2 | `1.50` pasted at the start of a cell or of a paragraph is written as it is, without a sign before the point. |
+| 2026-12-31 | 1.4 | A right click with the menu already open opens it at the new place: before, it only closed it. |
+| 2026-12-31 | 1.4, 2.9 | On pages with columns a click beside a title goes to the title, and one between the columns or in the margin to the closest column: before, a selection that went a little out of its column jumped up to the title. |
+| 2026-12-31 | 1.4 | The first word of an item or of a heading, carried elsewhere with the mouse, leaves the item or the heading as it is; the first word of a paragraph no longer takes the first letter of the next one with it. |
+| 2026-12-31 | 4.6 | The selected text is dragged from a file of a book to another, and one Undo brings it back. A selection that goes on the text of another file has all of its own up to the edge: before, it stopped in the middle of the last line. |
+| 2026-12-31 | 1.2 | Whole paragraphs copied from another program and pasted before other words stay paragraphs: before, the last one was joined to the words that followed. |
+| 2026-12-31 | 1.4, 2.8 | A figure or a table dragged or pasted in the middle of a line goes between two paragraphs, the closest place to the pointer, and leaves no empty lines where it was: before, it was written in the line and broke the list it fell in. |
+| 2026-12-31 | 1.2 | What is copied takes to other programs alignment, sizes, colours and fonts too, and the title over the columns, that was lost. |
+| 2026-12-31 | 1.2 | What is typed over the first of some bold, coloured or larger words has their format: before, it was plain. |
+| 2026-12-31 | 1.2, 2.8 | An image copied in a browser is pasted: before, nothing happened, because it comes with the HTML that shows it. |
+| 2026-12-31 | 1.11 | The first letters of some code in a line are selected and replaced alone: before, all the code went away. |
+| 2026-12-31 | 1.4 | Three clicks in a block of code select the line. |
