@@ -6580,6 +6580,28 @@ fn a_table_moves_from_an_empty_cell_too() {
 }
 
 #[test]
+fn the_end_of_an_article_is_in_its_columns() {
+    let end = |d: &mut Document| d.move_to_edge(true, false);
+    check(
+        "|a\n\n#columns(2)[b\n\nc]\n",
+        end,
+        "a\n\n#columns(2)[b\n\nc|]\n",
+    );
+    check("|#columns(2)[b\n\n]", end, "#columns(2)[b\n\n|]");
+    check("|#columns(2)[\n  b\n]", end, "#columns(2)[\n  b|\n]");
+    check(
+        "|#columns(2)[#table([b])]",
+        |d| {
+            d.move_to_edge(true, false);
+            typed("c")(d)
+        },
+        "#columns(2)[#table([b])\n\nc|]",
+    );
+    // Not when something comes after them.
+    check("|#columns(2)[b]\n\nc", end, "#columns(2)[b]\n\nc|");
+}
+
+#[test]
 fn a_paragraph_that_goes_through_a_list_leaves_it_as_it_was() {
     let up = |d: &mut Document| d.move_block(false).unwrap();
     let down = |d: &mut Document| d.move_block(true).unwrap();

@@ -698,7 +698,10 @@ impl Document {
     /// Moves to the start or the end of the document.
     pub fn move_to_edge(&mut self, end: bool, extend: bool) {
         let target = if end {
-            self.after_last_block()
+            // With Shift, all of the columns are selected.
+            let inside = self.end_of_last_columns().filter(|_| !extend);
+            inside
+                .or_else(|| self.after_last_block())
                 .unwrap_or(self.text().trim_end().len())
                 .max(self.first_position())
         } else {
@@ -709,6 +712,23 @@ impl Document {
         if end && !extend {
             self.leave_format();
         }
+    }
+
+    /// The end of the text in columns that is the last thing in the document: who writes an
+    /// article goes on in its columns.
+    fn end_of_last_columns(&self) -> Option<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let last = root.children().rfind(|c| !c.kind().is_trivia())?;
+        let call = Some(last).filter(|c| call_name(c).as_deref() == Some("columns"))?;
+        let body = call.children().next_back()?.children().next_back()?;
+        if body.kind() != SyntaxKind::ContentBlock || !is_closed(&body) {
+            return None;
+        }
+        let start = body.offset() + 1;
+        let words = &self.text()[start..body.range().end - 1];
+        let end = words.trim_end().len();
+        let empty = words[end..].matches('\n').count() >= 2;
+        Some(start + end + if empty { 2 } else { 0 })
     }
 
     /// Where to write above a table, a list of contents or the like that is the first thing

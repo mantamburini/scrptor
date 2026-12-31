@@ -450,3 +450,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 2.7 | A citation is written `@key`, as a person does and as references to figures already were; `#cite(<key>)` stays where a letter follows or a place has the same name. |
 | 2026-12-31 | 2.3 | Move Up and Move Down take the table also from an empty cell: before, nothing happened and nothing was said. |
 | 2026-12-31 | 2.2 | A paragraph moved up or down through a list leaves its items as close as they were: before, each step left an empty line between two of them, and the whole list became wider. |
+| 2026-12-31 | 1.4, 3.1 | Ctrl+End in a document that ends with columns goes to the end of their text: before, it went under them, and an article went on in one column. A click under them still writes there. |
