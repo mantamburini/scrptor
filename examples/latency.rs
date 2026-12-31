@@ -64,7 +64,7 @@ fn split(text: &str) {
         world.set_text(&edited);
         let t = Instant::now();
         let document = typst::compile(&world).output.expect("compiles");
-        comemo::evict(10);
+        comemo::evict(1);
         if i > 0 {
             compile.push(t.elapsed());
         }

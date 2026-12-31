@@ -233,6 +233,43 @@ def long_document(session: Session) -> None:
         program.wait(5)
 
 
+def memory(session: Session) -> None:
+    """Writing in a long document does not fill the memory, and a pause gives some back."""
+    line = "a long path over the mountain at evening " * 12
+    parts = ["#set heading(numbering: \"1.1\")\n\n#outline()"]
+    for n in range(1, 60):
+        parts += [f"= Part {n} <part-{n}>", f"{line}#footnote[A note, number {n}.] and more.", f"See @part-{n}."]
+        parts += [line.strip() + "."] * 4 + ["- one\n- two\n- three", "#table(\n  columns: 2,\n  [a], [b],\n)"]
+    document = OUT / "memory.typ"
+    document.write_text("\n\n".join(parts) + "\n")
+    program = session.start(document, wait=8)
+
+    def held() -> int:
+        status = Path(f"/proc/{program.pid}/status").read_text()
+        return int(re.search(r"VmRSS:\s+(\d+)", status)[1]) // 1024
+
+    try:
+        opened = held()
+        session.key("Control_L", "Home")
+        for _ in range(5):
+            session.key("Page_Down")
+        session.key("End")
+        for _ in range(50):
+            session.type("a")
+            time.sleep(0.06)
+        time.sleep(0.6)
+        written = held()
+        time.sleep(4)
+        rested = held()
+        print(f"memory: {opened} MB opened, {written} after 50 keys, {rested} after a pause")
+        assert written < opened * 2.5, "the memory fills"
+        assert rested < written * 0.9, "nothing is given back"
+        assert program.poll() is None, "the program crashed"
+    finally:
+        program.terminate()
+        program.wait(5)
+
+
 def highlight_centre(session: Session, program) -> tuple[float, float]:
     """The middle of the first line of selected text (light blue pixels)."""
     session.picture(program, "9-selection.png")
@@ -3955,7 +3992,7 @@ def main() -> None:
     session = Session()
     try:
         chosen = sys.argv[2:]
-        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
+        for test in (basics, menus_and_selection, lists, settings, find, export, recovery, copy_on_leaving, no_safety_copy, mouse_and_accents, files, changed_outside, same_file_twice, code_panel, formula_seen, refused_code, code_follows, covers, across, menu_on_a_selection, squares, bottom_bar, above_the_contents, a_whole_document, help_menu, recent_files, narrow_window, narrow_menus, dark_theme, notes_and_blocks, tables, included, book_files, which_book, chapters, chapters_by_keys, open_folder, folder_names, folder_with_a_book, go_to_file, references_in_book, panel_follows, spelling_in_book, whole_book, book_with_faults, copy_of_a_book, export_of_a_chapter, search_in_book, spelling, outline, looks, sizes, under_a_table, writing, between_programs, from_other_programs, raw_text, letters, templates, new_book, columns_of_a_table, grey_commands, sorting, margin, mouse_gestures, selecting_code, columns_by_mouse, sections, whole_screen, typing_after_commands, packages, references, save_first, link_to_a_file, images, links, fields, italian, long_document, memory, new_document, documentation_pictures, accessible.menu_by_keys, accessible.image_by_keys, accessible.outline_by_keys, accessible.find_by_keys, accessible.bars_by_keys, accessible.high_contrast, accessible.screen_reader, at_random):
             if test.__name__ not in chosen if chosen else test is at_random:
                 continue
             test(session)
