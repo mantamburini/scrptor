@@ -6540,3 +6540,11 @@ fn no_note_at_the_end_of_a_selection_in_a_title_across() {
     assert_eq!(doc.footnote(), Err(Refusal::NoNotes));
     assert_eq!(doc.text(), title);
 }
+
+#[test]
+fn what_is_typed_over_the_word_after_a_hard_space() {
+    // It closed the program at the end of the text.
+    check("a\n\n~[[last]]", typed("new"), "a\n\nnew|");
+    check("a\n\n~[[last]]\n\nb", typed("new"), "a\n\nnew|\n\nb");
+    check("a\n\n~[[last]]", typed("/ k: v"), "a\n\n\\/ k: v|");
+}

@@ -442,3 +442,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 5.1, 5.2 | Version 0.2.0. The addresses are those of GitHub and the identifier is `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away; settings and safety copies are in a folder with the name of the program and stay there. |
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
 | 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |
+| 2026-12-31 | 1.4 | Typing over the only word of a line that starts with a hard space no longer closes the program at the end of the text. |

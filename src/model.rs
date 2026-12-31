@@ -1504,6 +1504,10 @@ impl Document {
 
     fn insert_char(&mut self, ch: char) -> Outcome {
         let root = LinkedNode::new(self.source.root());
+        // After the hard space of a line that is empty now: what is typed takes its place.
+        if let Some(line) = empty_line(&root, self.caret).filter(|l| l.end == self.caret) {
+            (self.caret, self.anchor) = (line.start, line.start);
+        }
         let pos = self.caret;
         let left = before(&root, pos);
 
