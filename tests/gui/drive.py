@@ -2072,6 +2072,8 @@ def looks(session: Session) -> None:
     document.write_text("One two\n\nThree")
     program = session.start(document)
     try:
+        # In the word: at its start the size would be for what is typed next.
+        session.key("Right")
         session.key("Control_L", "d")
         time.sleep(1)
         session.key("Control_L", "a")
