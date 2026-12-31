@@ -37,7 +37,7 @@ In the file an empty line is a `~` alone in its paragraph and a tab is `#h(1.25c
 
 ### When something does not work
 
-If Typst refuses a piece of code, the page shows **⚠** in its place and the status bar says why. Everything else can still be read and edited. A double click on the sign opens the code to correct it; Undo goes back to before the error. The PDF can only be made when no sign is left.
+If Typst refuses a piece of code, the page shows **⚠** in its place and the status bar says why, in plain words: a file that is missing, a reference to something that was deleted. What Scrptor does not know how to explain is shown as Typst says it, in English. Everything else can still be read and edited. A double click on the sign opens the code to correct it; Undo goes back to before the error. The PDF can only be made when no sign is left.
 
 ## Selecting
 

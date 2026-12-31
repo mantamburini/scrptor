@@ -1,5 +1,6 @@
 untitled = Senza titolo
 default-file-name = documento.typ
+decimal-sign = ,
 
 ## Menus
 
@@ -216,11 +217,11 @@ status-title = I titoli non si giustificano uno alla volta.
 status-columns = Typst non ha interruzioni di pagina dentro le colonne.
 status-column-break = Per passare alla colonna dopo: Formato > Colonne > Interruzione di colonna.
 status-across = A tutta pagina, sopra le colonne: Typst lo mette in cima. Invio due volte per proseguire sotto.
-status-no-notes = Typst perde il testo di una nota messa a tutta pagina: sposta la nota nel testo sotto.
+status-no-notes = Typst perde il testo di una nota messa a tutta pagina: spostare la nota nel testo sotto.
 status-no-columns = Qui non ci sono colonne: si scelgono in Formato > Colonne.
 status-no-page = In una tabella, una citazione o un riquadro non c'è una posizione nella pagina.
 status-merged = C'è di mezzo una cella unita: si cambia nel pannello del codice.
-status-format = Formato copiato: seleziona altre parole e scegli Incolla formato.
+status-format = Formato copiato: selezionare altre parole e scegliere Incolla formato.
 status-exported = Esportato in { $name }.
 status-saved = Salvato.
 status-saved-files = File salvati: { $count }.
@@ -228,6 +229,25 @@ status-copy-elsewhere = Copia salvata come { $name }, senza i capitoli. Il libro
 status-copy-saved = Una copia è stata salvata come { $name }. Nel libro resta il file con il nome di prima.
 status-saved-rest = Salvato, ma non il codice del pannello: ha un errore, quindi non è nel documento.
 status-no-copy = Salvare ora: impossibile scrivere la copia di sicurezza ({ $error }).
+
+## Errori di Typst, in parole semplici
+
+error-unknown = Typst non conosce la parola «{ $what }»
+error-no-file = manca il file «{ $what }»
+error-denied = un file non si può leggere: manca il permesso
+error-no-label = un riferimento porta a «{ $what }», che non è nel documento
+error-same-label = «{ $what }» è il nome di due punti diversi: il riferimento non può scegliere
+error-no-key = «{ $what }» non è nella bibliografia
+error-no-bibliography = c'è una citazione, ma non la bibliografia
+error-no-numbers = i titoli non hanno numeri a cui riferirsi (Impostazioni del documento > Titoli)
+error-unclosed = c'è una parentesi, una virgoletta o un segno mai chiuso
+error-missing = a un comando manca un valore: { $what }
+error-unexpected = un comando non accetta questo valore: { $what }
+error-no-package = il pacchetto { $what } non esiste
+error-offline = lo scaricamento non è riuscito: c'è la connessione a internet?
+error-crashed = Typst si è fermato per un difetto suo
+error-no-pages = nelle pagine non c'è niente di questo file
+error-endless = un sommario non può stare in una nota di un titolo o di una didascalia
 
 ## Dialogs
 
@@ -255,7 +275,7 @@ refused-body = Ha un errore, quindi non si può salvare: andando avanti si perde
 refused-rest = Il codice del pannello ha un errore e non è nel documento: andrà perso, anche salvando il resto.
 answer-lose = Perdi il codice
 changed-title = Il file è cambiato sul disco
-changed-body = Un altro programma lo ha modificato dopo l’apertura. Sovrascrivendolo si perdono quelle modifiche.
+changed-body = Un altro programma lo ha modificato dopo l'apertura. Sovrascrivendolo si perdono quelle modifiche.
 disk-changed = Un altro programma ha modificato il file.
 disk-changed-unsaved = Un altro programma ha modificato il file, e qui ci sono modifiche non salvate. Prima di sovrascriverlo viene chiesto.
 disk-gone = Il file non è più al suo posto. Salvando viene scritto di nuovo.
@@ -352,7 +372,7 @@ link-text = Testo
 link-address = Indirizzo
 link-apply = Applica
 link-remove = Rimuovi
-link-none = Qui non c’è alcun collegamento.
+link-none = Qui non c'è alcun collegamento.
 link-failed = Impossibile aprire il collegamento
 link-ask-title = Aprire questo indirizzo?
 link-ask-body = Non è una pagina web: apre un file o un altro programma di questo computer.
@@ -366,7 +386,7 @@ image-change = Modifica immagine
 image-type = Immagini
 image-caption = Didascalia
 image-width = Larghezza (% del testo)
-image-failed = Impossibile inserire l’immagine
+image-failed = Impossibile inserire l'immagine
 image-save-body = Le immagini si tengono accanto al documento: per questo va prima salvato.
 
 ## Tables
@@ -379,8 +399,8 @@ table-columns = Colonne
 table-header = Riga di intestazione
 table-header-use = Ripetuta in cima a ogni pagina
 table-figure = Dentro una figura
-table-figure-use = Con numero e didascalia, e nell’indice delle tabelle
-figure-none = Qui non c’è una tabella o un’immagine.
+table-figure-use = Con numero e didascalia, e nell'indice delle tabelle
+figure-none = Qui non c'è una tabella o un'immagine.
 table-none = Il cursore non è in una tabella semplice.
 list-title = Elenco numerato
 list-first = Numero della prima voce
@@ -489,7 +509,7 @@ count-selected = Parole selezionate: { $count }
 spelling-on = Controllo ortografico attivo.
 spelling-off = Controllo ortografico disattivato.
 spelling-none = Nessun dizionario per la lingua «{ $language }»
-spelling-none-body = Installa un dizionario Hunspell, ad esempio il pacchetto hunspell-it per l'italiano, oppure copia i suoi file .aff e .dic in { $folder }
+spelling-none-body = Installare un dizionario Hunspell, ad esempio il pacchetto hunspell-it per l'italiano, oppure copiare i suoi file .aff e .dic in { $folder }
 spelling-not-kept = Impossibile salvare la parola
 
 # Caratteri speciali
@@ -509,14 +529,14 @@ chapter-new = Nuovo capitolo
 chapter-new-body = Ha un file suo, dopo quello con il cursore.
 chapter-title = Titolo
 chapter-apply = _Fatto
-chapter-rename = Rinominare il file
+chapter-rename = Rinomina il file
 chapter-rename-body = Il file e quello che lo include vengono scritti subito.
 chapter-name = Nome del file
 chapter-name-wrong = Questo non può essere il nome di un file
-chapter-exists = { $file } c’è già.
+chapter-exists = { $file } c'è già.
 chapter-save-body = Un capitolo va in un file accanto al documento.
 chapter-main = Questo è il file principale: è quello che contiene gli altri.
-chapter-missing = { $file } non c’è, o è fuori dalla cartella del libro.
+chapter-missing = { $file } non c'è, o è fuori dalla cartella del libro.
 chapter-circular = { $file } include sé stesso.
 chapter-taken = { $file } non è più nel libro. Il file resta nella sua cartella.
 tip-chapter-add = Aggiungi un capitolo (Ins)
@@ -542,19 +562,19 @@ tree-unsaved = Con modifiche non salvate
 tree-open-folder = { $name }, cartella aperta
 tree-closed-folder = { $name }, cartella chiusa
 tree-name-wrong = Questo non può essere un nome: è vuoto, comincia con un punto o contiene una barra.
-folder-open = Aprire una cartella
-folder-failed = La cartella non si può aprire
-tree-create-failed = Non è stato possibile crearlo
-tree-rename-failed = Non è stato possibile cambiare il nome
+folder-open = Apri una cartella
+folder-failed = Impossibile aprire la cartella
+tree-create-failed = Impossibile crearlo
+tree-rename-failed = Impossibile cambiare il nome
 tree-folder-open = Il documento aperto ha dei file in { $name }: prima aprirne un altro.
-tree-elsewhere = { $name } è aperto in un’altra finestra: prima chiuderlo.
+tree-elsewhere = { $name } è aperto in un'altra finestra: prima chiuderlo.
 tree-old-name = Il vecchio nome è ancora scritto in: { $files }
 tree-trash-title = Spostare «{ $name }» nel cestino?
 tree-trash-body = Da lì si può recuperare.
 tree-trash-folder = Con tutto quello che contiene. Da lì si può recuperare.
 tree-trash-chapter = Viene tolto anche dal libro. Il file si può recuperare dal cestino.
-tree-trash-unsaved = Ha modifiche non salvate, che vanno perse. Il file com’era stato salvato si può recuperare dal cestino.
-tree-trash-failed = Non è stato possibile spostarlo nel cestino
+tree-trash-unsaved = Ha modifiche non salvate, che vanno perse. Il file com'era stato salvato si può recuperare dal cestino.
+tree-trash-failed = Impossibile spostarlo nel cestino
 answer-trash = Sposta nel cestino
 menu-go-to-file = _Vai al file…
 go-to-title = Vai al file

@@ -89,6 +89,13 @@ pub async fn pick(
         let _ = by_enter.0.try_send(());
         by_enter.1.close();
     });
+    // The field takes Escape for itself.
+    let left = dialog.downgrade();
+    search.connect_stop_search(move |_| {
+        if let Some(dialog) = left.upgrade() {
+            dialog.close();
+        }
+    });
     let by_click = (sender, dialog.clone());
     list.connect_row_activated(move |_, _| {
         let _ = by_click.0.try_send(());

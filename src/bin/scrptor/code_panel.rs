@@ -10,6 +10,7 @@ use gtk::prelude::*;
 
 use crate::code_colors::Colors;
 use crate::i18n::tr;
+use crate::plain_words::plain;
 
 /// Label and code of the pieces of formula; `|` is where the caret goes.
 const PIECES: [(&str, &str); 28] = [
@@ -360,7 +361,7 @@ impl CodePanel {
     }
 
     pub fn show_error(&self, message: Option<&str>) {
-        self.error.set_text(message.unwrap_or_default());
+        self.error.set_text(&message.map(plain).unwrap_or_default());
         self.error.set_visible(message.is_some());
     }
 }

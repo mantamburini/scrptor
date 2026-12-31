@@ -27,7 +27,13 @@ fn card(picture: &gtk::Widget, name: &str, about: &str) -> gtk::Box {
     picture.set_size_request(WIDTH, HEIGHT);
     picture.add_css_class("sheet");
     let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    card.append(picture);
+    // Alone in its line, in a narrow window, it would be stretched.
+    let sheet = adw::Clamp::builder()
+        .child(picture)
+        .maximum_size(WIDTH)
+        .tightening_threshold(WIDTH)
+        .build();
+    card.append(&sheet);
     let name = gtk::Label::builder()
         .label(tr(name))
         .css_classes(["heading"])
@@ -51,7 +57,7 @@ pub async fn choose(window: &adw::ApplicationWindow, language: &str) -> Option<C
         .css_classes(["gallery"])
         .homogeneous(true)
         .max_children_per_line(3)
-        .min_children_per_line(2)
+        .min_children_per_line(1)
         .column_spacing(12)
         .row_spacing(12)
         .activate_on_single_click(true)

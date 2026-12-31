@@ -457,7 +457,7 @@ impl Editor {
         if to.symlink_metadata().is_ok() {
             return Err(tr_with("chapter-exists", "file", &self.short(to)));
         }
-        std::fs::rename(from, to).map_err(|error| error.to_string())?;
+        std::fs::rename(from, to).map_err(|error| words(&error))?;
         let file = gio::File::for_path(to);
         let text = self.with(Some(from), |document, disk| {
             disk.moved(&file);
@@ -787,7 +787,9 @@ impl Editor {
                 if self.version.get() == 0 {
                     self.replace_document(&new_document(&document_language()));
                 }
-                self.alert(&tr("open-failed"), &error);
+                // Of the many in the list of the last ones, which one it was.
+                let name = file.parse_name();
+                self.alert(&tr("open-failed"), &format!("{name}\n{error}"));
             }
         }
     }
@@ -1014,7 +1016,7 @@ impl Editor {
         if let Some(error) = problem {
             glib::g_warning!("scrptor", "no safety copy: {error}");
             // Who writes must know that only what is saved is safe.
-            let error = error.to_string();
+            let error = words(&error);
             self.status
                 .set_text(&tr_with("status-no-copy", "error", &error));
         }
