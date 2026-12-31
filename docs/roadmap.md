@@ -441,3 +441,4 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
 | 2026-12-31 | 1.4 | With lines justified in all the text or in more paragraphs, a list, a table or a box among them, Align Left and Justify work again: before, nothing happened, because the selection had more than one alignment. |
 | 2026-12-31 | 2.7 | After a reference to a title in bold that had no name yet, the caret is right after it: it was some letters further. |
+| 2026-12-31 | 2.7 | The name of a place, such as `<intro>`, stays with its words with Enter or a table put before it, with another alignment, and when a paragraph with a link after the name becomes a title: before, the references to it were lost. |

@@ -6402,6 +6402,40 @@ fn right_stays_at_the_end_of_columns_that_end_the_text() {
     check(from, right, "#columns(2)[\n  One\n]\n\n|Two");
 }
 
+#[test]
+fn a_label_stays_with_its_words() {
+    // Enter before it, and a table there, leave it to the words above.
+    check("Words| <one>", enter, "Words <one>\n\n|");
+    check("- Words| <one>\n- b", enter, "- Words <one>\n- |\n- b");
+    check(
+        "#par(justify: true)[Words| <one>]\n\nEnd",
+        enter,
+        "#par(justify: true)[Words <one>]\n\n#par(justify: true)[|]\n\nEnd",
+    );
+    let mut doc = open("+ #par(justify: true)[Words| <one>]\n\nEnd");
+    doc.insert_table(1, 1, false, None).unwrap();
+    assert_eq!(
+        doc.text(),
+        "+ #par(justify: true)[Words <one>]\n+ #table(\n  columns: (1fr,),\n  [],\n)\n\nEnd"
+    );
+    // On a line of its own it is still of the paragraph above.
+    check(
+        "#align(right)[Words|\n\n<one>]\n\nEnd",
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "Words|\n\n<one>\n\nEnd",
+    );
+    check(
+        "#align(right)[Words|\n\n<one>\n\nMore]",
+        |d| d.set_alignment(Alignment::Left).unwrap(),
+        "Words|\n\n<one>\n\n#align(right)[More]",
+    );
+    // A heading ends at its label: the words after it would be out.
+    check(
+        "`a `<one>#link(\"https://x.org\")[site|]\n\nEnd",
+        |d| d.set_heading(1).unwrap(),
+        "= `a `#link(\"https://x.org\")[site|]<one>\n\nEnd",
+    );
+}
 
 #[test]
 fn a_reference_leaves_the_caret_after_it() {

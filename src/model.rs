@@ -1987,6 +1987,11 @@ impl Document {
     }
 
     fn split(&mut self, pos: usize, lead: &str) -> Outcome {
+        // The label after the last words is theirs, not of the new paragraph.
+        if let Some(end) = self.last_label(pos) {
+            let edit = Edit::new(end..end, lead);
+            return self.commit(vec![edit], Some(end + lead.len()), false);
+        }
         // Spaces around the break would only be noise in the file.
         let rest = &self.text()[pos..];
         let spaces = rest.len() - rest.trim_start_matches(' ').len();
@@ -2013,6 +2018,25 @@ impl Document {
         let new = format!("{lead}{}{slash}{}", &sign[..last], &sign[last..]);
         let edit = Edit::new(pos..start + sign.len(), new);
         self.commit(vec![edit], Some(caret), false)
+    }
+
+    /// Where the label ends that is all there is after `pos` in its paragraph.
+    fn last_label(&self, pos: usize) -> Option<usize> {
+        let root = LinkedNode::new(self.source.root());
+        let rest = &self.text()[pos..];
+        let start = pos + rest.len() - rest.trim_start_matches(' ').len();
+        let label = after(&root, start).filter(|l| {
+            l.kind() == SyntaxKind::Label
+                && l.offset() == start
+                && l.parent_kind() == Some(SyntaxKind::Markup)
+        })?;
+        let end = label.range().end;
+        let words = before(&root, start).is_some_and(|l| {
+            !matches!(l.kind(), SyntaxKind::LeftBracket | SyntaxKind::Parbreak)
+                && !is_marker(l.kind())
+        });
+        (words && self.text()[end..].starts_with(['\n', ']']) || words && end == self.text().len())
+            .then_some(end)
     }
 
     /// Shift+Enter: line break inside the paragraph.
@@ -4244,6 +4268,15 @@ impl Document {
         let end = chosen.last().map_or(self.caret, |b| b.end);
         let all = blocks(text, &markup, content);
         let previous = all.iter().rfind(|b| b.end <= start && b.start < start);
+        // A label alone is of the paragraph above, which it follows.
+        let is_label =
+            |b: &&Block| after(&root, b.start).is_some_and(|l| l.range() == (b.start..b.end));
+        let end = all
+            .iter()
+            .filter(|b| b.start >= end)
+            .take_while(|b| text[b.start..].starts_with('<') && is_label(b))
+            .last()
+            .map_or(end, |b| b.end);
         let next = all.iter().find(|b| b.start >= end && b.end > end);
         if previous.is_none() && next.is_none() {
             return None;
@@ -9273,12 +9306,22 @@ fn grown_references(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
 }
 
 /// The label of a heading is after all of its words, also of the ones just added.
-fn label_last(_: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
+fn label_last(old: &Source, new: &Source, edits: &Changes) -> Vec<Edit> {
     let root = LinkedNode::new(new.root());
     let mut fixes: Vec<Edit> = Vec::new();
     for (i, edit) in edits.iter().enumerate() {
         let at = edits.at(edit.range.start, i);
-        let Some(tail) = label_of_heading(&root, at).filter(|t| t.end == at) else {
+        // Also of a paragraph that has just become a heading.
+        let sign = !old.text()[edit.range.clone()].contains('=')
+            && edit.text.starts_with('=')
+            && edit.text.ends_with("= ");
+        let tail = match sign {
+            true => after(&root, at)
+                .and_then(|l| ancestor(&l, |k| k == SyntaxKind::Heading))
+                .and_then(|h| label_of_heading(&root, h.range().end)),
+            false => label_of_heading(&root, at).filter(|t| t.end == at),
+        };
+        let Some(tail) = tail else {
             continue;
         };
         // Up to the end of the command that the heading is in.
