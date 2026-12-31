@@ -36,7 +36,7 @@ fn main() -> glib::ExitCode {
     gio::resources_register(&data.expect("made by the build"));
     let app = adw::Application::builder()
         .application_id(APP_ID)
-        .resource_base_path("/io.github.mantamburini/Scrptor")
+        .resource_base_path("/io/github/mantamburini/Scrptor")
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|app| {

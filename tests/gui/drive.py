@@ -67,7 +67,7 @@ class Session:
 
         for name in ask("ListNames"):
             if name.startswith(":") and ask("GetConnectionUnixProcessID", GLib.Variant("(s)", (name,))) == program.pid:
-                return name, "/io.github.mantamburini/Scrptor/window/1"
+                return name, "/io/github/mantamburini/Scrptor/window/1"
         raise AssertionError("not on the bus")
 
     def key(self, *names: str) -> None:
