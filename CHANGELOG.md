@@ -1,15 +1,34 @@
 # Changelog
 
-## 0.2.0 (not published yet)
+## 0.2.0 (31 December 2026)
 
-- Books in more files: a chapter is written on the pages of its book, Save writes every file that changed, and Undo, search and recovery go through all of them.
-- The files of a book in the outline, with commands to add, move, rename and take away a chapter.
-- A template for a book, with a cover, two chapters and a bibliography in a new folder.
-- The panel with the files of a book follows the one being written.
-- References, citations and spelling go through the files of a book.
-- Format > Columns > Across the Page: the title of an article over the columns of the document.
-- Hyphenation in the Document Settings: in justified text, always or never.
-- The menus in the order a writer expects, with a new one, Document: its settings, chapters and spelling. Commands that can do nothing where the caret is are grey.
+Books in more files, folders, and a long review of what happens at every key.
+
+What is new:
+
+- **Books.** A document with a file for each chapter is written on the pages of the whole book. Save, Undo, search, spelling, references, citations and recovery go through all its files; the panel shows them with their headings, and chapters can be added, moved, renamed and taken away. A PDF can be of the book or of one file. There is a template to start from.
+- **Folders.** File > Open Folder shows the files of a folder beside the page: new files, other names, the trash. Go to File finds one by a few letters. The folder comes back as it was left.
+- **The menus** are in the order a writer expects, with a new one, Document. Commands that can do nothing where the caret is are grey. In a narrow window they are in one button.
+- **Across the Page:** the title of an article over the columns of the document.
+- **Paragraphs** are put in alphabetical order, or joined when a text copied from a PDF has one for each line.
+- **The left margin:** a click selects the line, two the paragraph, three all the text.
+- **Hyphenation** in the Document Settings.
+- **Keyboard and screen readers:** everything is reached without a mouse, and the page is read as a text field. More contrast when the system asks for it.
+- **Notes copied from Word and LibreOffice** stay notes, and those copied here go out as notes. Images copied in a browser are pasted.
+- **Files changed by other programs:** a bar says so, and offers to load them again.
+
+What was repaired:
+
+- **Files.** On a full disk, saving left a file cut in the middle: now it is written whole or not at all. After a crash the recovered text keeps its safety copy until it is saved, and a file changed meanwhile is recognised.
+- **Long documents.** Writing in lists, tables, notes and headings is as quick as in plain paragraphs. The memory for 144 pages goes from 3 GB to less than one. Replace All of hundreds of words no longer stops the window.
+- **Formats.** They go on after Enter, end where they are taken away, and take in the notes, references and formulas among the words. The code they leave in the file is clean.
+- **Enter, Backspace and Delete** at the edges of lists, quotes, columns, tables and headings do what other word processors do, without empty items or lost text.
+- **Lists.** A numbered list divided by a paragraph goes on from where it was.
+- **Tables.** Rows and columns are added and deleted as many as are selected; a row with a tall merged cell can be deleted.
+- **Mouse.** Text can be carried between files, figures land between paragraphs, and clicks beside a title or between columns go where they should.
+- Several ways to close the program by typing in a file with an error in it.
+
+The identifier of the program is now `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away, and settings and safety copies stay where they are.
 
 ## 0.1.0 (30 December 2026)
 

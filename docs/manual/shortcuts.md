@@ -23,6 +23,8 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Home, End | start and end of the line, or of the line in a cell or a column |
 | Ctrl+Home, Ctrl+End | start or end of the document |
 | Page Up, Page Down | as much as is seen in the window |
+| Shift with these keys | select |
+| Click in the left margin | select the line; two clicks the paragraph, three all the text |
 
 ## Writing and correcting
 
@@ -86,7 +88,6 @@ The ones of Word where they exist. In the menus each command shows its own.
 | Ctrl+Alt+S | special characters |
 | Ctrl+K | link |
 | Ctrl+click | open the link |
-| Click in the left margin | select the line; two clicks the paragraph, three all the text |
 
 ## Window
 

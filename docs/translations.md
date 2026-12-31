@@ -11,6 +11,8 @@ The program follows the language of the system and falls back to English.
 3. Add the language to `LANGUAGES` in `src/bin/scrptor/i18n.rs`.
 4. Run `cargo test`: it checks that no label is missing.
 
+The templates are apart, in `templates/<code>`: `src/templates.rs` says which languages have them, and the others get the English ones.
+
 To try a language: `LANGUAGE=it target/release/scrptor`. It needs a system locale other than `C`.
 
 ## Adding a label
