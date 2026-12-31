@@ -3060,7 +3060,7 @@ impl Document {
                 return self.commit(edits, Some(caret), false);
             }
         }
-        if let Some((edits, caret)) = self.into_block(&root, &range) {
+        if let Some((edits, caret)) = self.ending_in_block(&root, &range) {
             return self.commit(edits, Some(caret), false);
         }
         // The label goes away with all the words of its heading.
@@ -3192,7 +3192,11 @@ impl Document {
     /// A selection from the middle of a paragraph to the words of a quote, of columns or of
     /// a title across the page under it: what is left of the last paragraph joins the
     /// first, and the others stay where they are.
-    fn into_block(&self, root: &LinkedNode, range: &Range<usize>) -> Option<(Vec<Edit>, usize)> {
+    fn ending_in_block(
+        &self,
+        root: &LinkedNode,
+        range: &Range<usize>,
+    ) -> Option<(Vec<Edit>, usize)> {
         let text = self.text();
         let names = ["quote", "columns", "place"];
         let (code, content) = names.iter().find_map(|name| {
