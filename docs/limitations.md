@@ -76,6 +76,8 @@ The same document of 144 pages in the real window, in a paragraph with a note, a
 
 Typst keeps the results of its last layouts, to find again what does not change, and on such a document each one adds more than 200 MB: only those of the last layout are kept now, instead of ten. What is left is what the last layout needs, the pages with their map, the fonts and the window. In a pause the memory that is free but still held goes back to the system.
 
+On 250 pages it is 780 MB just opened and while scrolling, up to 1.4 GB after a layout and some zooms, 940 MB after a pause. The wheel, slow or fast, never met a page not yet drawn; after Ctrl+End the last page was white for up to 0.6 seconds, and a new zoom was sharp after 75 ms.
+
 ### Projects of more files
 
 The same invented text of 267 pages, in one file and in a main file with ten chapters; each key is typed in the middle, one after the other, on an otherwise idle computer. These numbers are of the development build, slower than the one above, so they are only to be compared with each other.
