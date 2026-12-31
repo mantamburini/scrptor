@@ -9,13 +9,13 @@ Scrptor is a native Rust editor (GTK 4, libadwaita) that shows the page typeset 
 - The editor writes the Typst that a person would write.
 - No web app, no embedded web page, no intermediate file format.
 
-## The repository will be public
+## The repository is public
 
-There is no remote now. The one on Codeberg was deleted on 30 December 2026: its Terms of Use, § 2 (1) 7, do not admit projects written mostly by generative AI. Where to publish is still to be decided.
+It is on GitHub: `https://github.com/mantamburini/scrptor`. Nothing goes to Codeberg, which does not admit projects written mostly by AI.
 
 - Everything is in English: code, comments, commits, documentation. Only `i18n/it.ftl` is not.
 - No personal data and no names of people in the files, roadmap included: impersonal wording. Tests and examples use invented texts.
-- Commit locally. No remote is added and nothing is pushed unless explicitly asked.
+- Commit locally. Nothing is pushed, and no release is made, unless explicitly asked.
 
 ## Every change
 

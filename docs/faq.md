@@ -30,11 +30,19 @@ Some code does not work. The reason is at the bottom left; Undo goes back, a dou
 
 ## The program stopped. Is my text lost?
 
-Open it again: it offers to recover what was not saved, up to a few seconds before. See [Opening and saving](manual/files.md#opening-and-saving).
+Open the program again: it offers to recover what was not saved, up to a few seconds before. See [Opening and saving](manual/files.md#opening-and-saving).
 
 ## Why are two spaces, or two empty lines, not what I expect?
 
 Typst ignores repeated spaces, and has no empty paragraphs. Enter on an empty line adds one, written as `~` in the file. For a distance between words there is Tab.
+
+## Can a book be in more files?
+
+Yes: a main file and one for each chapter, written on the same pages. **File > New from Template** has one to start from, and **File > Open Folder** shows all the files beside the page. See [Books and projects](manual/projects.md).
+
+## Is there a package to install?
+
+Not yet: the program is [built from the source](../README.md#build-and-install). A package for Arch Linux and a Flatpak come later.
 
 ## Does it work on Windows or macOS?
 
@@ -42,4 +50,4 @@ Not yet: both are in the [roadmap](roadmap.md#phase-6-other-systems), after vers
 
 ## Did an AI really write it?
 
-Yes, all of it. See [How it was made](how-it-was-made.md).
+Yes, all of it, this page included. See [How it was made](how-it-was-made.md).

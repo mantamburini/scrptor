@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/page/codeberg/mantamburini/Scrptor">
+  <gresource prefix="/io.github.mantamburini/Scrptor">
     <file>style.css</file>
-    <file>icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg</file>
+    <file>icons/scalable/apps/io.github.mantamburini.Scrptor.svg</file>
     <file>icons/scalable/actions/scrptor-bold-symbolic.svg</file>
     <file>icons/scalable/actions/scrptor-code-symbolic.svg</file>
     <file>icons/scalable/actions/scrptor-edges-symbolic.svg</file>

@@ -38,24 +38,21 @@ Goal: a native application that looks familiar to Word users, where you write on
 
 ## Status
 
-- **Version:** 0.1.0, published on Codeberg on 30 December 2026
-- **Now:** [version 0.2.0](#version-020)
-- **Next item:** what is still open in 1.1
+- **Version:** 0.2.0, of 31 December 2026, on [GitHub](https://github.com/mantamburini/scrptor)
+- **Now:** what people report, then what is still open in [version 0.2.0](#version-020)
+- **Next item:** 5.4, the packages
 
 ## Version 0.2.0
 
-Books and theses: a project made of more files, written as one document. In this order:
+Books and theses: a project made of more files, written as one document. What is open goes to the next version.
 
-| Step | Item | What |
-| --- | --- | --- |
-| 1 | 1.1 | The defects that are known and still open, those of recovery and saving first |
-| 2 | 4.3 | Text of included files edited on the page |
-| 3 | 4.6 | Projects: main file, chapters, bibliography |
-| 4 | 5.4 | AUR package, then Flatpak with the description for the software centres |
-| 5 | 5.3 | Use from the keyboard alone and with a screen reader |
-| 6 | 1.11 | What is left of editing like in other editors |
-
-What people report on Codeberg comes before all of this. If the version takes too long, it is published after step 4, and the rest goes to 0.3.0. *Done when:* the steps are finished, all the tests pass, and it has been tried with a real printer and with text pasted from Word and LibreOffice.
+- [x] 1.1: the defects of recovery and saving, and those of writing found in long trials
+- [x] 4.3: text of included files edited on the page
+- [x] 4.6: books with a main file, chapters and bibliography; a folder beside the page
+- [x] 5.3: use from the keyboard alone and with a screen reader, tried in the tests but not yet with Orca
+- [ ] 5.4: AUR package, then a `.flatpak` file on the page of the releases
+- [ ] 1.11: what is left of editing like in other editors
+- [ ] a trial with a real printer, and with text pasted from Word and LibreOffice by hand
 
 ## Phase 0: prototype
 
@@ -69,11 +66,7 @@ Leads to version 0.1: a simple text can be written from start to end without ope
 
   Known and still open:
 
-  - Clear Formatting leaves something behind when size and colour were given one after the other to more paragraphs.
-  - Align Left is refused in a quote, in columns or in a table that are inside an aligned block.
   - A note pasted in a text across the page is accepted, and Typst loses its words; one inserted from the menu is refused.
-  - The list button pressed twice on an item leaves empty lines between the items.
-  - A table inserted before other text leaves too many empty lines in the file; bold divided with Enter and joined again is written in two pieces.
 - [x] **1.2 Cut, copy, paste.** Plain text to and from other programs; formatting is kept inside the editor. *Done when:* pasting a text with `#`, `*` or more paragraphs shows it as it was.
 - [x] **1.3 Paragraph styles.** A list as in Word: Normal, Heading 1, 2, 3. *Done when:* the style of one or more paragraphs can be changed and the list follows the caret.
 - [x] **1.4 Lists.** Buttons for bulleted and numbered lists; Tab and Shift+Tab change the level. *Done when:* a list can be created, nested and removed without typing symbols.
@@ -148,10 +141,10 @@ Mostly in version 0.1.0: writing a book is as smooth as writing a letter.
 
 Leads to version 1.0. Items 5.1 and 5.2 can be moved forward to publish earlier.
 
-- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/page.codeberg.mantamburini.Scrptor.svg`.
-- [ ] **5.2 Public repository.** Version 0.1.0 was on Codeberg for a few hours on 30 December 2026, then deleted: its Terms of Use do not admit projects written mostly by generative AI. A new place is to be chosen, after reading its terms; then the addresses in README, `Cargo.toml`, `data/` and `packaging/` change. No personal data, contribution guide, form to report problems. The tests are run before each commit; running them on Codeberg is still to be set up.
+- [x] **5.1 Name, icon and licence.** Name: Scrptor. Licence: GPL-3.0-only. Icon: `data/icons/scalable/apps/io.github.mantamburini.Scrptor.svg`.
+- [x] **5.2 Public repository.** On [GitHub](https://github.com/mantamburini/scrptor) from version 0.2.0, with a contribution guide and a form to report problems, and no personal data. Nothing goes to Codeberg, which does not admit projects written mostly by AI. The tests are run before each commit; running them on GitHub is still to be set up.
 - [ ] **5.3 Accessibility and more languages.** Screen readers, use from the keyboard alone, translations by others.
-- [ ] **5.4 Packages.** AUR and Flatpak.
+- [ ] **5.4 Packages.** After version 0.2.0: the AUR, when the sum of the tag can be written, and a `.flatpak` file on the page of the releases. The recipes are in `packaging/`; no Flatpak has been built yet. Not Flathub: see [Packaging](packaging.md#flathub).
 - [x] **5.5 Manual review.** The manual grows with the program; here it is read again from start to end, with pictures.
 - [ ] **5.6 Version 1.0.** *Done when:* a real long document has been written entirely with the editor.
 
@@ -180,7 +173,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-29 | 1.1 | From a trial: Delete and Backspace did nothing on a selection in text inside a function. Fixed, together with the initial caret in documents of that kind. |
 | 2026-12-29 | 1.2, 1.3, 1.9 | Cut, copy, paste; Normal and Heading 1-3; menu bar and right button. |
 | 2026-12-29 | 1.10 | Project converted to English; labels moved to `i18n/`, in English and Italian. |
-| 2026-12-29 | 5.1 | Name and licence chosen; program, folder and Codeberg repository renamed. |
+| 2026-12-29 | 5.1 | Name and licence chosen; program, folder and repository renamed. |
 | 2026-12-29 | 1.4 | Bulleted and numbered lists from toolbar, menu and keyboard; Tab and Shift+Tab change the level. |
 | 2026-12-29 | 1.5 | Underline, strikethrough, superscript, subscript, clear formatting. Fixed bold and italic nested in each other, which broke when one was removed. |
 | 2026-12-29 | 3.1 | Moved ahead of the rest: document settings window with paper, orientation, margins, page numbers, font, size, language, justified text and line spacing. |
@@ -329,7 +322,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.2 | Documentation read again against the program, and history, licences and metadata checked before publication: a dozen sentences corrected. |
 | 2026-12-30 | 1.1 | From a trial of long sequences: some words copied from an aligned paragraph took the alignment along and divided the line they were pasted in; a quote on more cells did not go away; Ctrl+Home skipped an empty heading; Enter at the start of an indented block did nothing. |
 | 2026-12-30 | 1.1 | Files with an error in them, such as a string or a bracket that is not closed, could close the program when something was typed. A space typed over selected words did nothing. |
-| 2026-12-30 | 5.2 | Version 0.1.0 published on Codeberg. Templates under CC0. Program of version 0.2.0, with projects of more files. |
+| 2026-12-30 | 5.2 | Version 0.1.0 published. Templates under CC0. Program of version 0.2.0, with projects of more files. |
 | 2026-12-30 | 5.4 | Description for the software centres, package for the AUR and Flatpak manifest, not published. The rules of Flathub refuse manifests written with an AI: see [Packaging](packaging.md). |
 | 2026-12-30 | 4.3, 4.6 | Engine for projects of more files, not in the window yet: a chapter is laid out inside its book, with the text of the other open files from memory; a click or an arrow finds the file it gets to; `src/project.rs` has the tree of the chapters, their headings, search, references and bibliographies, and the changes to add, move and take away one. The PDF of one chapter has the numbers of the book. |
 | 2026-12-30 | 2.1 | Code that does not work in an included file is a sign in its own place, with the name of the file in the message: before, the whole file disappeared from the page. |
@@ -364,7 +357,7 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-30 | 5.3 | F10 opens the menus in full screen: with the bars out of sight nothing was seen. |
 | 2026-12-30 | 4.3, 4.6 | References, citations and the language of the spelling go through the files of a book. |
 | 2026-12-30 | 1.11 | Edit > Paragraph has Join Paragraphs, for text copied from a PDF, and Sort for paragraphs, lists and the rows of a table. |
-| 2026-12-30 | 5.2 | Repository on Codeberg deleted, because its terms do not admit projects written mostly by generative AI. Work goes on locally. |
+| 2026-12-30 | 5.2 | Repository taken away from Codeberg, which does not admit projects written mostly by AI. |
 | 2026-12-30 | 1.11 | Across the Page in Format > Columns: paragraphs over the columns of the document, as the title of an article. |
 | 2026-12-30 | 3.1 | Hyphenation in the Document Settings: in justified text only, always or never. |
 | 2026-12-30 | 1.4 | The right button between two selected lines, or beside them, keeps the selection: before, the caret went there and the commands of the menu had no text. |
@@ -439,3 +432,5 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 1.4 | Enter in the words of a command written on lines of their own, such as `#place` or `#align`, keeps the spaces before the new paragraph in the file. In a `#block` it no longer divides the box in two. |
 | 2026-12-31 | 1.4 | Right at the end of columns that end the document leaves the caret where it is: before, it went out of them in the file, with nothing to see on the page. |
 | 2026-12-31 | 1.1 | A document of 144 pages with notes, tables and references takes 0.9 GB while one writes, and 0.6 in a pause: it was 3. Typst kept the results of its last ten layouts; the speed of a key is the same. |
+| 2026-12-31 | 5.1, 5.2 | Version 0.2.0. The addresses are those of GitHub and the identifier is `io.github.mantamburini.Scrptor`: `data/install.sh` takes the old menu entry away; settings and safety copies are in a folder with the name of the program and stay there. |
+| 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
