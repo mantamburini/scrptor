@@ -80,9 +80,15 @@ impl Document {
                 .is_some_and(|item| item.offset() == at)
             })
         };
-        let gap = |right: usize, between: Range<usize>| {
+        // So does an item below a paragraph, unless they are the words of its own item.
+        let own = in_item(&chosen.markup);
+        let gap = |left: usize, right: usize, between: Range<usize>| {
             let close = text[between].matches('\n').count() == 1;
-            if close && !item(right) { "\n" } else { "" }
+            if close && !(item(right) && (own || item(left))) {
+                "\n"
+            } else {
+                ""
+            }
         };
         let (i, j) = if down {
             (chosen.first, chosen.last + 1)
@@ -92,22 +98,53 @@ impl Document {
         let all = &chosen.all;
         let first_below = if down { j } else { chosen.first };
         let previous = i.checked_sub(1).map(|i| &all[i]);
-        let lead = previous.map_or("", |p| gap(all[first_below].start, p.end..above.start));
+        let lead = previous.map_or("", |p| {
+            gap(p.start, all[first_below].start, p.end..above.start)
+        });
         let next = all.get(j + 1);
-        let tail = next.map_or("", |n| gap(n.start, below.end..n.start));
+        let last_above = if down { chosen.last } else { i };
+        let tail = next.map_or("", |n| {
+            gap(all[last_above].start, n.start, below.end..n.start)
+        });
+
+        // Items that were divided by the chosen paragraph are again as close as the others.
+        let (over, under) = if down {
+            (i.checked_sub(1), j)
+        } else {
+            (Some(i), j + 1)
+        };
+        let blank = |left: usize, right: usize| {
+            let (Some(a), Some(b)) = (all.get(left), all.get(right)) else {
+                return None;
+            };
+            let kind = |at| after(&root, at).map(|l| l.kind());
+            let alike = item(a.start) && item(b.start) && kind(a.start) == kind(b.start);
+            alike.then(|| text[a.end..b.start].starts_with("\n\n"))
+        };
+        let joined = over
+            .filter(|over| !item(range.start) && blank(*over, under) == Some(true))
+            .filter(|over| over.checked_sub(1).and_then(|o| blank(o, *over)) != Some(true))
+            .filter(|_| blank(under, under + 1) != Some(true));
+        let joined = joined.map(|over| {
+            // The empty line next to the chosen paragraph, on the side it leaves.
+            let at = if down { all[over].end } else { below.end };
+            Edit::new(at..at + 1, "")
+        });
 
         let new_above = format!("{lead}{}", &text[below.clone()]);
         let new_below = format!("{}{tail}", &text[above.clone()]);
         let middle = below.start - above.end;
         // Where the chosen text goes.
         let start = if down {
-            above.start + new_above.len() + middle
+            above.start + new_above.len() + middle - joined.iter().len()
         } else {
             above.start + lead.len()
         };
         let moved = |pos: usize| start + pos.clamp(range.start, range.end) - range.start;
         let ends = (moved(self.caret), moved(self.anchor));
-        let edits = vec![Edit::new(above, new_above), Edit::new(below, new_below)];
+        let mut edits = vec![Edit::new(above, new_above), Edit::new(below, new_below)];
+        edits.extend(joined);
+        edits.sort_by_key(|edit| edit.range.start);
         self.commit_at(edits, Some(ends), false)
     }
 

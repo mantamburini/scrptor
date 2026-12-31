@@ -6578,3 +6578,33 @@ fn a_table_moves_from_an_empty_cell_too() {
     // An empty document has nothing to move.
     assert!(open("|").move_block(true).is_err());
 }
+
+#[test]
+fn a_paragraph_that_goes_through_a_list_leaves_it_as_it_was() {
+    let up = |d: &mut Document| d.move_block(false).unwrap();
+    let down = |d: &mut Document| d.move_block(true).unwrap();
+    let list = "- a\n- b\n- c";
+    let thrice = |go: fn(&mut Document)| move |d: &mut Document| (0..3).for_each(|_| go(d));
+    check(
+        &format!("{list}\n\nP|"),
+        thrice(up),
+        &format!("P|\n\n{list}"),
+    );
+    check(
+        &format!("P|\n\n{list}"),
+        thrice(down),
+        &format!("{list}\n\nP|"),
+    );
+    // Unless its items are far from each other.
+    let wide = "- a\n\n- b\n\n- c";
+    check(
+        &format!("{wide}\n\nP|"),
+        thrice(up),
+        &format!("P|\n\n{wide}"),
+    );
+    check(
+        &format!("P|\n\n{wide}"),
+        thrice(down),
+        &format!("{wide}\n\nP|"),
+    );
+}

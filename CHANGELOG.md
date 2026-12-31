@@ -4,6 +4,7 @@
 
 - A citation is written `@key` in the file, as one does by hand.
 - Alt+Up and Alt+Down move a table also when the caret is in an empty cell.
+- A paragraph moved through a list with Alt+Up and Alt+Down no longer leaves the items far from each other.
 
 ## 0.2.0 (31 December 2026)
 
