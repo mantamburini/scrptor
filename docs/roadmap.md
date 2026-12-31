@@ -447,3 +447,8 @@ Ideas, not promises: revisions and comments, complex tables, visual formula edit
 | 2026-12-31 | 5.5 | All the documentation compared with the program: README shorter, pictures made again, one of a folder, changelog by what a person can do. |
 | 2026-12-31 | 2.6 | A note asked with a selection that ends in a title over the columns is refused with its message, as with the caret there: before, it was written and not seen on the page. |
 | 2026-12-31 | 1.4 | Typing over the only word of a line that starts with a hard space no longer closes the program at the end of the text. |
+| 2026-12-31 | 4.1, 4.6 | The first letter after a pause or a move in a long document waited for the complete layout, 0.5 s on 250 pages: a text laid out again without changes made Typst forget the pieces of the pages, and turned the previews off. In a book the same happened at the first letter in each chapter: the previews follow the caret there. |
+| 2026-12-31 | 4.1 | After Ctrl+End the pages on screen are drawn before those beside them, and during a layout by the thread of the previews: no third thread is needed. |
+| 2026-12-31 | 2.5 | The border of a column carried with the mouse stops at the longest word of the column that gets narrower. |
+| 2026-12-31 | 4.6 | A file that was open before and gets another name in the panel stays selected, and its caret and its place in Go to File are kept: before, an error that nobody saw stopped the command halfway. The files that name an image with quotes in its name are listed too. |
+| 2026-12-31 | 4.6 | With a folder open, a file taken away by another program is noticed at once: before, going to another file lost its text without a question. Saving makes its folder again too. |

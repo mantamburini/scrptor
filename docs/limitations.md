@@ -76,7 +76,7 @@ Meanwhile the preview of a letter took 10 ms, at most 35, and the complete layou
 
 Typst keeps the results of its last layouts, to find again what does not change, and on such a document each one adds more than 200 MB: only those of the last layout are kept. What is left is what the last layout needs, the pages with their map, the fonts and the window. In a pause the memory that is free but still held goes back to the system.
 
-On 250 pages it is 780 MB just opened and while scrolling, up to 1.4 GB after a layout and some zooms, 940 MB after a pause. The wheel, slow or fast, never met a page not yet drawn; after Ctrl+End the last page was white for up to 0.6 seconds, and a new zoom was sharp after 75 ms.
+On 250 pages it is 780 MB just opened and while scrolling, up to 1.4 GB after a layout and some zooms, 940 MB after a pause. The wheel, slow or fast, never met a page not yet drawn; after Ctrl+End the last page is white for 30 ms at most, 70 the first time, also if a layout is running, and a new zoom was sharp after 75 ms.
 
 ### Projects of more files
 
@@ -92,3 +92,13 @@ The same invented text of 267 pages, in one file and in a main file with ten cha
 | Reading it again after a change | | 8 ms |
 
 A project is not slower than one file of the same length: Typst takes the chapters that did not change as they were, and the map is only of the file being written. With 80 pages a key takes 109 ms in one file and 87 in ten.
+
+In the real window, a book of 244 pages in ten chapters, 67 keys in each of three of them, one every 100 ms (development build, 31 December 2026):
+
+| Chapter | From the key to the letter | Complete layout | Memory after |
+| --- | --- | --- | --- |
+| First | 3 ms, at most 12 | 67 ms | 700 MB |
+| Middle | 3 ms, at most 12 | 70 ms | 594 MB |
+| Last | 3 ms, at most 12 | 73 ms | 564 MB |
+
+It takes 373 MB just opened and 438 after a pause. The first complete layout in each chapter is longer, up to 241 ms, but the letter does not wait for it.
