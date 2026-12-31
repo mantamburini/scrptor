@@ -1074,15 +1074,9 @@ impl Document {
             Some(line) => line.end,
             None => from,
         };
-        // Words that go on after a table or a formula are on a line of their own: the caret
-        // is seen before them already.
-        if ends_alone(&root, pos)
-            && let Some(space) = after(&root, pos).filter(|l| l.kind() == SyntaxKind::Space)
-        {
-            let words = skip_markers(&root, space.range().end);
-            if after(&root, words).as_ref().is_some_and(is_textual) {
-                pos = words;
-            }
+        // Under a table or a formula the caret is seen before the words already.
+        if let Some(words) = words_below(&root, pos) {
+            pos = words;
         }
         // Where the code we are in is seen from: inside it, once entered.
         let mut origin = from;
@@ -2607,6 +2601,12 @@ impl Document {
             return outcome;
         }
         let origin = self.caret;
+        // Right under a table or a figure the caret is seen before the words that follow.
+        let below = words_below(&LinkedNode::new(self.source.root()), origin);
+        if let Some(words) = below {
+            (self.caret, self.anchor) = (words, words);
+            return self.delete_next();
+        }
         let mut next = self.neighbour(true);
         // The label of an empty line is not seen: it does not go away by accident.
         let root = LinkedNode::new(self.source.root());
@@ -5817,7 +5817,10 @@ impl Document {
         let cell = cell.filter(|c| c.content.is_some()).or_else(near);
         self.caret = match cell.and_then(|c| c.content.as_ref()) {
             Some(content) => content.end - 1,
-            None => self.step_right(changed.range.end),
+            None => {
+                let (root, end) = (LinkedNode::new(self.source.root()), changed.range.end);
+                words_below(&root, end).unwrap_or_else(|| self.step_right(end))
+            }
         };
         self.anchor = self.caret;
         if let Some(last) = self.undo.last_mut() {
@@ -8633,37 +8636,38 @@ fn is_inline(root: &LinkedNode, block: &Block, with_lines: bool) -> bool {
         .filter(|c| c.kind() != SyntaxKind::Hash && !c.kind().is_trivia())
         .collect();
     let words = parts.iter().any(is_textual);
-    // Typst leaves out of the page a box among words that are justified.
-    let is_box = |call: &LinkedNode, name: &str| {
-        let divided = |c: &LinkedNode| {
-            body(c).is_some_and(|words| {
+    // Typst leaves out of the page a box among words that are justified, and what is in a
+    // link of more paragraphs.
+    let divided = |call: &LinkedNode| {
+        !call_name_is(call, "footnote")
+            && body(call).is_some_and(|words| {
                 words.children().any(|c| {
                     c.kind() == SyntaxKind::Parbreak
                         || is_marked_block(c.kind())
                         || is_block_call(&c)
                 })
             })
-        };
-        divided(call)
-            || root.children().any(|binding| {
-                binding.kind() == SyntaxKind::LetBinding
-                    && binding.children().any(|c| {
-                        let first = c.children().next();
-                        c.kind() == SyntaxKind::Closure
-                            && first.is_some_and(|n| n.leaf_text() == name)
-                    })
-                    && BLOCKS
-                        .iter()
-                        .any(|b| has_call(&binding, &binding.range(), b))
-            })
+    };
+    let is_box = |name: &str| {
+        root.children().any(|binding| {
+            binding.kind() == SyntaxKind::LetBinding
+                && binding.children().any(|c| {
+                    let first = c.children().next();
+                    c.kind() == SyntaxKind::Closure && first.is_some_and(|n| n.leaf_text() == name)
+                })
+                && BLOCKS
+                    .iter()
+                    .any(|b| has_call(&binding, &binding.range(), b))
+        })
     };
     parts.iter().all(|c| match c.kind() {
         kind if is_statement(kind) || is_marked_block(kind) => false,
         // A function of the writer can be anything: among words it is one of them.
+        SyntaxKind::FuncCall if divided(c) => false,
         SyntaxKind::FuncCall if !is_block_call(c) => call_name(c).is_none_or(|name| {
             INLINE.contains(&name.as_str())
                 || with_lines && name == "par"
-                || words && !BLOCKS.contains(&name.as_str()) && !is_box(c, &name)
+                || words && !BLOCKS.contains(&name.as_str()) && !is_box(&name)
         }),
         SyntaxKind::FuncCall => false,
         SyntaxKind::Raw => !raw::is_block(c),
@@ -11177,7 +11181,37 @@ fn ends_alone(root: &LinkedNode, pos: usize) -> bool {
         let formula = leaf.parent()?.cast::<ast::Equation>()?;
         (leaf.kind() == SyntaxKind::Dollar && formula.block()).then_some(())
     };
-    is_after_block(root, pos) || formula().is_some()
+    // A line, a rectangle: something with no words in it.
+    let drawing = || {
+        let leaf = before(root, pos).filter(|l| l.range().end == pos)?;
+        let code = syntax::code_around(&leaf).filter(|c| c.end == pos)?;
+        let call = ancestor_call(&after(root, code.start + 1)?, code.start + 1)?;
+        let alone = leaf.kind() == SyntaxKind::RightParen && starts_line(root, code.start);
+        (alone && contents(&call).is_empty()).then_some(())
+    };
+    is_after_block(root, pos) || formula().is_some() || drawing().is_some()
+}
+
+/// The words under the table, the figure or the like that ends at `pos`.
+fn words_below(root: &LinkedNode, pos: usize) -> Option<usize> {
+    if !ends_alone(root, pos) {
+        return None;
+    }
+    let mut space = after(root, pos)?;
+    let label = match space.kind() {
+        SyntaxKind::Space => after(root, space.range().end),
+        _ => Some(space.clone()),
+    };
+    if let Some(label) = label.filter(|l| l.kind() == SyntaxKind::Label) {
+        space = after(root, label.range().end)?;
+    }
+    if !matches!(space.kind(), SyntaxKind::Space | SyntaxKind::Parbreak) {
+        return None;
+    }
+    let words = skip_markers(root, space.range().end);
+    let textual = after(root, words).as_ref().is_some_and(is_textual);
+    let empty = empty_line(root, words).is_some();
+    (!empty && (textual || starting_at(root, words).is_some())).then_some(words)
 }
 
 fn contains_style(node: &LinkedNode, style: Style) -> bool {

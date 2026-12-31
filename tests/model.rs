@@ -3034,12 +3034,18 @@ fn delete_at_the_end_of_a_figure() {
         delete,
         &after,
     );
-    check(&format!("{figure}|\n\nb"), delete, &after);
+    // Under it, the caret is seen before the next words already.
+    check(
+        &format!("{figure}|\n\nbc"),
+        delete,
+        &after.replace('b', "c"),
+    );
+    check("$ x $|\n\n*bc*", delete, "$ x $\n\n*|c*");
     let table = "#table(\n  [a],\n)";
     check(
         &format!("{figure}| <x>\n\n= b"),
         delete,
-        &format!("{figure} <x>\n\n= |b"),
+        &format!("{figure} <x>\n\n= |"),
     );
     check(
         &format!("a\n\n{figure}|"),
@@ -6586,6 +6592,8 @@ fn a_box_among_words_is_not_justified() {
     let mut doc = open("[[a#x[b\n\n- c]\n\nd]]");
     justify(&mut doc);
     assert_eq!(doc.text(), "a#x[b\n\n- c]\n\n#par(justify: true)[d]");
+    let mut doc = open("a #link(\"x\")[b\n\n- c] d|");
+    assert_eq!(doc.set_alignment(Alignment::Justified), Err(Refusal::Title));
     let define = |body: &str| format!("#let x(body) = {body}\n\na #x[b] c|");
     let mut doc = open(&define("block(body)"));
     assert_eq!(doc.set_alignment(Alignment::Justified), Err(Refusal::Title));
@@ -6606,6 +6614,7 @@ fn what_is_typed_before_a_comment_goes_after_it() {
 #[test]
 fn the_arrows_beside_a_table_with_words_on_its_line() {
     check("#table([a])| bc", right, "#table([a]) b|c");
+    check("a\n\n#line()|\n\nbc", right, "a\n\n#line()\n\nb|c");
     check("$ x $| bc", right, "$ x $ b|c");
     check("#table([a]) |bc", left, "#table([a|]) bc");
     check("a\n\n$ x $ |bc", left, "a\n\n|$ x $ bc");
