@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+- The down arrow no longer stops for ever at a heading with a link in it, when there is a table of contents.
+
 ## 0.2.0 (31 December 2026)
 
 Books in more files, folders, and a long review of what happens at every key.
